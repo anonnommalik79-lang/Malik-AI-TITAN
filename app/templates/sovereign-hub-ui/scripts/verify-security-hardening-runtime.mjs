@@ -99,6 +99,39 @@ test("shared quota failures are closed rather than granting new requests", async
   assert.equal(await load("lib/server/request-frequency.ts").takeSharedRequestFrequency("test", "user", 2), false)
 })
 
+test("ordinary text still enforces limits while the shared database is offline", async () => {
+  let offline = false
+  const load = workTestLoader({
+    "@/lib/server/durable-postgres": {
+      durablePostgresConfigured: () => true,
+      incrementPostgresQuota: async () => {
+        if (offline) throw new Error("offline")
+        return true
+      },
+      readPostgresQuota: async () => {
+        if (offline) throw new Error("offline")
+        return 14
+      },
+      sweepPostgresQuotas: () => {},
+    },
+  })
+  const { checkUsageLimit, recordChatUsage } = load("lib/limits/rate-limit.ts")
+  const { takeSharedRequestFrequency } = load("lib/server/request-frequency.ts")
+  const userId = "guest:offline-quota-test"
+  const request = { userId, plan: "free", task: "chat", allowLocalChatLimit: true }
+  assert.equal((await checkUsageLimit(request)).ok, true)
+  assert.equal(await takeSharedRequestFrequency("text", userId, 2, true), true)
+  offline = true
+  assert.equal(await takeSharedRequestFrequency("text", userId, 2, true), true)
+  assert.equal(await takeSharedRequestFrequency("text", userId, 2, true), false)
+  assert.equal((await checkUsageLimit(request)).ok, true)
+  await recordChatUsage(userId, "free", "chat")
+  assert.equal((await checkUsageLimit(request)).code, "DAILY_LIMIT_REACHED")
+  await assert.rejects(checkUsageLimit({ ...request, task: "video" }), /offline/)
+  offline = false
+  assert.equal((await checkUsageLimit(request)).code, "DAILY_LIMIT_REACHED")
+})
+
 test("execution rejects oversized JSON before calling runner", async () => {
   const load = fixture(account, true, {
     "@/lib/server/code-execution-runtime": { executeMalikCode: () => assert.fail("oversized code must not run"), malikCodeExecutionStatus: () => ({}) },

@@ -63,7 +63,17 @@ const privateBoundary={
 }
 process.env.BACKGROUND_CHAT_SECRET='fixture-only-encryption-secret-32-characters'
 let account={userId:'restart-owner',authenticated:true,plan:'pro'}
-const durableLoad=workTestLoader({'./private-json-store':privateBoundary,'@/lib/server/request-entitlement':{resolveRequestEntitlement:async()=>account}})
+let liveCalls=0
+const durableLoad=workTestLoader({
+ './private-json-store':privateBoundary,
+ '@/lib/server/request-entitlement':{resolveRequestEntitlement:async()=>account},
+ '../route':{POST:async request=>{
+  liveCalls++
+  const {readChatBody}=durableLoad('lib/server/request-safety.ts')
+  assert.equal((await readChatBody(request)).originalQuestion,'Привет')
+  return new Response('event: done\ndata: {"content":"Привет!"}\n\n',{headers:{'content-type':'text/event-stream'}})
+ }},
+})
 const background=durableLoad('lib/server/background-chat-turns.ts'),http=durableLoad('app/api/stream/background/[turnId]/route.ts')
 const get=id=>http.GET(new Request(`https://fixture/api/stream/background/${id}`),{params:Promise.resolve({turnId:id})})
 await check('16 real store recovers a long task after process cache is cleared',async()=>{
@@ -82,6 +92,30 @@ await check('17 final success is immutable and a cancelled partial is not comple
 await check('18 unavailable durable backend is 503, never fake authentication or success',async()=>{
  globalThis.__malikBackgroundChatTurnsV1.clear();unavailable=true
  try{assert.equal((await get(randomUUID())).status,503);await assert.rejects(background.startBackgroundChatTurn(randomUUID(),account.userId))}finally{unavailable=false}
+})
+await check('storage outage serves live text once and leaves durable-only requests closed',async()=>{
+ const route=durableLoad('app/api/stream/background/route.ts')
+ const post=(body,headers={})=>route.POST(new Request('https://fixture/api/stream/background',{
+  method:'POST',headers:{'x-malik-background-turn-id':randomUUID(),accept:'text/event-stream',...headers},
+  body:JSON.stringify({originalQuestion:'Привет',workspaceMode:'chat',model:'malik-max',stream:true,...body}),
+ }))
+ unavailable=true
+ try{
+  const live=await post({})
+  assert.equal(live.status,200)
+  assert.equal(live.headers.get('x-malik-chat-durability'),'live-only')
+  assert.equal(live.headers.get('x-malik-background-turn-id'),null)
+  assert.match(await live.text(),/Привет!/)
+  for(const body of [
+   {workspaceMode:'work'},
+   {selectedSkillId:'malik.verify'},
+   {attachments:[{kind:'image'}]},
+   {originalQuestion:'Создай презентацию в PPTX'},
+   {originalQuestion:'Напомни через 10 минут позвонить'},
+  ]) assert.equal((await post(body)).status,503)
+  assert.equal((await post({},{prefer:'respond-async'})).status,503)
+  assert.equal(liveCalls,1)
+ }finally{unavailable=false}
 })
 await check('cross-process concurrent IDs are claimed once, never two provider turns',async()=>{
  const id=randomUUID(),result=await Promise.all([background.startBackgroundChatTurn(id,'a'),background.startBackgroundChatTurn(id,'b')]);assert.equal(result.filter(Boolean).length,1)

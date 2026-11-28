@@ -44,22 +44,41 @@ export async function resolveAuthUserUuid(userId: string): Promise<string | null
 
 export async function getPersistedUsage(userId: string, eventType: UsageEventType): Promise<number> {
   const key = cacheKey(userId, eventType)
-  if (durablePostgresConfigured()) return readPostgresQuota("daily:" + key, Math.floor(Date.parse(today(eventType) + "T00:00:00Z") / 60_000))
+  if (durablePostgresConfigured()) {
+    const count = await readPostgresQuota("daily:" + key, Math.floor(Date.parse(today(eventType) + "T00:00:00Z") / 60_000))
+    if (eventType === "chat") {
+      const store = usageCache()
+      const known = Math.max(store.get(key) || 0, count)
+      if (known) store.set(key, known)
+      return known
+    }
+    return count
+  }
   return usageCache().get(key) || 0
+}
+
+export function getLocalChatUsage(userId: string) {
+  return usageCache().get(cacheKey(userId, "chat")) || 0
 }
 
 export async function incrementPersistedUsage(userId: string, eventType: UsageEventType, delta = 1) {
   const store = usageCache()
   const key = cacheKey(userId, eventType)
   if (!Number.isSafeInteger(delta) || delta <= 0) return
-  if (durablePostgresConfigured()) {
+  const recordInDatabase = async () => {
+    if (!durablePostgresConfigured()) return
     await incrementPostgresQuota("daily:" + key, Math.floor(Date.parse(today(eventType) + "T00:00:00Z") / 60_000), delta)
     sweepPostgresQuotas()
   }
+  if (eventType !== "chat") await recordInDatabase()
   for (const old of store.keys()) {
     if (old.slice(0, 10) < new Date(Date.now() - 2 * 86400000).toISOString().slice(0, 10)) store.delete(old)
   }
   store.set(key, (store.get(key) || 0) + delta)
+  if (eventType === "chat") {
+    // The in-process counter remains available if PostgreSQL drops the write.
+    await recordInDatabase().catch(() => console.warn("[MALIK_CHAT_USAGE] shared counter unavailable"))
+  }
 }
 
 export function getPersistedUsageOverview() {

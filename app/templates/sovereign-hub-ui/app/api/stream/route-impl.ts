@@ -33,6 +33,7 @@ import { selfBuildIntent } from "@/lib/selfbuild/intent"
 import { buildSelfProject } from "@/lib/selfbuild/studio"
 import { canUseMalikModel, DEFAULT_MALIK_MODEL_ID, hasMalikProAccess, MALIK_FLASH_BROWSER_ENABLED, MALIK_FLASH_PREVIEW_ENABLED, selectsMalikFlash } from "@/lib/ai/malik-models"
 import { checkUsageLimit, recordChatUsage } from "@/lib/limits/rate-limit"
+import { canUseLocalLiveChat } from "@/lib/server/live-chat-admission"
 import {
   MalikModelRouteError,
   malikModelErrorPayload,
@@ -1697,6 +1698,7 @@ async function handlePOST(request: Request, json = false) {
       userId: entitlement.userId,
       plan: entitlement.plan,
       task: "chat",
+      allowLocalChatLimit: canUseLocalLiveChat(body),
     })
     if (!limit.ok) {
       return Response.json({

@@ -497,6 +497,10 @@ function installBackgroundRuntime(
     } else {
       response = await runtime.baseFetch(target.href, { ...(nextInit || {}), headers, signal: controller.signal })
     }
+    if (response.headers.get("x-malik-chat-durability") === "live-only") {
+      removePending(runtime, accountAtStart, turnId)
+      return response
+    }
     return forgetWhenFinished(
       pollingChatResponse(response, { fetcher: runtime.baseFetch, signal: controller.signal }),
       () => removePending(runtime, accountAtStart, turnId),

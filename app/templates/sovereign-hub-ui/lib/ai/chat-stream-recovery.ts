@@ -5,6 +5,7 @@ import { chatCompletionError, isChatStoppedByUser, ChatSseDecoder, ChatTextBuffe
 import { resolveConversationIntent } from "./conversation-intent"
 import { usesMalikFlashBrowser } from "./malik-models"
 import { flashGoogleIntent } from "./malik-flash-intent"
+import { chatHttpErrorMessage } from "./errors"
 
 /** Recover a saved turn before repeating a read-only question. Never replay actions. */
 type RecoveryOptions = {
@@ -152,15 +153,16 @@ export async function fetchRecoverableChat(input: RequestInfo | URL, init: Reque
     if (error instanceof DeadlineError) throw new Error("Сервер не подтвердил запрос вовремя. Запрос не отправлен повторно; проверьте сохранённый ответ в истории.", { cause: error })
     throw error
   }
-  // A Compute admission failure is not a model/transport outage. Never replay
-  // it as a brand-new user request: the reservation may be partially recorded.
-  // Keep the original 503 JSON for the client to display a safe public message.
-  if (response.status === 503 && response.headers.get("content-type")?.includes("application/json")) {
-    const result = await response.clone().json().catch(() => null) as { code?: unknown } | null
-    if (result?.code === "MALIK_COMPUTE_STORAGE_UNAVAILABLE" || result?.code === "MALIK_COMPUTE_STORE_BUSY") {
-      return response
-    }
+  const backendFailure = async (candidate: Response) => {
+    if (candidate.ok || !candidate.headers.get("content-type")?.includes("application/json")) return ""
+    const raw = await within(candidate.clone().text(), headersMs, signal)
+    const payload = JSON.parse(raw) as { ok?: boolean; code?: unknown; error?: unknown } | null
+    if (payload?.ok !== false || ![payload.code, payload.error].some(code => typeof code === "string" && /^[A-Z][A-Z0-9_]+$/u.test(code))) return ""
+    return chatHttpErrorMessage(candidate.status, raw, "application/json")
   }
+  // A structured rejection is the server's decision. Preserve the public
+  // reason without treating it as a proxy outage or spending a second turn.
+  if ([502, 503, 504].includes(response.status) && await backendFailure(response).catch(() => "")) return response
   // Permission and quota failures are terminal; never retry or disguise them.
   if ((flash || directedGoogle) && !response.ok) return response
   if (!response.ok && ![502, 503, 504].includes(response.status)) return response
@@ -325,10 +327,12 @@ export async function fetchRecoverableChat(input: RequestInfo | URL, init: Reque
           // A pending, inaccessible or temporarily offline saved turn is not
           // permission to launch another provider request or consume quota.
           // Only a request the server never registered is repeated, once.
-          if (completed || cancelled || turnId || content || !retryable || attempt || body.chatRecovery) break
+          if (completed || cancelled || turnId || content || !retryable || attempt || body.chatRecovery || response.headers.get("x-malik-chat-durability") === "live-only") break
           status("Продолжаю ответ…", { textOnly: true })
           try {
             response = await within(fetcher(input, { ...init, body: JSON.stringify({ ...body, chatRecovery: true }) }), headersMs, signal)
+            const failure = await backendFailure(response).catch(() => "")
+            if (failure) { finalError = failure; break }
           } catch (error) {
             if (isAbort(error, signal)) throw error
             finalError = CHAT_FAILURE_TEXT.silent

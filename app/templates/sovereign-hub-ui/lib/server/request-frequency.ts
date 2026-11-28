@@ -21,13 +21,16 @@ export function takeRequestFrequency(scope: string, ownerId: string, limit: numb
 }
 
 /** Sensitive endpoints fail closed when the configured shared counter is unavailable. */
-export async function takeSharedRequestFrequency(scope: string, ownerId: string, limit: number) {
+export async function takeSharedRequestFrequency(scope: string, ownerId: string, limit: number, allowLocalFallback = false) {
+  // Count throughout normal operation too, so an outage does not reset the
+  // allowance for clients already sending requests to this instance.
   if (!durablePostgresConfigured()) return takeRequestFrequency(scope, ownerId, limit)
+  if (allowLocalFallback && !takeRequestFrequency(scope, ownerId, limit)) return false
   try {
     const allowed = await incrementPostgresQuota("minute:" + scope + ":" + ownerId, Math.floor(Date.now() / 60_000), 1, limit)
     sweepPostgresQuotas()
     return allowed
   } catch {
-    return false
+    return allowLocalFallback
   }
 }

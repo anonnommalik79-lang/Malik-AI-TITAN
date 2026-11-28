@@ -118,6 +118,28 @@ await check("header deadline never races the original task; its late body is can
   assert.equal(cancelled, true)
 })
 
+await check("a chat API 503 keeps its reason without retrying the request", async () => {
+  let posts = 0
+  const reason = "Не удалось надёжно сохранить задачу."
+  const result = await fetchRecoverableChat("/api/stream", request(), { fetcher: async () => {
+    posts++
+    return Response.json({ ok: false, error: "BACKGROUND_STORAGE_UNAVAILABLE", message: reason }, { status: 503 })
+  } })
+  assert.equal(result.status, 503)
+  assert.equal((await result.json()).message, reason)
+  assert.equal(posts, 1)
+})
+
+await check("an interrupted live-only answer is never sent a second time", async () => {
+  let posts = 0
+  const result = await fetchRecoverableChat("/api/stream", request(), { fetcher: async () => {
+    posts++
+    return response(frame("progress"), { "x-malik-chat-durability": "live-only" })
+  } })
+  assert.equal(events(await result.text()).at(-1)?.type, "error")
+  assert.equal(posts, 1)
+})
+
 const start = performance.now()
 let content = ""
 for (let index = 0; index < 10_000; index++) content = mergeChatStreamText(content, "word ", "delta")

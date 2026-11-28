@@ -2,10 +2,13 @@ import { after } from "next/server"
 import { resolveRequestEntitlement } from "@/lib/server/request-entitlement"
 import { z } from "zod"
 import { POST as streamPOST } from "../route"
+import { canUseLocalLiveChat } from "@/lib/server/live-chat-admission"
+import { readChatBody } from "@/lib/server/request-safety"
 import { normalizeExecutionTrace, upsertExecutionStep, type ExecutionTrace } from "@/lib/ai/chat-execution"
 import { chatCompletionError, MAX_CHAT_RESULT_CHARS, ChatSseDecoder, ChatTextBuffer, parseChatSseFrame } from "@/lib/ai/chat-stream-contract"
 import {
   completeBackgroundChatTurn,
+  BackgroundStorageError,
   checkpointBackgroundChatTurn,
   failBackgroundChatTurn,
   normalizeBackgroundTurnId,
@@ -155,7 +158,18 @@ export async function POST(request: Request) {
   }
   let started
   try { started = await startBackgroundChatTurn(turnId, entitlement.userId) }
-  catch {
+  catch (error) {
+    if (error instanceof BackgroundStorageError && !asynchronous && !request.signal.aborted) {
+      const body = await readChatBody(request).catch(() => null)
+      if (body && canUseLocalLiveChat(body)) {
+        // Admission failed before streamPOST ran. Keep the original live
+        // connection and its cancellation signal without promising a saved turn.
+        const response = await streamPOST(request)
+        const headers = new Headers(response.headers)
+        headers.set("x-malik-chat-durability", "live-only")
+        return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
+      }
+    }
     return Response.json({ ok: false, error: "BACKGROUND_STORAGE_UNAVAILABLE", message: "Не удалось надёжно сохранить задачу. Повторите позже; генерация ещё не запущена." }, { status: 503, headers: { "cache-control": "private, no-store", "retry-after": "5" } })
   }
   if (!started) return Response.json({ ok: false, error: "Этот запрос уже существует. Начните новый." }, { status: 409, headers: { "cache-control": "private, no-store" } })

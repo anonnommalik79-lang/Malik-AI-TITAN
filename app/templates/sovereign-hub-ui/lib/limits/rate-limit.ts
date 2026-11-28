@@ -3,7 +3,7 @@ import type { AITaskType, AIPlan } from "@/lib/ai/types"
 import { canBypassLimits, isDevBypassEnabled, type AdminUserLike } from "@/lib/ai/admin-bypass"
 import { isOwnerEmail } from "@/lib/auth/admin-policy"
 import { getUsage, incrementUsage as incrementCoreUsage } from "@/lib/ai/usage"
-import { getPersistedUsage, incrementPersistedUsage, type UsageEventType } from "@/lib/server/usage-persistence"
+import { getLocalChatUsage, getPersistedUsage, incrementPersistedUsage, type UsageEventType } from "@/lib/server/usage-persistence"
 import { resolveUserTier } from "./user-plan"
 import { getTierLimits, nextResetAt, type LimitKind } from "./usage-limits"
 
@@ -86,6 +86,7 @@ export async function checkUsageLimit(input: {
   task: AITaskType
   user?: AdminUserLike | string | null
   uploadCount?: number
+  allowLocalChatLimit?: boolean
 }) {
   cleanupRuntimeCounters()
   const userId = input.userId || "guest"
@@ -107,7 +108,11 @@ export async function checkUsageLimit(input: {
   const limits = getTierLimits(tier)
   const kind = category(input.task)
   const usage = getUsage(userId, input.plan || "free")
-  const persisted = await getPersistedUsage(userId, taskToEvent(input.task))
+  const allowLocalChatLimit = input.allowLocalChatLimit === true && input.task === "chat" && !input.uploadCount
+  const persisted = await getPersistedUsage(userId, taskToEvent(input.task)).catch((error) => {
+    if (!allowLocalChatLimit) throw error
+    return getLocalChatUsage(userId)
+  })
 
   const usedChat = Math.max(usage.chatCount, input.task === "chat" ? persisted : 0)
   const usedUpload = Math.max(getUploadUsage(userId), kind === "upload" ? persisted : 0) + Math.max(0, input.uploadCount || 0)
@@ -127,7 +132,7 @@ export async function checkUsageLimit(input: {
   }
 
   const minuteLimit = tier === "guest" ? 8 : tier === "free" ? 20 : tier === "premium" ? 60 : 600
-  if (!await takeSharedRequestFrequency("ai-" + kind, userId, minuteLimit)) {
+  if (!await takeSharedRequestFrequency("ai-" + kind, userId, minuteLimit, allowLocalChatLimit)) {
     return { ok: false, code: "RATE_LIMIT_REACHED", error: "Too many requests. Please slow down.", resetAt: new Date(Date.now() + 60_000).toISOString(), plan: tier, remaining: 0 }
   }
 

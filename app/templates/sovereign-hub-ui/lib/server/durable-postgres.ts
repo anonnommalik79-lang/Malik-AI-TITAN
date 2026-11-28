@@ -4,7 +4,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID }
 import { Pool, type PoolConfig } from "pg"
 
 const MAX_BYTES = 8 * 1024 * 1024
-type Database = { fingerprint: string; pool: Pool; schema?: Promise<void> }
+type Database = { fingerprint: string; pool: Pool; schema?: Promise<void>; schemaRetryAt?: number }
 const runtime = globalThis as typeof globalThis & { __malikHistoryDatabase?: Database }
 const secret = () => (process.env.FOUNDER_HISTORY_SECRET || process.env.WORKOS_COOKIE_PASSWORD || "").trim()
 const connection = () => (process.env.FOUNDER_DATABASE_URL || process.env.PRIVATE_STATE_DATABASE_URL || process.env.DATABASE_URL || "").trim()
@@ -47,6 +47,10 @@ function database() {
 
 async function ready() {
   const db = database()
+  if (db.schemaRetryAt && Date.now() >= db.schemaRetryAt) {
+    db.schema = undefined
+    db.schemaRetryAt = undefined
+  }
   db.schema ??= (async () => {
     const client = await db.pool.connect().catch(async (error: unknown) => {
       // A free serverless database may be waking from sleep. Retry only a
@@ -81,7 +85,15 @@ async function ready() {
       const code = String((error as { code?: string })?.code || "UNKNOWN").replace(/[^A-Z0-9_]/gi, "").slice(0, 40)
       throw new Error(`HISTORY_DATABASE_SCHEMA_FAILED_${code}`, { cause: error })
     } finally { client.release() }
-  })().catch(error => { db.schema = undefined; throw error })
+  })().catch((error: unknown) => {
+    // Concurrent callers share the failed initialization briefly. A chat
+    // request must not wait for a new connection attempt for every DB step.
+    db.schemaRetryAt = Date.now() + 5_000
+    const rawCode = String((error as { code?: unknown })?.code || (error instanceof Error ? error.message : ""))
+    const code = /^[A-Z0-9_]{1,80}$/u.test(rawCode) ? rawCode : "CONNECTION_OR_SCHEMA_FAILURE"
+    console.warn("[MALIK HISTORY] database initialization unavailable", code)
+    throw error
+  })
   await db.schema
   return db.pool
 }
