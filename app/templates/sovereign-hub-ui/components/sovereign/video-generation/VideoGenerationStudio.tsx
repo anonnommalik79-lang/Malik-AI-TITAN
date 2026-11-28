@@ -1469,6 +1469,7 @@ export function VideoGenerationStudio({ username, onViewChange }: VideoGeneratio
         </div>
         <div className="mv2__eyebrow">MALIK VIDEO</div>
         <h1>Создавайте невероятные видео</h1>
+        <a href="/procedural-video" style={{display:"inline-block",marginTop:12,color:"inherit",textDecoration:"underline"}}>Malik Motion · бесплатная 2D-анимация</a>
         <a href="/video-animation" style={{display:"block",padding:"10px 14px",margin:"10px 0",border:"1px solid #64748b",borderRadius:10,color:"#e2e8f0",textDecoration:"none",fontSize:13}}>Malik Video Engine · бесплатная 2D-анимация ↗</a>
         <p className="mv2__lead">{mode === "text"
           ? "Опишите идею — Malik AI подготовит сцену, движение камеры и звук."
