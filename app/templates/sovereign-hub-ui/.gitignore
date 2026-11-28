@@ -21,3 +21,5 @@ bedrock-api-key*.json
 
 # Local audit output (scripts/audit-*.mjs)
 audit-results/
+
+.video-venv/
