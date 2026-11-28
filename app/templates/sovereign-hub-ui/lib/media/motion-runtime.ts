@@ -21,6 +21,7 @@ export async function motionRuntime(kind:"legacy"|"motion"):Promise<MotionRuntim
     await access(python);await access(script)
   }catch{return null}
   return {python,script,env:{
+    NODE_ENV:process.env.NODE_ENV||"production",
     PATH:process.env.PATH,HOME:process.env.HOME,LANG:process.env.LANG||"C.UTF-8",TMPDIR:process.env.TMPDIR,
     LD_LIBRARY_PATH:[join(root,"gl","usr","lib",arch),join(root,"gl","lib",arch),process.env.LD_LIBRARY_PATH].filter(Boolean).join(delimiter),
     OPENBLAS_NUM_THREADS:"1",OMP_NUM_THREADS:"1",PYTHONUNBUFFERED:"1",
