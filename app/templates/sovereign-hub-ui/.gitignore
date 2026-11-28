@@ -23,3 +23,5 @@ bedrock-api-key*.json
 audit-results/
 
 .video-venv/
+
+.malik-motion/

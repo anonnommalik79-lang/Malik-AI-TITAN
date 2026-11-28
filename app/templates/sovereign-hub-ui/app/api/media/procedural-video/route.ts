@@ -1,5 +1,5 @@
-import { spawn } from "node:child_process"
-import { access, mkdtemp, readFile, rm } from "node:fs/promises"
+import { motionRuntime, runMotion, acquireMotionSlot } from "@/lib/media/motion-runtime"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { resolveRequestEntitlement } from "@/lib/server/request-entitlement"
@@ -32,27 +32,6 @@ async function body(req: Request) {
   } finally { reader.releaseLock() }
 }
 
-function run(python: string, script: string, output: string, input: string) {
-  return new Promise<void>((resolve,reject)=>{
-    const child=spawn(python,[script,"--output",output],{stdio:["pipe","ignore","pipe"],shell:false,detached:true})
-    let error=""
-    let timedOut=false
-    child.stderr.on("data",chunk=>{ error=(error+String(chunk)).slice(-3000) })
-    const timer=setTimeout(()=>{
-      timedOut=true
-      try { if(child.pid) process.kill(-child.pid,"SIGKILL") } catch { child.kill("SIGKILL") }
-    },45000)
-    child.stdin.on("error",()=>{})
-    child.on("error",e=>{ clearTimeout(timer); reject(e) })
-    child.on("close",code=>{
-      clearTimeout(timer)
-      if(code===0&&!timedOut) resolve()
-      else reject(new Error(timedOut?"Render timed out":error||"Render failed"))
-    })
-    child.stdin.end(input)
-  })
-}
-
 export async function POST(req: Request) {
   if(req.headers.get("sec-fetch-site")==="cross-site") return json("Forbidden",403)
   const user=await resolveRequestEntitlement(req).catch(()=>null)
@@ -63,13 +42,14 @@ export async function POST(req: Request) {
   const seconds=input?.seconds
   const title=typeof input?.title==="string"?input.title.trim():""
   if(typeof theme!=="string"||!themes.has(theme)||!(seconds===5||seconds===10)||!title||title.length>64||/[\u0000-\u001f]/.test(title)) return json("Выберите сцену, длительность 5 или 10 секунд и заголовок до 64 символов.",400)
-  const python=join(process.cwd(),".video-venv","bin","python")
-  const script=join(process.cwd(),"video-engine","render.py")
-  try { await access(python); await access(script) } catch { return json("Skia ещё не установлен на сервере.",503) }
+  const motion=await motionRuntime("legacy")
+  if(!motion) return json("Skia недоступен на этом сервере. Используйте Render с установленным CPU-движком.",503)
   const day=new Date().toISOString().slice(0,10)
   if(limits.day!==day) { limits.day=day;limits.total=0;limits.users.clear() }
   if(limits.active) return json("Рендер занят. Попробуйте чуть позже.",429)
   if(limits.total>=12||(limits.users.get(user.userId)??0)>=2) return json("Дневной лимит тестового CPU-рендера исчерпан.",429)
+  const release=acquireMotionSlot()
+  if(!release) return json("Рендер занят. Попробуйте чуть позже.",429)
   limits.active=true
   limits.total++
   limits.users.set(user.userId,(limits.users.get(user.userId)??0)+1)
@@ -77,7 +57,7 @@ export async function POST(req: Request) {
   try {
     dir=await mkdtemp(join(tmpdir(),"malik-video-"))
     const output=join(dir,"animation.mp4")
-    await run(python,script,output,JSON.stringify({theme,seconds,title}))
+    await runMotion(motion,["--output",output],45000,JSON.stringify({theme,seconds,title}))
     const data=await readFile(output)
     if(data.length<1000||data.length>20*1024*1024||data.toString("ascii",4,8)!=="ftyp") throw new Error("Invalid MP4")
     return new Response(new Uint8Array(data),{headers:{"Content-Type":"video/mp4","Content-Disposition":'inline; filename="malik-animation.mp4"',"Cache-Control":"private, no-store","X-Content-Type-Options":"nosniff"}})
@@ -87,5 +67,6 @@ export async function POST(req: Request) {
   } finally {
     if(dir) await rm(dir,{recursive:true,force:true}).catch(()=>{})
     limits.active=false
+    release()
   }
 }

@@ -9,6 +9,8 @@ export default [
       ".next/**",
       ".chrome*/**",
       ".vercel/**",
+      ".video-venv/**",
+      ".malik-motion/**",
       "node_modules/**",
       "out/**",
       "coverage/**",

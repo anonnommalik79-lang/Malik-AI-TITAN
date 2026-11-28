@@ -1,6 +1,6 @@
 import {spawnSync} from "node:child_process";
 import {resolve,join,delimiter} from "node:path";
-import {mkdirSync,readdirSync} from "node:fs";
+import {mkdirSync,readdirSync,rmSync,writeFileSync} from "node:fs";
 const root=resolve(process.cwd(),".malik-motion");
 const python=join(root,"bin/python");
 const arch=process.arch==="arm64"?"aarch64-linux-gnu":"x86_64-linux-gnu";
@@ -8,8 +8,10 @@ const gl=join(root,"gl");
 const env={...process.env,LD_LIBRARY_PATH:[join(gl,"usr/lib",arch),join(gl,"lib",arch),process.env.LD_LIBRARY_PATH].filter(Boolean).join(delimiter)};
 const run=(cmd,args,opts={})=>spawnSync(cmd,args,{stdio:"inherit",timeout:180000,env,...opts});
 const unavailable=reason=>{console.error("Malik Motion unavailable: "+reason);process.exit(process.env.MALIK_MOTION_STRICT==="1"?1:0);};
-if(process.env.MALIK_MOTION_INSTALL==="0")process.exit(0);
-if(run("python3",["-m","venv",root]).status!==0)unavailable("Python venv missing");
+if(process.env.MALIK_MOTION_INSTALL==="0" || (process.env.VERCEL==="1" && process.env.MALIK_MOTION_STRICT!=="1")){console.log("Malik Motion: local CPU runtime not installed on this host");process.exit(0);}
+mkdirSync(root,{recursive:true});
+rmSync(join(root,"ready"),{force:true});
+if(run("python3",["-m","venv","--copies",root]).status!==0)unavailable("Python venv missing");
 if(run(python,["-m","pip","install","--disable-pip-version-check","-r","scripts/procedural-video/requirements.txt"]).status!==0)unavailable("Python dependencies failed");
 const probe=()=>run(python,["-c","import skia, numpy, imageio_ffmpeg; s=skia.Surface(32,32); s.getCanvas().clear(skia.ColorRED); print('Skia CPU render OK:',skia.__version__,imageio_ffmpeg.get_ffmpeg_exe())"]).status===0;
 if(!probe()){
@@ -24,4 +26,5 @@ if(!probe()){
  }
  if(!probe())unavailable("Skia import or CPU drawing still fails after GL extraction");
 }
+writeFileSync(join(root,"ready"),"skia-runtime-v1\n");
 console.log("Malik Motion Skia runtime verified");

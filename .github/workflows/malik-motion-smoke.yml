@@ -5,6 +5,11 @@ on:
     paths:
       - 'app/templates/sovereign-hub-ui/scripts/procedural-video/**'
       - 'app/templates/sovereign-hub-ui/scripts/install-procedural-video.mjs'
+      - 'app/templates/sovereign-hub-ui/scripts/prepare-procedural-build.mjs'
+      - 'app/templates/sovereign-hub-ui/lib/media/motion-runtime.ts'
+      - 'app/templates/sovereign-hub-ui/video-engine/**'
+      - 'app/templates/sovereign-hub-ui/app/api/media/procedural-video/**'
+      - 'app/templates/sovereign-hub-ui/package.json'
       - 'app/templates/sovereign-hub-ui/app/api/procedural-video/**'
       - '.github/workflows/malik-motion-smoke.yml'
   workflow_dispatch:
@@ -33,6 +38,8 @@ jobs:
           printf '%s' '{"duration":4,"scenes":[{"kind":"blackhole","caption":"TON 618"},{"kind":"football","caption":"Final goal"}]}' > /tmp/motion.json
           ROOT="$PWD/app/templates/sovereign-hub-ui/.malik-motion"
           export LD_LIBRARY_PATH="$ROOT/gl/usr/lib/x86_64-linux-gnu:$ROOT/gl/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          test "$(cat "$ROOT/ready")" = skia-runtime-v1
+          "$ROOT/bin/python" app/templates/sovereign-hub-ui/video-engine/render.py --check
           "$ROOT/bin/python" app/templates/sovereign-hub-ui/scripts/procedural-video/render.py /tmp/motion.json /tmp/motion.mp4
           "$ROOT/bin/python" - <<'PY'
           import imageio_ffmpeg,subprocess,os
