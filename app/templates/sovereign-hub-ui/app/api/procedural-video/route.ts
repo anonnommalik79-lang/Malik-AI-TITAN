@@ -40,7 +40,7 @@ export async function POST(req:Request){
     dir=await mkdtemp(join(tmpdir(),"malik-motion-"))
     const input=join(dir,"input.json"),output=join(dir,"video.mp4")
     await writeFile(input,JSON.stringify({duration,scenes}),{mode:0o600})
-    await run(python,[script,input,output],{timeout:90000,maxBuffer:128000,killSignal:"SIGKILL",env:{...process.env,OPENBLAS_NUM_THREADS:"1",OMP_NUM_THREADS:"1"}})
+    await run(python,[script,input,output],{timeout:90000,maxBuffer:128000,killSignal:"SIGKILL",env:{...process.env,LD_LIBRARY_PATH:[resolve(process.cwd(),".malik-motion/gl/usr/lib",process.arch==="arm64"?"aarch64-linux-gnu":"x86_64-linux-gnu"),resolve(process.cwd(),".malik-motion/gl/lib",process.arch==="arm64"?"aarch64-linux-gnu":"x86_64-linux-gnu"),process.env.LD_LIBRARY_PATH].filter(Boolean).join(":"),OPENBLAS_NUM_THREADS:"1",OMP_NUM_THREADS:"1"}})
     const info=await stat(output)
     if(info.size>32*1024*1024||info.size<1024)throw Error("Invalid output size")
     const data=await readFile(output)

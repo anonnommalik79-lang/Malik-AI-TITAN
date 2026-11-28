@@ -4,6 +4,7 @@ on:
     branches: [main]
     paths:
       - 'app/templates/sovereign-hub-ui/scripts/procedural-video/**'
+      - 'app/templates/sovereign-hub-ui/scripts/install-procedural-video.mjs'
       - 'app/templates/sovereign-hub-ui/app/api/procedural-video/**'
       - '.github/workflows/malik-motion-smoke.yml'
   workflow_dispatch:
@@ -18,12 +19,22 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - run: python -m pip install -r app/templates/sovereign-hub-ui/scripts/procedural-video/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: sudo apt-get update
+      - name: Install production-compatible Skia runtime
+        working-directory: app/templates/sovereign-hub-ui
+        env:
+          MALIK_MOTION_STRICT: '1'
+        run: node scripts/install-procedural-video.mjs
       - name: Render and decode real MP4
         run: |
           printf '%s' '{"duration":4,"scenes":[{"kind":"blackhole","caption":"TON 618"},{"kind":"football","caption":"Final goal"}]}' > /tmp/motion.json
-          python app/templates/sovereign-hub-ui/scripts/procedural-video/render.py /tmp/motion.json /tmp/motion.mp4
-          python - <<'PY'
+          ROOT="$PWD/app/templates/sovereign-hub-ui/.malik-motion"
+          export LD_LIBRARY_PATH="$ROOT/gl/usr/lib/x86_64-linux-gnu:$ROOT/gl/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          "$ROOT/bin/python" app/templates/sovereign-hub-ui/scripts/procedural-video/render.py /tmp/motion.json /tmp/motion.mp4
+          "$ROOT/bin/python" - <<'PY'
           import imageio_ffmpeg,subprocess,os
           assert os.path.getsize('/tmp/motion.mp4')>1024
           subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-i','/tmp/motion.mp4','-f','null','-'],check=True)
