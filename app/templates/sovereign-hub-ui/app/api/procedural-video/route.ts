@@ -1,3 +1,4 @@
+import {planMotionStoryboard} from "@/lib/media/motion-storyboard"
 import {resolveMediaUser} from "@/lib/media/request"
 import {motionRuntime,runMotion,acquireMotionSlot,readMotionBody} from "@/lib/media/motion-runtime"
 import {mkdtemp,writeFile,readFile,rm,stat} from "node:fs/promises"
@@ -24,8 +25,11 @@ export async function POST(req:Request){
   let body:any
   try{body=await readMotionBody(req,12000)}catch(e){return json("Некорректный или слишком большой запрос.",e instanceof Error&&e.message==="Input too large"?413:400)}
   const duration=Number(body?.duration)
-  if(!Number.isInteger(duration)||duration<4||duration>30||!Array.isArray(body?.scenes)||body.scenes.length<1||body.scenes.length>8)return json("4–30 секунд, 1–8 сцен.",400)
-  const scenes=body.scenes.map((s:any)=>({kind:String(s?.kind||""),caption:String(s?.caption||"").trim()}))
+  if(!Number.isInteger(duration)||duration<4||duration>30)return json("Длительность: 4–30 секунд.",400)
+  const prompt=typeof body?.prompt==="string"?body.prompt.trim():""
+  if(prompt.length>1600)return json("Описание: до 1600 символов.",400)
+  if(!prompt&&(!Array.isArray(body?.scenes)||body.scenes.length<1||body.scenes.length>8))return json("Добавьте описание или 1–8 сцен.",400)
+  let scenes=prompt?[]:body.scenes.map((s:any)=>({kind:String(s?.kind||""),caption:String(s?.caption||"").trim()}))
   if(scenes.some((s:{kind:string,caption:string})=>!kinds.has(s.kind)||!s.caption||s.caption.length>100))return json("Проверьте типы сцен и подписи (до 100 символов).",400)
   const now=Date.now()
   for(const [key,ts] of perUser)if(now-ts>86400000)perUser.delete(key)
@@ -39,6 +43,12 @@ export async function POST(req:Request){
   busy=true;lastRender=now;perUser.set(user.userId,now)
   let dir:string|undefined
   try{
+    if(prompt){
+      const signal=AbortSignal.any([req.signal,AbortSignal.timeout(25000)])
+      const plan=await planMotionStoryboard(prompt,duration,user.userId,signal).catch(()=>null)
+      if(!plan){perUser.delete(user.userId);return json("ИИ не смог подготовить сцены. Повторите запрос или используйте ручной режим.",503)}
+      scenes=plan
+    }
     dir=await mkdtemp(join(tmpdir(),"malik-motion-"))
     const input=join(dir,"input.json"),output=join(dir,"video.mp4")
     await writeFile(input,JSON.stringify({duration,scenes}),{mode:0o600})
@@ -48,6 +58,6 @@ export async function POST(req:Request){
     const data=await readFile(output)
     if(data.toString("ascii",4,8)!=="ftyp")throw Error("Invalid MP4 header")
     return new Response(new Uint8Array(data),{headers:{"Content-Type":"video/mp4","Content-Disposition":"attachment; filename=malik-motion.mp4","Cache-Control":"private, no-store"}})
-  }catch(e){console.error("Malik Motion render failed",e instanceof Error?e.message.slice(0,500):"unknown");perUser.delete(user.userId);return json("Не удалось завершить рендер. Проверьте зависимости или сократите длительность.",503)}
+  }catch(e){console.error("Malik Motion render failed",e instanceof Error?e.message.slice(0,500):"unknown");perUser.delete(user.userId);return json(e instanceof Error&&e.message==="Render timed out"?"Сервер не успел завершить рендер. Попробуйте более короткое видео.":"Ошибка формирования MP4. Повторите запрос.",503)}
   finally{if(dir)await rm(dir,{recursive:true,force:true}).catch(()=>{});busy=false;release()}
 }
