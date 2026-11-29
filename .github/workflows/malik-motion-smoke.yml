@@ -8,6 +8,7 @@ on:
       - 'app/templates/sovereign-hub-ui/scripts/prepare-procedural-build.mjs'
       - 'app/templates/sovereign-hub-ui/lib/media/motion-runtime.ts'
       - 'app/templates/sovereign-hub-ui/lib/media/motion-storyboard.ts'
+      - 'app/templates/sovereign-hub-ui/scripts/verify-motion-planner.mjs'
       - 'app/templates/sovereign-hub-ui/app/procedural-video/**'
       - 'app/templates/sovereign-hub-ui/video-engine/**'
       - 'app/templates/sovereign-hub-ui/app/api/media/procedural-video/**'
@@ -29,6 +30,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify structured AI planner
+        run: |
+          mkdir -p /tmp/motion-planner-tests
+          npm install --prefix /tmp/motion-planner-tests --no-audit --no-fund zod@3.24.1
+          MOTION_TEST_ROOT=/tmp/motion-planner-tests node --experimental-strip-types app/templates/sovereign-hub-ui/scripts/verify-motion-planner.mjs
       - run: sudo apt-get update
       - name: Install production-compatible Skia runtime
         working-directory: app/templates/sovereign-hub-ui
