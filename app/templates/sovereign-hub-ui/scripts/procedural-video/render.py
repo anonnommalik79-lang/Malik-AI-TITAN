@@ -5,7 +5,10 @@ import numpy as np
 import skia
 import imageio_ffmpeg
 
-W,H,FPS=720,1280,30
+W,H=720,1280
+# Free Render has 0.15 vCPU; budget the number and size of drawn frames.
+DRAW_W,DRAW_H=360,640
+MAX_FRAMES=180
 TAU=math.tau
 FONT=skia.Typeface.MakeFromName("DejaVu Sans",skia.FontStyle.Bold()) or skia.Typeface.MakeDefault()
 def rgb(h):
@@ -106,7 +109,7 @@ def graphic(c,t,u,seed):
     for j in range(4):
         ring(c,360,560,100+j*60+(t*25)%60,"7669F6",100-j*15,3)
 def frame(surface,scene,idx,t,u,total):
-    c=surface.getCanvas();c.clear(rgb("080E1B"))
+    c=surface.getCanvas();c.clear(rgb("080E1B"));c.save();c.scale(DRAW_W/W,DRAW_H/H)
     if scene["kind"]=="football":football(c,t,u,idx+11)
     elif scene["kind"]=="graphic":graphic(c,t,u,idx+11)
     else:space(c,t,u,scene["kind"],idx+11)
@@ -117,6 +120,7 @@ def frame(surface,scene,idx,t,u,total):
     rect(c,24,1010,W-48,212,"071020",225)
     rows=wrap(scene["caption"],24)
     for j,s in enumerate(rows):text(c,s,W/2,1057+j*48,44,"FFFFFF" if j else "FFD23F",640)
+    c.restore()
     return surface.makeImageSnapshot().toarray(colorType=skia.ColorType.kRGBA_8888_ColorType).tobytes()
 def audio(path,seconds):
     rate=24000;n=int(rate*seconds);t=np.arange(n)/rate
@@ -130,14 +134,15 @@ def main():
     if not 1<=len(scenes)<=8 or not 4<=duration<=30:raise ValueError("Invalid duration/scenes")
     for s in scenes:
         if s["kind"] not in {"blackhole","magnetar","orbit","football","graphic"} or not 1<=len(s["caption"])<=100:raise ValueError("Invalid scene")
+    fps=min(12,max(6,MAX_FRAMES//duration))
     wav=out.with_suffix(".wav");audio(wav,duration)
     ff=imageio_ffmpeg.get_ffmpeg_exe()
-    cmd=[ff,"-hide_banner","-loglevel","error","-y","-f","rawvideo","-pixel_format","rgba","-video_size",f"{W}x{H}","-framerate",str(FPS),"-i","pipe:0","-i",str(wav),"-c:v","libx264","-threads","2","-preset","ultrafast","-crf","24","-pix_fmt","yuv420p","-c:a","aac","-b:a","96k","-movflags","+faststart","-shortest",str(out)]
-    surface=skia.Surface(W,H);proc=subprocess.Popen(cmd,stdin=subprocess.PIPE)
+    cmd=[ff,"-hide_banner","-loglevel","error","-y","-f","rawvideo","-pixel_format","rgba","-video_size",f"{DRAW_W}x{DRAW_H}","-framerate",str(fps),"-i","pipe:0","-i",str(wav),"-vf",f"scale={W}:{H}:flags=fast_bilinear,format=yuv420p","-filter_threads","1","-c:v","libx264","-threads","1","-preset","ultrafast","-crf","24","-pix_fmt","yuv420p","-c:a","aac","-b:a","96k","-movflags","+faststart","-shortest",str(out)]
+    surface=skia.Surface(DRAW_W,DRAW_H);proc=subprocess.Popen(cmd,stdin=subprocess.PIPE)
     try:
-        for i in range(duration*FPS):
-            q=i/(duration*FPS)*len(scenes);idx=min(len(scenes)-1,int(q))
-            proc.stdin.write(frame(surface,scenes[idx],idx,i/FPS,q-idx,len(scenes)))
+        for i in range(duration*fps):
+            q=i/(duration*fps)*len(scenes);idx=min(len(scenes)-1,int(q))
+            proc.stdin.write(frame(surface,scenes[idx],idx,i/fps,q-idx,len(scenes)))
         proc.stdin.close()
         if proc.wait()!=0:raise RuntimeError("FFmpeg failed")
     except BaseException:
