@@ -1,0 +1,41 @@
+import assert from "node:assert/strict"
+import { readFile, writeFile, mkdtemp, rm } from "node:fs/promises"
+import { resolve, join } from "node:path"
+import { pathToFileURL } from "node:url"
+const root=await mkdtemp(join(resolve(process.env.MOTION_TEST_ROOT||"."),"motion-planner-"))
+try{
+  const source=await readFile(new URL("../lib/media/motion-storyboard.ts",import.meta.url),"utf8")
+  const target=join(root,"planner.ts")
+  await writeFile(target,source.replace(/from "@\/lib\/(?:ai\/providers|ai\/free-mode|limits\/rate-limit)"/g,'from "./stubs.mjs"').replace(/^import type .* from "@\/lib\/ai\/types"\s*$/m,""))
+  await writeFile(join(root,"stubs.mjs"),`
+    export const providersForTask=()=>globalThis.motionProviders
+    export const applyFreeModeRequest=x=>x
+    export const checkUsageLimit=async x=>{globalThis.motionQuota=x;return {ok:globalThis.motionAllowed,code:"TEST_LIMIT"}}
+    export const recordChatUsage=async (...args)=>{globalThis.motionUsage=args}
+  `)
+  const {parseMotionStoryboard,planMotionStoryboard,boundedCompletion}=await import(pathToFileURL(target).href)
+  const shape={type:"circle",x:0.4,y:0.4,w:0.2,h:0.2,color:"#FFAABB",toX:0.7}
+  const plan={scenes:[{caption:"TON 618",background:"001122",objects:Array.from({length:8},()=>({...shape}))}]}
+  const json=JSON.stringify(plan)
+  assert.ok((json.match(/,/g)||[]).length>=35)
+  assert.equal(parseMotionStoryboard(json)[0].objects[0].color,"FFAABB")
+  assert.ok(parseMotionStoryboard("Here is the JSON:\n"+json))
+  assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{...plan.scenes[0],objects:[{...shape,type:"eval"},shape]}]})),null)
+  assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{...plan.scenes[0],objects:[{...shape,x:20},shape]}]})),null)
+  let calls=[]
+  const provider=(id,output)=>({id,healthCheck:()=>({configured:true}),sendMessage:async request=>{calls.push(id);assert.equal(request.task,"chat");assert.equal(request.plan,"owner");return {success:true,output,usage:{total_tokens:100}}}})
+  globalThis.motionProviders=[provider("cerebras","invalid"),provider("groq",json)]
+  globalThis.motionAllowed=true
+  const scenes=await planMotionStoryboard("TON 618",15,"test","owner",new AbortController().signal)
+  assert.equal(scenes[0].kind,"storyboard");assert.deepEqual(calls,["cerebras","groq"])
+  assert.equal(globalThis.motionQuota.allowLocalChatLimit,true)
+  assert.deepEqual(globalThis.motionUsage,["test","owner","chat",100])
+  globalThis.motionAllowed=false;calls=[]
+  assert.equal(await planMotionStoryboard("TON 618",15,"test","owner",new AbortController().signal),null)
+  assert.deepEqual(calls,[])
+  const controller=new AbortController()
+  const pending=boundedCompletion(new Promise(()=>{}),controller.signal)
+  controller.abort()
+  await assert.rejects(pending,/deadline/)
+  console.log("PASS: JSON with 35+ commas, safe schema, provider fallback, trusted plan, quota, cancellation")
+}finally{await rm(root,{recursive:true,force:true})}
