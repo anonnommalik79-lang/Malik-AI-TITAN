@@ -108,8 +108,40 @@ def graphic(c,t,u,seed):
         rect(c,90+j*115,900-h,75,h,"43B5E9",210)
     for j in range(4):
         ring(c,360,560,100+j*60+(t*25)%60,"7669F6",100-j*15,3)
+
+def storyboard(c,scene,u):
+    # A bounded declarative scene program: no eval, imports, files or network.
+    c.clear(rgb(scene["background"]))
+    ease=u*u*(3-2*u)
+    for o in scene["objects"]:
+        x=(o["x"]+(o.get("toX",o["x"])-o["x"])*ease)*W
+        y=(o["y"]+(o.get("toY",o["y"])-o["y"])*ease)*H
+        k=1+(o.get("endScale",1)-1)*ease
+        w=o["w"]*W*k; h=o["h"]*H*k; col=o["color"]
+        a=int(255*(o.get("opacity",1)+(o.get("endOpacity",o.get("opacity",1))-o.get("opacity",1))*ease))
+        typ=o["type"]
+        if typ=="circle":disc(c,x,y,w/2,col,a)
+        elif typ=="ellipse":ellipse(c,x,y,w/2,h/2,col,a)
+        elif typ=="rect":rect(c,x-w/2,y-h/2,w,h,col,a)
+        elif typ=="ring":ellipse(c,x,y,w/2,h/2,col,a,max(2,min(12,w*.035)))
+        elif typ=="line":line(c,x-w/2,y-h/2,x+w/2,y+h/2,col,a,5)
+        elif typ=="glow":
+            c.saveLayerAlpha(None,a)
+            glow(c,x,y,max(1,w/2),col)
+            c.restore()
+        elif typ=="text":
+            font=skia.Font(FONT,max(10,min(100,h)))
+            label=o.get("text","")
+            measured=font.measureText(label)
+            if measured>max(1,w):font.setSize(font.getSize()*max(1,w)/measured)
+            c.drawString(label,x-font.measureText(label)/2,y,font,paint(col,a))
+
 def frame(surface,scene,idx,t,u,total):
     c=surface.getCanvas();c.clear(rgb("080E1B"));c.save();c.scale(DRAW_W/W,DRAW_H/H)
+    if scene["kind"]=="storyboard":
+        storyboard(c,scene,u)
+        c.restore()
+        return surface.makeImageSnapshot().toarray(colorType=skia.ColorType.kRGBA_8888_ColorType).tobytes()
     if scene["kind"]=="football":football(c,t,u,idx+11)
     elif scene["kind"]=="graphic":graphic(c,t,u,idx+11)
     else:space(c,t,u,scene["kind"],idx+11)
@@ -133,7 +165,7 @@ def main():
     scenes=spec["scenes"];duration=int(spec["duration"])
     if not 1<=len(scenes)<=8 or not 4<=duration<=30:raise ValueError("Invalid duration/scenes")
     for s in scenes:
-        if s["kind"] not in {"blackhole","magnetar","orbit","football","graphic"} or not 1<=len(s["caption"])<=100:raise ValueError("Invalid scene")
+        if s["kind"] not in {"blackhole","magnetar","orbit","football","graphic","storyboard"} or not 1<=len(s["caption"])<=100:raise ValueError("Invalid scene")
     fps=min(12,max(6,MAX_FRAMES//duration))
     wav=out.with_suffix(".wav");audio(wav,duration)
     ff=imageio_ffmpeg.get_ffmpeg_exe()
