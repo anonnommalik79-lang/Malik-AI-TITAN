@@ -6,7 +6,7 @@ import {tmpdir} from "node:os"
 import {join} from "node:path"
 export const runtime="nodejs"
 export const dynamic="force-dynamic"
-export const maxDuration=120
+export const maxDuration=180
 const kinds=new Set(["blackhole","magnetar","orbit","football","graphic"])
 let busy=false
 let lastRender=0
@@ -44,8 +44,8 @@ export async function POST(req:Request){
   let dir:string|undefined
   try{
     if(prompt){
-      const signal=AbortSignal.any([req.signal,AbortSignal.timeout(25000)])
-      const plan=await planMotionStoryboard(prompt,duration,user.userId,signal).catch(()=>null)
+      const signal=AbortSignal.any([req.signal,AbortSignal.timeout(55000)])
+      const plan=await planMotionStoryboard(prompt,duration,user.userId,user.plan,signal).catch(()=>{console.warn("[Malik Motion] planner infrastructure failure");return null})
       if(!plan){perUser.delete(user.userId);return json("ИИ не смог подготовить сцены. Повторите запрос или используйте ручной режим.",503)}
       scenes=plan
     }
