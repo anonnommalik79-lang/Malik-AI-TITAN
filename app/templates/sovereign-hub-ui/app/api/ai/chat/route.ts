@@ -67,7 +67,7 @@ async function handlePOST(request: Request) {
 
     // Founder/company identity is deterministic. Providers never get a chance
     // to invent a developer team or another company for MALIK AI.
-    const identity = malikIdentityAnswer(body, ownerMode)
+    const identity = malikIdentityAnswer(body, ownerMode, selection?.modelId)
     if (identity) {
       return Response.json({
         ok: true,

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
 import { classifyWorkTask, resolveWorkspaceMode, workModeInstruction } from "../lib/ai/work-mode.ts"
 import { malikIdentityAnswer } from "../lib/server/malik-owner-context.ts"
+import { shouldUseWeb } from "../lib/ai/web-search-policy.ts"
 
 assert.equal(resolveWorkspaceMode("work"), "work")
 assert.equal(resolveWorkspaceMode("chat"), "chat")
@@ -25,6 +26,17 @@ for (const [prompt, lang] of [["Кто ты?", "ru"], ["Who are you?", "en"], ["
 }
 assert.equal(malikIdentityAnswer({ originalQuestion: "Кто я?", workspaceMode: "work" }, false), "")
 assert(malikIdentityAnswer({ originalQuestion: "Кто создал Malik AI?", workspaceMode: "work" }, false).includes("Абдумалик"))
+for (const [prompt, reply] of [
+  ["Ты какая модель", "В этом чате выбрана модель **MalikLLM MAX**."],
+  ["На какой модели ты работаешь?", "В этом чате выбрана модель **MalikLLM MAX**."],
+  ["Which AI model are you?", "This chat is using **MalikLLM MAX**."],
+  ["Сен қандай модельсің?", "Бұл чатта **MalikLLM MAX** моделі таңдалған."],
+]) {
+  assert.equal(malikIdentityAnswer({ originalQuestion: prompt }, false), reply)
+  assert.equal(shouldUseWeb(prompt, { forceResearch: true }), false)
+}
+assert.match(malikIdentityAnswer({ originalQuestion: "Какая ты модель?" }, true, "google-ai:gemini-3.6-flash"), /Gemini 3\.6 Flash/)
+assert.equal(malikIdentityAnswer({ originalQuestion: "Какая модель iPhone вышла первой?" }, false), "")
 // Regression: the two surfaces must never show each other's chats, and a
 // completed page must open below its own answer without a manual Preview click.
 const dashboard = readFileSync(new URL("../components/sovereign/dashboard.tsx", import.meta.url), "utf8")

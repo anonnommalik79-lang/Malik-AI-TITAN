@@ -15,10 +15,10 @@ import { BLOCK_TYPES, UI_LIMITS, UI_VERSION, type Block, type BlockType, type Da
  */
 
 export type UiSource = UiEvidenceSource
-export type UiValidationOptions = { sources?: readonly UiSource[]; userText?: string; trustedCalculationText?: string }
+export type UiValidationOptions = { sources?: readonly UiSource[]; userText?: string; trustedCalculationText?: string; allowImages?: boolean }
 export type UiCheck = { doc: UiDocument | null; issues: string[]; fixes: string[] }
 
-type Ctx = { issues: string[]; fixes: string[]; state: Record<string, number | string | boolean>; blocks: number; images: number; sources: readonly UiSource[]; userText?: string; trustedCalculationText?: string }
+type Ctx = { issues: string[]; fixes: string[]; state: Record<string, number | string | boolean>; blocks: number; images: number; sources: readonly UiSource[]; userText?: string; trustedCalculationText?: string; allowImages: boolean }
 
 // eslint-disable-next-line no-control-regex -- control characters are removed on purpose
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu
@@ -60,6 +60,7 @@ function value(raw: unknown, ctx: Ctx, where: string, max: number = UI_LIMITS.te
 }
 
 function image(raw: unknown, ctx: Ctx, where: string): ImageRef | null {
+  if (!ctx.allowImages) return null
   const data = obj(raw)
   const query = str(data.query ?? data.subject ?? data.search, 120)
   if (!query || /^(?:https?:|data:|\/\/)/iu.test(query)) {
@@ -363,7 +364,7 @@ function block(raw: unknown, ctx: Ctx, depth: number, where: string): Block | nu
 /** The model's JSON checked, repaired and limited. null when nothing drawable is left. */
 export function validateUi(raw: unknown, options: UiValidationOptions = {}): UiCheck {
   const data = obj(raw)
-  const ctx: Ctx = { issues: [], fixes: [], state: {}, blocks: 0, images: 0, sources: options.sources || [], userText: options.userText, trustedCalculationText: options.trustedCalculationText }
+  const ctx: Ctx = { issues: [], fixes: [], state: {}, blocks: 0, images: 0, sources: options.sources || [], userText: options.userText, trustedCalculationText: options.trustedCalculationText, allowImages: options.allowImages !== false }
   if (data.v !== undefined && data.v !== UI_VERSION) ctx.fixes.push(`version ${String(data.v)} read as ${UI_VERSION}`)
   for (const [key, entry] of Object.entries(obj(data.state)).slice(0, UI_LIMITS.stateKeys)) {
     if (!safeStateKey(key)) { ctx.issues.push(`state: bad variable name «${key}»`); continue }

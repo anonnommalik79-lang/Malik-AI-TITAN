@@ -1,6 +1,8 @@
 type ChatHistoryMessage = { role: "user" | "assistant"; content: string }
 import { conversationHistory, conversationHistorySource } from "@/lib/ai/conversation-history"
 import { resolveConversationIntent } from "@/lib/ai/conversation-intent"
+import { DEFAULT_MALIK_MODEL_ID, getMalikModel } from "@/lib/ai/malik-models"
+import { asksAssistantModel } from "@/lib/ai/question-shape"
 
 const OWNER_CONTEXT = [
   "Verified account context for this conversation:",
@@ -117,12 +119,18 @@ function companyAnswer(language: "ru" | "kk" | "en", ownerMode: boolean) {
     : "Компания, стоящая за MALIK AI, — Sovereign Hub. Её соло-фаундер и единственный создатель MALIK AI — Абдумалик."
 }
 
-export function malikIdentityAnswer(body: any, ownerMode: boolean): string {
+export function malikIdentityAnswer(body: any, ownerMode: boolean, modelId = DEFAULT_MALIK_MODEL_ID): string {
   const prompt = cleanPrompt(body)
   if (!prompt) return ""
   const preferred = resolveConversationIntent({ prompt, messages: conversationHistorySource(body) }).requirements.language
   const language = preferred === "ru" || preferred === "kk" || preferred === "en" ? preferred : languageOf(prompt)
 
+  if (asksAssistantModel(prompt)) {
+    const label = getMalikModel(modelId).label
+    if (language === "en") return `This chat is using **${label}**.`
+    if (language === "kk") return `Бұл чатта **${label}** моделі таңдалған.`
+    return `В этом чате выбрана модель **${label}**.`
+  }
   if (ownerMode && asksCurrentUserIdentity(prompt)) return ownerCreatorAnswer(language)
   if (asksCreator(prompt)) return ownerMode ? ownerCreatorAnswer(language) : publicCreatorAnswer(language)
   if (asksCompany(prompt)) return companyAnswer(language, ownerMode)

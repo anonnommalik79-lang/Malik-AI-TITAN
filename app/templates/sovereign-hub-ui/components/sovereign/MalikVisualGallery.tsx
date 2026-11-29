@@ -25,6 +25,11 @@ function safeSourceUrl(value?: string): string {
   }
 }
 
+function markReferenceImageLoaded(image: HTMLImageElement) {
+  image.setAttribute("data-loaded", "")
+  image.toggleAttribute("data-malik-small-image", image.naturalWidth < image.width || image.naturalHeight < image.height)
+}
+
 function ReferenceCard({ image, portrait, label, caption, contain = false, onOpen, onFailure }: { image: MalikVisualImage; portrait: boolean; label?: string; caption?: string; contain?: boolean; onOpen: () => void; onFailure?: (url: string) => void }) {
   const [failed, setFailed] = useState(false)
   const source = safeSourceUrl(image.sourceUrl) || image.url
@@ -40,8 +45,8 @@ function ReferenceCard({ image, portrait, label, caption, contain = false, onOpe
           loading="lazy"
           decoding="async"
           referrerPolicy="no-referrer"
-          className={"malik-ref-img h-full w-full transition-transform duration-300 hover:scale-[1.03] " + (image.role === "logo" ? "object-contain p-4" : portrait || contain ? "object-contain" : "object-cover")}
-          onLoad={(event) => event.currentTarget.setAttribute("data-loaded", "")}
+          className={"malik-ref-img h-full w-full " + (image.role === "logo" ? "object-contain p-4" : portrait || contain ? "object-contain" : "object-cover")}
+          onLoad={(event) => markReferenceImageLoaded(event.currentTarget)}
           onError={() => { setFailed(true); onFailure?.(image.url) }}
         />
       </button>
@@ -140,7 +145,7 @@ export function MalikReferenceImages({ question, previousQuestion = "", hasAttac
   const active = isLatest || nearViewport
   const collection = Boolean(plan?.subjects?.length)
   // A hero shows a grid like a search answer: the photos of the articles read.
-  const sourcePhotos = plan && !collection ? sourceReferencePhotos(plan, sources.filter((source) => !failedSourceUrls.includes(source.image || "")), hero ? 4 : 1) : []
+  const sourcePhotos = plan && !collection ? sourceReferencePhotos(plan, sources.filter((source) => !failedSourceUrls.includes(source.image || "")), hero ? 3 : 1) : []
   const sourcePhoto = sourcePhotos[0] || null
   const sourcePhotoUrl = sourcePhoto?.url || ""
   useEffect(() => {
@@ -232,25 +237,25 @@ export function MalikReferenceImages({ question, previousQuestion = "", hasAttac
   // One concrete subject deserves a generous, readable photograph and its own caption.
   if (hero && plan.kind !== "tutorial") return (
     <section ref={container} className="malik-answer-photo-hero min-w-0" hidden={cover && images !== null && !images.length} data-malik-reference-topic={plan.topic} data-malik-hero-visual>
-      {images?.[0] ? <figure className="malik-answer-photo-hero__figure" data-malik-layout={plan.layout} data-malik-fit={images[0].role === "logo" ? "contain" : "cover"}>
+      {images?.[0] ? <figure className="malik-answer-photo-hero__figure" data-malik-layout={plan.layout} data-malik-fit={images[0].role === "logo" || plan.layout === "portrait" ? "contain" : "cover"}>
         <button type="button" onClick={() => setSelected(images[0])} aria-label={"Увеличить: " + plan.topic}
           className={"block w-full overflow-hidden rounded-xl focus-visible:outline focus-visible:outline-2 focus-visible:outline-white " + (images[0].role === "logo" ? "bg-white" : "bg-black")}>
           <img src={images[0].url} alt={plan.topic} {...priority} decoding="async" referrerPolicy="no-referrer"
             data-loaded={shown(images[0].url) ? "" : undefined}
             className={"malik-ref-img mx-auto block h-auto w-full object-contain " + (images[0].role === "logo" ? "max-w-[250px] p-6" : "")}
-            onLoad={() => setLoadedUrl(images[0].url)} onError={() => failed(images[0].url)} />
+            onLoad={(event) => { markReferenceImageLoaded(event.currentTarget); setLoadedUrl(images[0].url) }} onError={() => failed(images[0].url)} />
         </button>
-        <figcaption className="mt-2 flex min-w-0 flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-sm">
-          <strong className="font-bold text-white">{latinBrandTopic(plan.topic) || plan.topic}</strong>
+        <figcaption className="malik-answer-photo-hero__caption">
+          <strong>{latinBrandTopic(plan.topic) || plan.topic}</strong>
           <a href={safeSourceUrl(images[0].sourceUrl) || images[0].url} target="_blank" rel="noopener noreferrer"
-            className="inline-flex min-w-0 items-center gap-1 text-xs text-zinc-400 hover:text-white">
+            className="malik-answer-photo-hero__source" aria-label={"Источник фото: " + (images[0].credit || plan.topic)}>
             <span className="truncate">{[images[0].credit, images[0].license].filter(Boolean).join(" · ") || "Источник фото"}</span><ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
           </a>
         </figcaption>
         {plan.caption ? <p className="mt-2 text-sm leading-6 text-zinc-300" data-malik-photo-caption>{plan.caption}</p> : null}
       </figure> : null}
       {cover && images && images.length > 1 ? <div className="malik-answer-photo-thumbs" aria-label="Другие фотографии">
-        {images.slice(1, 4).map((image) => <ReferenceCard key={image.url} image={image} portrait={false} onOpen={() => setSelected(image)} onFailure={failed} />)}
+        {images.slice(1, 3).map((image) => <ReferenceCard key={image.url} image={image} portrait={false} onOpen={() => setSelected(image)} onFailure={failed} />)}
       </div> : null}
       {children ? <div className="min-w-0">{children}</div> : null}
       {!images?.length && active ? status : null}
@@ -265,7 +270,7 @@ export function MalikReferenceImages({ question, previousQuestion = "", hasAttac
             <img src={images[0].url} alt={images[0].alt} {...priority} decoding="async" referrerPolicy="no-referrer"
               data-loaded={shown(images[0].url) ? "" : undefined}
               className={"malik-ref-img block h-auto w-full object-contain " + (images[0].role === "logo" ? "max-h-[250px] p-3" : "")}
-              onLoad={() => setLoadedUrl(images[0].url)}
+              onLoad={(event) => { markReferenceImageLoaded(event.currentTarget); setLoadedUrl(images[0].url) }}
               onError={() => failed(images[0].url)} />
           </button>
           <figcaption className="bg-black px-1.5 py-1 text-xs leading-4 text-zinc-400">

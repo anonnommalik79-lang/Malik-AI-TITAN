@@ -1,11 +1,12 @@
 import { latinBrandName, normalizeColloquial } from "./colloquial"
 import { routePetroleum } from "../work/petroleum/router"
-import { isExplicitImageEditRequest, isExplicitImageGenerationRequest, isReferenceImageRequest, isReferencePhotoFollowUp } from "./image-intent"
+import { isExplicitImageEditRequest, isExplicitImageGenerationRequest, isReferenceImageRequest, isReferencePhotoFollowUp, normalizeReferenceLookup } from "./image-intent"
 import { isContextDependent } from "./conversation-focus"
 import { APPLE_IPHONE_PHOTOS, namedIPhoneSubjects, normalizeIPhoneSubject } from "../media/official-product-photos"
 import { canonicalPortraitTopic } from "../media/verified-portraits"
 import { resolveDomainPlan } from "./domain-intelligence"
 import { resolveVisualContext, type VisualContext } from "./visual-context"
+import { asksAssistantModel, withoutChatGreeting } from "./question-shape"
 
 export type ReferenceVisualPlan = {
   topic: string
@@ -99,7 +100,7 @@ function planEducationalVisuals(text: string): ReferenceVisualPlan | null {
 
 /** Strip instructions; catalogues must receive a subject rather than the answer. */
 export function referenceTopic(input: string): string {
-  return input.split(/[.!?\n]/u, 1)[0]
+  return normalizeReferenceLookup(input).split(/[.!?\n]/u, 1)[0]
     .replace(/\p{Cc}/gu, " ")
     .replace(/^\s*(?:покажи(?:те)?|найди(?:те)?|подбери(?:те)?|дай|скинь|show(?:\s+me)?|find(?:\s+me)?|көрсет(?:ші|іңіз)?)(?:\s+мне)?\s*/iu, "")
     .replace(/^\s*(?:(?:три|несколько|\d+)\s+)?(?:фото(?:графи[\p{L}]*)?|фотк[\p{L}]*|картинк[\p{L}]*|изображени[\p{L}]*|визуальн[\p{L}]*\s+референс[\p{L}]*|референс[\p{L}]*|images?|photos?|pictures?)\s*/iu, "")
@@ -147,6 +148,14 @@ const TEXT_TASK = /^(?:напиши|пиши|продолжай|перепиши
 /** Direct format-only answers do not name a subject to photograph. */
 const FORMAT_ONLY_ANSWER = /^(?:ответь(?:те)?|скажи(?:те)?|reply|respond|answer|say)\s+(?:(?:мне|please)\s+)?(?:только|одним\s+словом|одной\s+фразой|one\s+word|in\s+one\s+word|only|just)(?![\p{L}\p{N}_])/iu
 const NON_VISUAL = /^(?:привет|салам|сәлем|спасибо|рахмет|ок|окей|okay|ok|hi|hello|ты\s+кто|кто\s+ты|да|нет|yes|no|как\s+(?:дела|ты|сам|поживаешь)|қалайсың|how\s+are\s+you|понятно|ясно|хорошо|отлично|круто|класс|супер)[!?\s.)]*$/iu
+const HELP_REQUEST = /^(?:(?:привет|здравствуйте|пожалуйста|ну|слушай|hi|hello|please)[\s,.!?]+)*(?:(?:(?:ты|вы)\s+)?(?:можешь|можете)\s+(?:мне\s+)?помочь|помоги(?:те)?|(?:мне|нам)\s+(?:нужна\s+помощь|что\s+делать)|мне\s+(?:плохо|грустно|тяжело)|не\s+знаю[\s,]+что\s+делать|что\s+мне\s+делать|(?:can|could)\s+you\s+help(?:\s+me)?|help\s+me|i\s+need\s+(?:your\s+)?help|көмектес\p{L}*|маған\s+көмек)(?![\p{L}\p{N}_])/iu
+const CAPABILITIES_QUESTION = /^(?:что (?:ты |вы )?(?:умеешь|умеете|можешь|можете)(?: делать)?|чем (?:ты |вы )?(?:можешь|можете) помочь|what can you do|how can you help(?: me)?|сен не істей аласың)[.!?\s]*$/iu
+
+export function suppressesConversationPhotos(question: string): boolean {
+  const text = withoutChatGreeting(question).replace(/\s+/gu, " ")
+  if ((question.trim() && !text) || asksAssistantModel(text) || NON_VISUAL.test(text) || CAPABILITIES_QUESTION.test(text)) return true
+  return HELP_REQUEST.test(text) && !isReferenceImageRequest(text) && !planTutorialVisuals(text)
+}
 const STRUCTURED_TASK = /(?:чек[ -]?лист|checklist|таблиц|spreadsheet|\btable\b|дв[еу]\s+колонк|two\s+columns|\b(?:python|javascript|typescript|sql)\b|\bкод\b|\bcode\b)/iu
 
 // «Оцени фото», «сделай баннер», «придумай слоган»: an order is carried out, it
@@ -157,7 +166,7 @@ const ORDER_NOT_LOOKUP = /^(?:(?:ну|да|давай|так|же|блин|по�
 export function allowsAnswerPhotoHints(question: string, hasAttachment = false, previousQuestion = ""): boolean {
   if (routePetroleum(question).engine === "petroleum") return false
   const text = question.trim()
-  if (ORDER_NOT_LOOKUP.test(text) || FORMAT_ONLY_ANSWER.test(text)) return false
+  if (suppressesConversationPhotos(text) || ORDER_NOT_LOOKUP.test(text) || FORMAT_ONLY_ANSWER.test(text)) return false
   const domain = resolveDomainPlan({ prompt: question, messages: previousQuestion ? [{ role: "user", content: previousQuestion }, { role: "assistant", content: "" }] : [] })
   if (domain.context.followUp && domain.visuals.mode === "off") return false
   if (domain.delivery !== "text" || domain.presentation.tables === "off" || ["translate", "summarize", "modify", "calculate", "converse"].includes(domain.goal)) return false
@@ -229,10 +238,10 @@ const LISTS_PHOTOGRAPHABLE = /(?<!\p{L})(?:посмотреть|сходить|�
 /** Evaluate every explanatory answer; never require the user to ask for photos. */
 export function planReferenceVisuals(question: string, previousQuestion = "", hasAttachment = false, previousAnswer = ""): ReferenceVisualPlan | null {
   // «а щя скоко оценивается хиггсфиелд» names its subject like any other question.
-  const original = String(question || "").trim()
+  const original = withoutChatGreeting(String(question || ""))
   // Colloquial normalization may change imperative phrasing. Match the user's
   // original format-only instruction before planning any reference photo.
-  if (FORMAT_ONLY_ANSWER.test(original)) return null
+  if (suppressesConversationPhotos(original) || FORMAT_ONLY_ANSWER.test(original)) return null
   const raw = normalizeColloquial(original) || original
   if (!raw || raw.length > 80_000 || hasAttachment || NO_VISUAL.test(raw)) return null
   const domain = resolveDomainPlan({ prompt: raw, messages: previousQuestion ? [{ role: "user", content: previousQuestion }, { role: "assistant", content: previousAnswer }] : [] })

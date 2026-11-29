@@ -30,6 +30,7 @@ const entities = load("lib/ai/answer-entities.ts")
 const products = load("lib/media/official-product-photos.ts")
 const photoHints = load("lib/ai/answer-photo-hints.ts")
 const portraits = load("lib/media/verified-portraits.ts")
+const { validateUi } = load("lib/generative-ui/validate.ts")
 for (const alias of ["Илон Маск", "Илона Маска", "Илон Рив Маск", "Elon Reeve Musk", "Elon Musk"]) {
   assert.equal(policy.referenceSearchTopic(alias), "Elon Musk")
   assert.equal(portraits.verifiedPortrait(alias)?.alt, "Elon Musk")
@@ -40,6 +41,19 @@ assert.equal(catalog.isSafeVisualUrl("/reference-photos/elon-musk.jpg"), true)
 assert.equal(catalog.isSafeVisualUrl("/reference-photos/../secret.jpg"), false)
 const hints = (subjects) => photoHints.parseAnswerPhotoHints(JSON.stringify({ version: 1, subjects }))
 const subject = { name: "Альберт Эйнштейн", query: "Albert Einstein", layout: "portrait" }
+for (const question of ["Привет!", "Привет, как дела?", "Добрый день!", "Hey, how are you?", "Сәлем, қалайсың?", "Ты какая модель", "Which AI model are you?", "Сен қандай модельсің?", "Что ты умеешь?", "Ты можешь мне помочь?", "Помоги мне с задачей", "Мне грустно", "Can you help me?"]) {
+  assert.equal(policy.planReferenceVisuals(question), null, question)
+  assert.equal(policy.allowsAnswerPhotoHints(question), false, question)
+  assert.deepEqual(photoHints.groundedAnswerPhotoPlans(hints([subject]), question, "Альберт Эйнштейн — физик."), [], question)
+}
+const help = "Помоги найти фото Медеу"
+assert.equal(policy.planReferenceVisuals(help)?.queries[0], "Medeu")
+assert.equal(policy.suppressesConversationPhotos(help), false)
+assert.equal(policy.planReferenceVisuals("Привет! Покажи фото Медеу")?.queries[0], "Medeu")
+assert.equal(policy.planReferenceVisuals("Привет! Кто такой Назарбаев?")?.person, true)
+const composition = { v: 1, blocks: [{ type: "text", text: "Чем могу помочь?" }, { type: "image", image: { query: "fashion model" } }] }
+assert.deepEqual(validateUi(composition, { allowImages: false }).doc.blocks.map(block => block.type), ["text"])
+assert.deepEqual(validateUi(composition).doc.blocks.map(block => block.type), ["text", "image"])
 assert.equal(photoHints.groundedAnswerPhotoPlans(hints([subject]), "Кто такой Эйнштейн", "Альберт Эйнштейн — физик.")[0].queries[0], "Albert Einstein")
 assert.deepEqual(photoHints.groundedAnswerPhotoPlans(hints([subject]), "Кто такой Эйнштейн", "Имя не названо."), [])
 assert.deepEqual(photoHints.groundedAnswerPhotoPlans(hints([subject]), "Кто такой Эйнштейн без фото", "Альберт Эйнштейн — физик."), [])

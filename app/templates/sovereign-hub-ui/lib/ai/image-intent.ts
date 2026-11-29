@@ -1,4 +1,5 @@
 import { actionableRequest, primaryNonMediaArtifact } from "./artifact-intent"
+import { withoutChatGreeting } from "./question-shape"
 
 const IMAGE_COMMAND_PATTERN = /^\s*\/(?:image|img|photo|foto|фото|картинка)(?![\p{L}\p{N}_])/iu
 const VIDEO_COMMAND_PATTERN = /^\s*\/(?:video|veo|видео)(?![\p{L}\p{N}_])/iu
@@ -94,8 +95,15 @@ export function isReferencePhotoFollowUp(input: string): boolean {
   return !rest
 }
 
+export function normalizeReferenceLookup(input: string): string {
+  return withoutChatGreeting(String(input || "")).replace(
+    /^помоги(?:те)?\s+(?:мне\s+)?(?:найти|подобрать)\s+(?=(?:фото|снимк|картинк|изображени|референс))/iu,
+    "найди ",
+  )
+}
+
 export function isReferenceImageRequest(input: string): boolean {
-  const text = String(input || "").trim()
+  const text = normalizeReferenceLookup(input)
   if (!text || text.length > 2500) return false
   if (/(?:без\s+(?:фото|картинок|изображений)|не\s+(?:показывай|добавляй|нужны)\s+(?:фото|картинки|изображения)|только\s+текст|no\s+(?:photos?|images?|pictures?)|text\s+only|суретсіз)/iu.test(text)) return false
   if (/^\s*\/(?:image|img|photo|foto|фото|картинка|video|veo|видео)(?![\p{L}\p{N}_])/iu.test(text)) return false

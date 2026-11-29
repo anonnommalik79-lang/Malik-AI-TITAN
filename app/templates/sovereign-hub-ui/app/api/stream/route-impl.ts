@@ -45,6 +45,7 @@ import { resolveRequestEntitlement, type RequestEntitlement } from "@/lib/server
 import { withVerifiedComicChatContext } from "@/lib/server/account-addressing"
 import { reserveWorkQuota, refundWorkQuota, WorkQuotaError, type WorkQuotaReceipt } from "@/lib/server/work-quota"
 import { malikIdentityAnswer, withVerifiedOwnerChatContext } from "@/lib/server/malik-owner-context"
+import { asksAssistantModel } from "@/lib/ai/question-shape"
 import { putProjectArtifact } from "@/lib/server/project-artifact-store"
 import { isFeatureDisabled, MAX_CHAT_BODY_BYTES, readChatBody, RequestSafetyError } from "@/lib/server/request-safety"
 import { estimateMultimodalTokens, hasMalikAttachments, routeMalikAttachments } from "@/lib/server/multimodal-router"
@@ -1662,9 +1663,9 @@ async function handlePOST(request: Request, json = false) {
       return json ? Response.json({ ok: true, content: adminCommand }) : textResponse(adminCommand)
     }
 
-    const identity = malikIdentityAnswer(body, ownerMode)
-    if (identity && selection?.modelId !== "malik-flash") {
-      if (!json && wantsSse(request, body)) return identitySseResponse(identity, selection?.modelId || DEFAULT_MALIK_MODEL_ID)
+    const identity = malikIdentityAnswer(body, ownerMode, requestedSelection?.modelId)
+    if (identity && (selection?.modelId !== "malik-flash" || asksAssistantModel(flashPrompt))) {
+      if (!json && wantsSse(request, body)) return identitySseResponse(identity, requestedSelection?.modelId || DEFAULT_MALIK_MODEL_ID)
       return json ? Response.json({ ok: true, content: identity, provider: "malik-identity-core" }) : textResponse(identity)
     }
 

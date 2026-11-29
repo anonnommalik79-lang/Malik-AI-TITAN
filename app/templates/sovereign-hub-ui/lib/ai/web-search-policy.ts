@@ -1,4 +1,4 @@
-import { asksHeadToHead, asksPurchaseAdvice, asksSubjectOverview } from "@/lib/ai/question-shape"
+import { asksAssistantModel, asksHeadToHead, asksPurchaseAdvice, asksSubjectOverview } from "@/lib/ai/question-shape"
 import { analysisFrame, asksAnalysis } from "@/lib/ai/analysis-shape"
 import { needsCurrentEvidence } from "./current-evidence"
 import { normalizeColloquial } from "./colloquial"
@@ -19,7 +19,7 @@ export type WebSearchOptions = {
 /** Pure intent check: no classifier request, keys, or token consumption. */
 export function shouldUseWeb(prompt: string, options: WebSearchOptions = {}, serverPlan?: DomainPlan): boolean {
   const text = normalizeColloquial(prompt.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim())
-  if (!text || options.disableResearch) return false
+  if (!text || options.disableResearch || asksAssistantModel(prompt)) return false
   const plan = serverPlan || resolveDomainPlan({ prompt, messages: options.history || options.messages })
   if (NO_WEB.test(plan.request) || plan.evidence.web === "off") return false
   // A build brief may contain «современный», «2026» or ask for photos/video.

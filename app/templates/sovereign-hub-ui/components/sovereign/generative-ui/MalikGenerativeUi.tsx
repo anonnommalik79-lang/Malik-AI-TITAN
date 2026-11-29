@@ -11,7 +11,7 @@ import { layoutGraph } from "@/lib/visual/graph-layout"
 import { formatCompact, formatCurrency, type VisualCurrency } from "@/lib/visual/format"
 import { reportReferenceImageFailure, subscribeReferenceImages } from "@/lib/media/client-reference-cache"
 import { isSafeVisualUrl, type MalikVisualImage } from "@/lib/media/reference-catalog"
-import type { ReferenceVisualPlan } from "@/lib/ai/reference-visual-policy"
+import { suppressesConversationPhotos, type ReferenceVisualPlan } from "@/lib/ai/reference-visual-policy"
 import { citationName, hostOf, safeHttps, type MalikCitation } from "@/lib/ai/citation-names"
 import { ChartView, pieSlices } from "../visual-engine/VisualChart"
 import { SERIES_COLORS, VisualBoundary, blockHash, useVisualField } from "../visual-engine/shared"
@@ -66,7 +66,11 @@ function readUi(raw: string, closed: boolean, options: UiValidationOptions): Rea
 }
 
 export function MalikGenerativeUi({ raw, closed, streaming = false, sources = NO_SOURCES, userText, stateKey, renderMarkdown }: Props) {
-  const read = useMemo(() => readUi(raw, closed, { sources, userText }), [raw, closed, sources, userText])
+  const read = useMemo(() => readUi(raw, closed, {
+    sources,
+    userText,
+    allowImages: !userText || !suppressesConversationPhotos(userText),
+  }), [raw, closed, sources, userText])
   const text = (markdown: string) => renderMarkdown ? renderMarkdown(markdown) : markdown.split(/\n{2,}/u).map((part, index) => <p key={index}>{part}</p>)
   if (!read.doc) {
     if (!closed) return streaming ? <section className="mgu" data-malik-ui="pending" aria-busy="true"><UiSkeleton type={read.pendingType} /></section> : null

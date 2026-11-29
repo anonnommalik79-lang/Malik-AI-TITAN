@@ -10,6 +10,23 @@ function lowerOf(prompt: string) {
   return String(prompt || "").trim().toLowerCase()
 }
 
+/** Keep a greeting from becoming the subject of the question that follows it. */
+export function withoutChatGreeting(prompt: string): string {
+  return prompt.trim().replace(/^(?:привет(?:ик)?|здравствуй(?:те)?|доброе\s+утро|добрый\s+(?:день|вечер)|салам(?:\s+алейкум)?|ассаламу\s+алейкум|сәлем(?:етсіз\s+бе)?|hello|hi|hey|good\s+(?:morning|afternoon|evening))(?=$|[\s,.!?…—-])[\s,.!?…—-]*/iu, "")
+}
+
+/** Short questions about the model selected in this chat. */
+export function asksAssistantModel(prompt: string): boolean {
+  const text = lowerOf(withoutChatGreeting(prompt))
+    .replace(/\s+/gu, " ")
+    .replace(/^(?:(?:а|ну|скажи(?:те)?|пожалуйста|please)[ ,]+)+/u, "")
+    .replace(/(?:[, ]+(?:пожалуйста|please))?[?.! ]*$/u, "")
+  return /^(?:(?:ты|вы|у тебя|у вас) какая (?:ии[- ]?)?модель|какая (?:ты|вы|у тебя|у вас) (?:ии[- ]?)?модель|какая (?:ии[- ]?)?модель (?:ты|вы|у тебя|у вас)|что (?:ты|вы) за модель)$/u.test(text)
+    || /^(?:(?:ты|вы) на какой модели (?:работаешь|работаете)|на какой модели (?:ты|вы) (?:работаешь|работаете)|какую модель (?:ты|вы) используе(?:шь|те))$/u.test(text)
+    || /^(?:what|which) (?:ai |language )?model (?:are you|do you use|are you using|are you running)$/u.test(text)
+    || /^(?:(?:сен )?(?:қай|қандай) модель(?:сің|сіз)?|сен (?:қай|қандай) модель қолданасың)$/u.test(text)
+}
+
 /**
  * «скажи про второго президента», «кто такой Илон Маск», «tell me about
  * Kazakhstan». Not «что такое рендер» - a definition stays a definition - and
