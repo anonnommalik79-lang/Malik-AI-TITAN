@@ -12,7 +12,10 @@ function lowerOf(prompt: string) {
 
 /** Keep a greeting from becoming the subject of the question that follows it. */
 export function withoutChatGreeting(prompt: string): string {
-  return prompt.trim().replace(/^(?:привет(?:ик)?|здравствуй(?:те)?|доброе\s+утро|добрый\s+(?:день|вечер)|салам(?:\s+алейкум)?|ассаламу\s+алейкум|сәлем(?:етсіз\s+бе)?|hello|hi|hey|good\s+(?:morning|afternoon|evening))(?=$|[\s,.!?…—-])[\s,.!?…—-]*/iu, "")
+  const text = prompt.trim()
+  const rest = text.replace(/^(?:(?:и\s+)?снова\s+)?(?:привет(?:ик)?|здравствуй(?:те)?|здрасьте|здаров[ао]|(?:с\s+добрым|доброе)\s+утро(?:м)?|добрый\s+(?:день|вечер)|салам(?:\s+алейкум)?|ассаламу\s+алейкум|сәлем(?:етсіз\s+бе)?|hello|hi|hey|good\s+(?:morning|afternoon|evening))(?=$|[\s,.!?…—-])[\s,.!?…—-]*/iu, "")
+  if (rest === text) return text
+  return rest.replace(/^(?:(?:мой\s+)?друг|дружище|брат(?:ан|ишка|ик)?|полковник|малик(?:\s+аи)?|malik(?:\s+ai)?|досым|бауырым|bro|buddy|friend|mate|there)(?=$|[\s,.!?…—-])[\s,.!?…—-]*/iu, "")
 }
 
 /** Short questions about the model selected in this chat. */

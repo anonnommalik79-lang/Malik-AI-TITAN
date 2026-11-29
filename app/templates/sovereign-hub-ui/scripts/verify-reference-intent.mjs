@@ -41,7 +41,7 @@ assert.equal(catalog.isSafeVisualUrl("/reference-photos/elon-musk.jpg"), true)
 assert.equal(catalog.isSafeVisualUrl("/reference-photos/../secret.jpg"), false)
 const hints = (subjects) => photoHints.parseAnswerPhotoHints(JSON.stringify({ version: 1, subjects }))
 const subject = { name: "Альберт Эйнштейн", query: "Albert Einstein", layout: "portrait" }
-for (const question of ["Привет!", "Привет, как дела?", "Добрый день!", "Hey, how are you?", "Сәлем, қалайсың?", "Ты какая модель", "Which AI model are you?", "Сен қандай модельсің?", "Что ты умеешь?", "Ты можешь мне помочь?", "Помоги мне с задачей", "Мне грустно", "Can you help me?"]) {
+for (const question of ["Привет!", "Привет, как дела?", "Привет брат", "И снова привет", "Здарова", "С добрым утром!", "Салам полковник", "Добрый день!", "Hey, what's up?", "Сәлем, досым", "Сәлем, қалайсың?", "Ты какая модель", "Which AI model are you?", "Сен қандай модельсің?", "Что ты умеешь?", "Ты можешь мне помочь?", "Помоги мне с задачей", "Мне грустно", "Can you help me?"]) {
   assert.equal(policy.planReferenceVisuals(question), null, question)
   assert.equal(policy.allowsAnswerPhotoHints(question), false, question)
   assert.deepEqual(photoHints.groundedAnswerPhotoPlans(hints([subject]), question, "Альберт Эйнштейн — физик."), [], question)
@@ -50,6 +50,7 @@ const help = "Помоги найти фото Медеу"
 assert.equal(policy.planReferenceVisuals(help)?.queries[0], "Medeu")
 assert.equal(policy.suppressesConversationPhotos(help), false)
 assert.equal(policy.planReferenceVisuals("Привет! Покажи фото Медеу")?.queries[0], "Medeu")
+assert.equal(policy.planReferenceVisuals("Привет брат, покажи фото Медеу")?.queries[0], "Medeu")
 assert.equal(policy.planReferenceVisuals("Привет! Кто такой Назарбаев?")?.person, true)
 const composition = { v: 1, blocks: [{ type: "text", text: "Чем могу помочь?" }, { type: "image", image: { query: "fashion model" } }] }
 assert.deepEqual(validateUi(composition, { allowImages: false }).doc.blocks.map(block => block.type), ["text"])

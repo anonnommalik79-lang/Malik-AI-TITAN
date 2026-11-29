@@ -147,7 +147,7 @@ export function referenceSearchTopic(topic: string): string {
 const TEXT_TASK = /^(?:напиши|пиши|продолжай|перепиши|исправь|улучши|переведи|сократи|сочини|реши|вычисли|посчитай|write|rewrite|translate|calculate|solve|аудар|есепте)(?![\p{L}\p{N}_])/iu
 /** Direct format-only answers do not name a subject to photograph. */
 const FORMAT_ONLY_ANSWER = /^(?:ответь(?:те)?|скажи(?:те)?|reply|respond|answer|say)\s+(?:(?:мне|please)\s+)?(?:только|одним\s+словом|одной\s+фразой|one\s+word|in\s+one\s+word|only|just)(?![\p{L}\p{N}_])/iu
-const NON_VISUAL = /^(?:привет|салам|сәлем|спасибо|рахмет|ок|окей|okay|ok|hi|hello|ты\s+кто|кто\s+ты|да|нет|yes|no|как\s+(?:дела|ты|сам|поживаешь)|қалайсың|how\s+are\s+you|понятно|ясно|хорошо|отлично|круто|класс|супер)[!?\s.)]*$/iu
+const NON_VISUAL = /^(?:привет|салам|сәлем|спасибо|рахмет|ок|окей|okay|ok|hi|hello|(?:ты|вы)\s+кто|кто\s+(?:ты|вы)|да|нет|yes|no|как\s+(?:дела|ты|сам|поживаешь)|қалайсың|how\s+are\s+you|what['’]s\s+up|как\s+жизнь|понятно|ясно|хорошо|отлично|круто|класс|супер)[!?\s.)]*$/iu
 const HELP_REQUEST = /^(?:(?:привет|здравствуйте|пожалуйста|ну|слушай|hi|hello|please)[\s,.!?]+)*(?:(?:(?:ты|вы)\s+)?(?:можешь|можете)\s+(?:мне\s+)?помочь|помоги(?:те)?|(?:мне|нам)\s+(?:нужна\s+помощь|что\s+делать)|мне\s+(?:плохо|грустно|тяжело)|не\s+знаю[\s,]+что\s+делать|что\s+мне\s+делать|(?:can|could)\s+you\s+help(?:\s+me)?|help\s+me|i\s+need\s+(?:your\s+)?help|көмектес\p{L}*|маған\s+көмек)(?![\p{L}\p{N}_])/iu
 const CAPABILITIES_QUESTION = /^(?:что (?:ты |вы )?(?:умеешь|умеете|можешь|можете)(?: делать)?|чем (?:ты |вы )?(?:можешь|можете) помочь|what can you do|how can you help(?: me)?|сен не істей аласың)[.!?\s]*$/iu
 
