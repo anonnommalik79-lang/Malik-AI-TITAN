@@ -7,6 +7,8 @@ on:
       - 'app/templates/sovereign-hub-ui/scripts/install-procedural-video.mjs'
       - 'app/templates/sovereign-hub-ui/scripts/prepare-procedural-build.mjs'
       - 'app/templates/sovereign-hub-ui/lib/media/motion-runtime.ts'
+      - 'app/templates/sovereign-hub-ui/lib/media/motion-storyboard.ts'
+      - 'app/templates/sovereign-hub-ui/app/procedural-video/**'
       - 'app/templates/sovereign-hub-ui/video-engine/**'
       - 'app/templates/sovereign-hub-ui/app/api/media/procedural-video/**'
       - 'app/templates/sovereign-hub-ui/package.json'
@@ -45,6 +47,38 @@ jobs:
           import imageio_ffmpeg,subprocess,os
           assert os.path.getsize('/tmp/motion.mp4')>1024
           subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(),'-v','error','-i','/tmp/motion.mp4','-f','null','-'],check=True)
+          PY
+      - name: Regression - 15s legacy render and 30s custom storyboard
+        run: |
+          ROOT="$PWD/app/templates/sovereign-hub-ui/.malik-motion"
+          export LD_LIBRARY_PATH="$ROOT/gl/usr/lib/x86_64-linux-gnu:$ROOT/gl/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          "$ROOT/bin/python" - <<'PY'
+          import json, pathlib, subprocess, sys, tempfile, time, resource, imageio_ffmpeg
+          script='app/templates/sovereign-hub-ui/scripts/procedural-video/render.py'
+          ff=imageio_ffmpeg.get_ffmpeg_exe()
+          legacy=[{"kind":"blackhole","caption":"TON 618"},{"kind":"blackhole","caption":"Земля рядом с гигантом"}]
+          custom=[{"kind":"storyboard","caption":"Motion test","background":"0A142B","objects":[
+            {"type":"glow","x":0.5,"y":0.4,"w":0.7,"h":0.4,"color":"3366FF","opacity":0.6},
+            {"type":"circle","x":0.2,"toX":0.8,"y":0.5,"w":0.2,"h":0.2,"color":"FF9933","endScale":1.5},
+            {"type":"text","x":0.5,"y":0.8,"w":0.85,"h":0.04,"color":"FFFFFF","text":"Уникальная сцена"}
+          ]}]
+          for duration,scenes in [(15,legacy),(30,custom)]:
+            with tempfile.TemporaryDirectory() as d:
+              spec=pathlib.Path(d)/'input.json'; out=pathlib.Path(d)/'out.mp4'
+              spec.write_text(json.dumps(dict(duration=duration,scenes=scenes)),encoding='utf8')
+              start=time.monotonic()
+              subprocess.run([sys.executable,script,str(spec),str(out)],check=True,timeout=85)
+              print(f"{duration}s rendered in {time.monotonic()-start:.2f}s")
+              assert out.stat().st_size>1024
+              reader=imageio_ffmpeg.read_frames(str(out))
+              try:
+                meta=next(reader)
+                assert meta['size']==(720,1280),meta
+                assert abs(meta['duration']-duration)<0.5,meta
+                assert 6<=meta['fps']<=12,meta
+                assert len(next(reader))==720*1280*3
+              finally:reader.close()
+              subprocess.run([ff,'-v','error','-i',str(out),'-f','null','-'],check=True)
           PY
       - uses: actions/upload-artifact@v4
         with:
