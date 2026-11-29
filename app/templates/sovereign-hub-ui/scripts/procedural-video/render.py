@@ -23,9 +23,9 @@ def rect(c,x,y,w,h,col,a=255):c.drawRect(skia.Rect.MakeXYWH(x,y,w,h),paint(col,a
 def line(c,x,y,X,Y,h,a=255,w=2):c.drawLine(x,y,X,Y,paint(h,a,w))
 def ellipse(c,x,y,rx,ry,col,a=255,w=0):
     c.drawOval(skia.Rect.MakeXYWH(x-rx,y-ry,2*rx,2*ry),paint(col,a,w))
-def glow(c,x,y,r,col):
+def glow(c,x,y,r,col,alpha=255):
     p=skia.Paint(AntiAlias=True)
-    p.setShader(skia.GradientShader.MakeRadial((x,y),r,[rgb(col),skia.ColorTRANSPARENT]))
+    p.setShader(skia.GradientShader.MakeRadial((x,y),r,[rgb(col),skia.ColorTRANSPARENT]));p.setAlpha(alpha)
     c.drawCircle(x,y,r,p)
 def text(c,s,x,y,size,col="FFFFFF",width=650):
     font=skia.Font(FONT,size)
@@ -126,9 +126,7 @@ def storyboard(c,scene,u):
         elif typ=="ring":ellipse(c,x,y,w/2,h/2,col,a,max(2,min(12,w*.035)))
         elif typ=="line":line(c,x-w/2,y-h/2,x+w/2,y+h/2,col,a,5)
         elif typ=="glow":
-            c.saveLayerAlpha(None,a)
-            glow(c,x,y,max(1,w/2),col)
-            c.restore()
+            glow(c,x,y,max(1,w/2),col,a)
         elif typ=="text":
             font=skia.Font(FONT,max(10,min(100,h)))
             label=o.get("text","")
