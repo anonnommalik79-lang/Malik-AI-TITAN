@@ -24,7 +24,7 @@ import { readResponseMetrics, type MalikResponseMetrics } from "@/lib/ai/token-t
 import { mergeStreamingAssistantCheckpoints, restoreInterruptedAssistant } from "@/lib/ai/stream-checkpoint"
 import { fixWrongKeyboardLayout } from "@/lib/ai/keyboard-layout"
 import { explicitlyRequestsPackagedProject } from "@/lib/chat-code-routing"
-import { primaryNonMediaArtifact } from "@/lib/ai/artifact-intent"
+import { primaryNonMediaArtifact, isStructuredNonMediaRequest } from "@/lib/ai/artifact-intent"
 import { flashGoogleIntent, flashImageOperation, isFlashCodingRequest } from "@/lib/ai/malik-flash-intent"
 import { asksWhichModelGeneratedImage, flashReceiptTarget } from "@/lib/ai/malik-flash-memory"
 import { isChatArtifactCreationRequest } from "@/lib/ai/chat-artifact-skills"
@@ -763,7 +763,7 @@ function detectInlineMediaGenerationRequest(
 ): "image" | "video" | null {
   const command = parseMediaCommand(prompt)
   if (command) return command.kind
-  if (primaryNonMediaArtifact(prompt)) return null
+  if (primaryNonMediaArtifact(prompt) || isStructuredNonMediaRequest(prompt)) return null
   if (isTextOnlyMediaDiscussion(prompt)) return null
   // Looking up existing photos stays chat even if the sentence says "добавь описание".
   if (isReferenceImageRequest(prompt) && !attachments.some((item) => item.kind === "image" || item.mime?.startsWith("image/"))) return null
@@ -6509,7 +6509,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   )
   // Asked for is done: the request itself is the consent, and the composer
   // already shows what a picture costs.
-  const inlineMediaKind = (codeMode && !options?.forcedMedia) || (flashSelected && asksWhichModelGeneratedImage(cleanContent)) ? null : requestedInlineMediaKind
+  const inlineMediaKind = (codeMode && !options?.forcedMedia) || (!options?.forcedMedia && !parsedMediaCommand && isStructuredNonMediaRequest(cleanContent)) || (flashSelected && asksWhichModelGeneratedImage(cleanContent)) ? null : requestedInlineMediaKind
   // Shown in the chat card: without the slash command.
   const inlineMediaPrompt = parsedMediaCommand ? parsedMediaCommand.prompt || cleanContent : mediaTurn?.prompt || cleanContent
   // Sent to the API: the server-side cost guard only accepts prompts that carry

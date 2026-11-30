@@ -1,4 +1,4 @@
-import { actionableRequest, primaryNonMediaArtifact } from "./artifact-intent"
+import { actionableRequest, primaryNonMediaArtifact, isStructuredNonMediaRequest } from "./artifact-intent"
 import { withoutChatGreeting } from "./question-shape"
 
 const IMAGE_COMMAND_PATTERN = /^\s*\/(?:image|img|photo|foto|фото|картинка)(?![\p{L}\p{N}_])/iu
@@ -73,7 +73,7 @@ export function isExplicitVideoGenerationRequest(input: string): boolean {
   const text = String(input || "").trim()
   if (!text || isTextOnlyMediaDiscussion(text) || EXPLANATION_START_PATTERN.test(text)) return false
   if (VIDEO_COMMAND_PATTERN.test(text)) return true
-  if (primaryNonMediaArtifact(text)) return false
+  if (primaryNonMediaArtifact(text) || isStructuredNonMediaRequest(text)) return false
   const actionable = actionableRequest(text)
   const create = firstRequestedVerb(actionable) || firstRequestedVerb(actionable, /сними|смонтируй|оживи|анимируй|animate|produce/iu)
   const video = firstMatch(actionable, /видео|ролик|анимаци[\p{L}]*|(?<!\p{L})(?:video|clip|trailer|reel|animation)(?!\p{L})/iu)
@@ -104,7 +104,7 @@ export function normalizeReferenceLookup(input: string): string {
 
 export function isReferenceImageRequest(input: string): boolean {
   const text = normalizeReferenceLookup(input)
-  if (!text || text.length > 2500) return false
+  if (!text || text.length > 2500 || isStructuredNonMediaRequest(input)) return false
   if (/(?:без\s+(?:фото|картинок|изображений)|не\s+(?:показывай|добавляй|нужны)\s+(?:фото|картинки|изображения)|только\s+текст|no\s+(?:photos?|images?|pictures?)|text\s+only|суретсіз)/iu.test(text)) return false
   if (/^\s*\/(?:image|img|photo|foto|фото|картинка|video|veo|видео)(?![\p{L}\p{N}_])/iu.test(text)) return false
   if (isExplicitImageGenerationRequest(text)) return false
@@ -137,7 +137,7 @@ export function isReferenceImageRequest(input: string): boolean {
 export function isExplicitImageEditRequest(input: string, hasImage = false): boolean {
   const text = String(input || "").replace(IMAGE_COMMAND_PATTERN, "").trim()
   if (!text || VIDEO_COMMAND_PATTERN.test(text) || EXPLANATION_START_PATTERN.test(text) || isTextOnlyMediaDiscussion(input)) return false
-  if (primaryNonMediaArtifact(input)) return false
+  if (primaryNonMediaArtifact(input) || isStructuredNonMediaRequest(input)) return false
   if (!hasImage && isReferenceImageRequest(input)) return false
 
   // A text-to-image request may legitimately contain edit-like words such as
@@ -175,7 +175,7 @@ export function isExplicitImageGenerationRequest(input: string): boolean {
   if (VIDEO_COMMAND_PATTERN.test(text)) return false
   if (isTextOnlyMediaDiscussion(text)) return false
   if (IMAGE_COMMAND_PATTERN.test(text)) return true
-  if (primaryNonMediaArtifact(text)) return false
+  if (primaryNonMediaArtifact(text) || isStructuredNonMediaRequest(text)) return false
 
   if (EXPLANATION_START_PATTERN.test(text) || EXPLANATION_BEFORE_CREATE_PATTERN.test(text)) {
     return false

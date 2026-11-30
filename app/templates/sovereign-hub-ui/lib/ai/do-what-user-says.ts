@@ -1,4 +1,4 @@
-import { primaryNonMediaArtifact } from "./artifact-intent"
+import { primaryNonMediaArtifact, isStructuredNonMediaRequest } from "./artifact-intent"
 import {
   isExplicitImageGenerationRequest,
   isExplicitVideoGenerationRequest,
@@ -114,7 +114,7 @@ export function isBareMediaOrder(input: string, history: readonly ChatTurn[] = [
  */
 export function resolveMediaTurn(input: string, history: readonly ChatTurn[] = [], hasImage = false): MediaTurn | null {
   const text = repairMixedScript(String(input || "").trim())
-  if (!text || text.length > 4000 || text.startsWith("/") || hasImage) return null
+  if (!text || text.length > 4000 || text.startsWith("/") || hasImage || isStructuredNonMediaRequest(input)) return null
   const context = imageContext(withoutThisTurn(history, text))
   if (context) {
     const prompt = [context.subject, ...context.details].join(". ")
@@ -177,7 +177,7 @@ export function assessExecution(input: { prompt: string; answer: string; history
   const ask = repairMixedScript(String(input.prompt || "").trim())
   const history = input.history || []
   const head = answer.slice(0, 1200)
-  const context = input.hasAttachment ? null : imageContext(withoutThisTurn(history, ask))
+  const context = input.hasAttachment || isStructuredNonMediaRequest(ask) ? null : imageContext(withoutThisTurn(history, ask))
   const wanted = input.hasAttachment ? null : resolveMediaTurn(ask, history)
     || (context && !DIRECTIVE.test(ask) ? { kind: "image" as const, prompt: [context.subject, ...context.details].join(". "), via: "go-ahead" as const } : null)
   if (MEDIA_DENIALS.some((pattern) => pattern.test(head))) return { issue: "denied-media", media: wanted }

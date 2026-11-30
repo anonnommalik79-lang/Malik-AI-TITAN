@@ -145,7 +145,7 @@ export async function handleMalikPhotoGenerationRequest(request: Request) {
 
   if (!prompt) return Response.json({ ok: false, status: "failed", error: "Prompt is required" }, { status: 400 })
   if (prompt.length > maxImagePromptLength()) {
-    return Response.json({ ok: false, status: "failed", error: "PROMPT_TOO_LONG" }, { status: 400 })
+    return Response.json({ ok: false, status: "failed", error: "PROMPT_TOO_LONG", publicError: `Описание изображения превышает лимит (${maxImagePromptLength()} символов). Для кода, учебных заданий и длинного текста используйте чат.`, maxPromptChars: maxImagePromptLength() }, { status: 400 })
   }
 
   const user = await resolveMediaUser(request, body)

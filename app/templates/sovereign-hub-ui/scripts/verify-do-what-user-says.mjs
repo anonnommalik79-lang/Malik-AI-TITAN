@@ -14,8 +14,10 @@ import {
   skipsClaimAudit,
 } from "@/lib/ai/do-what-user-says"
 import { allowsAnswerPhotoHints, isAbstractPhotoSubject, planReferenceVisuals } from "@/lib/ai/reference-visual-policy"
-import { isExplicitImageGenerationRequest, repairMixedScript } from "@/lib/ai/image-intent"
+import { isExplicitImageGenerationRequest, isExplicitImageEditRequest, isExplicitVideoGenerationRequest, repairMixedScript } from "@/lib/ai/image-intent"
 import { conversationRepairInstruction } from "@/lib/ai/conversation-validation"
+
+import { isStructuredNonMediaRequest } from "@/lib/ai/artifact-intent"
 
 let failures = 0
 const check = (name, run) => {
@@ -35,6 +37,24 @@ check("a request for a photo is a picture to make, not a topic", () => {
   for (const wish of ["хочу картинку с котом", "мне нужно фото модели в куртке", "сделай рекламный баннер для магазина одежды", "сделай флаер для кафе", "нарисуй кота в космосе"]) {
     assert.equal(resolveMediaTurn(wish)?.kind, "image", wish)
   }
+})
+
+check("pasted code and lab submissions never start media, even with earlier photo context", () => {
+  const examples = [
+    ["1-тапсырма. RSA алгоритмін орындаңыз.", "Python бағдарламасын жасаңыз.", "def transfer(x):", "    if not 0 < x < n:", "        print('INVALID MESSAGE')", "        return", "    y = pow(x, e, n)", "    z = pow(y, d, n)", "2-тапсырма. Нәтижені анықтаңыз.", "Жобаны тапсыру: CrypTool және Python. Сурет пен скриншоттар жинағы талап етілмейді."].join("\n"),
+    ["1. Задание: создайте программу на Python.", "2. Задание: сделайте фото экрана для отчёта.", "3. Задание: сдайте исходный код."].join("\n"),
+    ["Assignment: implement RSA in Python.", "def transfer(x):", "    if x < n:", "        print(x)", "Create a screenshot for submission."].join("\n"),
+  ]
+  for (const prompt of examples) {
+    assert.equal(isStructuredNonMediaRequest(prompt), true, prompt)
+    assert.equal(isExplicitImageGenerationRequest(prompt), false)
+    assert.equal(isExplicitImageEditRequest(prompt, true), false)
+    assert.equal(isExplicitVideoGenerationRequest(prompt), false)
+    assert.equal(resolveMediaTurn(prompt, askedFirst), null)
+  }
+  assert.equal(isExplicitImageGenerationRequest("Создай фото кота"), true)
+  assert.equal(isStructuredNonMediaRequest("/image " + examples[0]), false)
+  assert.equal(isStructuredNonMediaRequest("Создай изображение по следующему описанию:\n" + examples[0]), false)
 })
 
 check("a video request starts a video", () => {

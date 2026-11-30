@@ -55,3 +55,21 @@ export function primaryNonMediaArtifact(value: string): PrimaryArtifact | undefi
   const media = /(?<!\p{L})(?:изображени\p{L}*|картинк\p{L}*|фото\p{L}*|image|photo|picture|video|видео)(?!\p{L})/iu.exec(tail)
   return !media || first.index < media.index ? first.kind : undefined
 }
+
+
+/** Long pasted assignments and source code are inputs for chat, not prompts for
+ * a media generator. Screenshots mentioned as submission evidence do not
+ * authorize a paid render. Explicit media commands still take precedence. */
+export function isStructuredNonMediaRequest(value: string): boolean {
+  const text = String(value || "").trim()
+  if (!text || /^\/(?:image|img|photo|foto|фото|картинка|video|veo|видео)(?![\p{L}\p{N}_])/iu.test(text)) return false
+  const firstLine = text.split(/\r?\n/u, 1)[0].trim()
+  // A genuinely requested image/video can include lengthy reference material.
+  if (/^(?:пожалуйста\s+)?(?:сгенерируй|сделай|создай|нарисуй|generate|create|make|draw|render)\s+(?:(?:мне|a|an|the|реалистичное|красивое|реалистичный|красивый)\s+){0,3}(?:фото|фотографию|картинку|изображение|видео|постер|image|photo|picture|video|poster)(?![\p{L}\p{N}_])/iu.test(firstLine)) return false
+  const assignment = /(?:^|\n)\s*(?:#{1,6}\s*)?(?:\d+[.)-]\s*)?(?:\d+\s*[-–.]?\s*)?(?:тапсырма(?:лар)?|задани[ея]|практическая\s+работа|лабораторная\s+работа|орындау\s+тәртібі|жұмыс\s+барысы|assignment|exercise|lab\s+work|task)(?!\p{L})/gimu
+  const sections = Array.from(text.matchAll(assignment)).length
+  const codeLines = text.split(/\r?\n/u).filter(line => /^\s*(?:def\s+\w+\s*\(|(?:if|for|while)\s+.+:\s*$|(?:print|return|import|from)\b|[\w.]+\s*=\s*(?:pow|int|input|str|len|range|[0-9])\b|(?:const|let|function)\s+\w+|<\/?[a-z][^>]*>)/u.test(line)).length
+  const submission = /(?:скриншот|screenshot|скриншоттар|тапсыру|тапсырыңыз|нәтиже|орындаңыз|сдач[аи]|сдайте|отч[её]т|submit|submission|expected\s+output)/iu.test(text)
+  const technical = /(?:python|cryptool|jupyter|colab|\.ipynb|javascript|wireshark|rsa|sql|код|бағдарлама|алгоритм|формул|source\s+code)/iu.test(text)
+  return codeLines >= 3 || sections >= 2 || (text.length >= 300 && technical && (sections >= 1 || submission)) || (text.length >= 500 && sections >= 1 && submission)
+}
