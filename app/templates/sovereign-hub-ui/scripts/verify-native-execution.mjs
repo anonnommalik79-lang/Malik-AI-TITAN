@@ -70,7 +70,7 @@ const durableLoad=workTestLoader({
  '../route':{POST:async request=>{
   liveCalls++
   const {readChatBody}=durableLoad('lib/server/request-safety.ts')
-  assert.equal((await readChatBody(request)).originalQuestion,'Привет')
+  assert.ok(['Привет','Создай современный сайт кофейни'].includes((await readChatBody(request)).originalQuestion))
   return new Response('event: done\ndata: {"content":"Привет!"}\n\n',{headers:{'content-type':'text/event-stream'}})
  }},
 })
@@ -106,7 +106,18 @@ await check('storage outage serves live text once and leaves durable-only reques
   assert.equal(live.headers.get('x-malik-chat-durability'),'live-only')
   assert.equal(live.headers.get('x-malik-background-turn-id'),null)
   assert.match(await live.text(),/Привет!/)
+  const websiteId=randomUUID()
+  const site=await post({originalQuestion:'Создай современный сайт кофейни',isCodeRequest:true,isProjectRequest:true},{'x-malik-background-turn-id':websiteId})
+  assert.equal(site.status,200)
+  assert.equal(site.headers.get('x-malik-chat-durability'),'live-only')
+  assert.equal(site.headers.get('x-malik-background-turn-id'),null)
+  await site.text()
+  assert.equal((await post({originalQuestion:'Создай современный сайт кофейни'},{'x-malik-background-turn-id':websiteId})).status,409)
   for(const body of [
+   {originalQuestion:'Создай сайт на Next.js с backend'},
+   {originalQuestion:'Создай сайт и опубликуй его'},
+   {originalQuestion:'Создай современный сайт кофейни',workspaceMode:'work'},
+   {originalQuestion:'Создай современный сайт кофейни',attachments:[{kind:'image'}]},
    {workspaceMode:'work'},
    {selectedSkillId:'malik.verify'},
    {attachments:[{kind:'image'}]},
@@ -114,7 +125,7 @@ await check('storage outage serves live text once and leaves durable-only reques
    {originalQuestion:'Напомни через 10 минут позвонить'},
   ]) assert.equal((await post(body)).status,503)
   assert.equal((await post({},{prefer:'respond-async'})).status,503)
-  assert.equal(liveCalls,1)
+  assert.equal(liveCalls,2)
  }finally{unavailable=false}
 })
 await check('cross-process concurrent IDs are claimed once, never two provider turns',async()=>{

@@ -2,12 +2,13 @@ import { after } from "next/server"
 import { resolveRequestEntitlement } from "@/lib/server/request-entitlement"
 import { z } from "zod"
 import { POST as streamPOST } from "../route"
-import { canUseLocalLiveChat } from "@/lib/server/live-chat-admission"
+import { canUseLocalLiveChat, canUseLocalWebsiteChat } from "@/lib/server/live-chat-admission"
 import { readChatBody } from "@/lib/server/request-safety"
 import { normalizeExecutionTrace, upsertExecutionStep, type ExecutionTrace } from "@/lib/ai/chat-execution"
 import { chatCompletionError, MAX_CHAT_RESULT_CHARS, ChatSseDecoder, ChatTextBuffer, parseChatSseFrame } from "@/lib/ai/chat-stream-contract"
 import {
   completeBackgroundChatTurn,
+  claimLocalWebsiteTurn,
   BackgroundStorageError,
   checkpointBackgroundChatTurn,
   failBackgroundChatTurn,
@@ -161,12 +162,16 @@ export async function POST(request: Request) {
   catch (error) {
     if (error instanceof BackgroundStorageError && !asynchronous && !request.signal.aborted) {
       const body = await readChatBody(request).catch(() => null)
-      if (body && canUseLocalLiveChat(body)) {
+      const website = Boolean(body && error.beforeClaim && entitlement.authenticated && canUseLocalWebsiteChat(body)
+        && (request.headers.get("accept") || "").includes("text/event-stream"))
+      if (website && !claimLocalWebsiteTurn(turnId)) return Response.json({ ok: false, error: "BACKGROUND_TURN_ALREADY_CLAIMED" }, { status: 409, headers: { "cache-control": "private, no-store" } })
+      if (body && (canUseLocalLiveChat(body) || website)) {
         // Admission failed before streamPOST ran. Keep the original live
         // connection and its cancellation signal without promising a saved turn.
         const response = await streamPOST(request)
         const headers = new Headers(response.headers)
         headers.set("x-malik-chat-durability", "live-only")
+        if (website) console.info("[MALIK_BACKGROUND] live website preview admitted before durable claim")
         return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
       }
     }

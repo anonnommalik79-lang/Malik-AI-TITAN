@@ -36,6 +36,7 @@ type StoredEnvelope = {
 type GlobalWithBackgroundTurns = typeof globalThis & {
   __malikBackgroundChatTurnsV1?: Map<string, BackgroundChatTurn>
   __malikBackgroundChatTurnsSweepAt?: number
+  __malikLiveWebsiteClaims?: Map<string, number>
 }
 
 const TTL_MS = 7 * 24 * 60 * 60 * 1000
@@ -48,7 +49,7 @@ const MAX_ACTIVE_TURNS = 16
 const LEASE_MS = 90_000
 
 export class BackgroundStorageError extends Error {
-  constructor() { super("BACKGROUND_STORAGE_UNAVAILABLE"); this.name = "BackgroundStorageError" }
+  constructor(readonly beforeClaim = false) { super("BACKGROUND_STORAGE_UNAVAILABLE"); this.name = "BackgroundStorageError" }
 }
 
 function privateSecret() {
@@ -261,11 +262,32 @@ function cacheTurn(turn: BackgroundChatTurn) {
   return turn
 }
 
+/** Bounded, process-local replay guard for unsaved live previews only. */
+function liveWebsiteClaims() {
+  const runtime = globalThis as GlobalWithBackgroundTurns
+  const claims = runtime.__malikLiveWebsiteClaims ??= new Map()
+  const now = Date.now()
+  for (const [id, until] of claims) if (until <= now) claims.delete(id)
+  return claims
+}
+export function claimLocalWebsiteTurn(turnId: string) {
+  const id = normalizeBackgroundTurnId(turnId)
+  const claims = liveWebsiteClaims()
+  if (!id || claims.has(id) || memoryStore().has(id) || claims.size >= 1024) return false
+  claims.set(id, Date.now() + 30 * 60_000)
+  return true
+}
+
 export async function startBackgroundChatTurn(turnId: string, ownerId: string) {
   const normalized = normalizeBackgroundTurnId(turnId)
   if (!normalized || !ownerId?.trim() || ownerId.length > 320) return null
   // A caller-chosen ID must never overwrite another account's saved answer.
-  if (await readBackgroundChatTurn(normalized)) return null
+  if (liveWebsiteClaims().has(normalized)) return null
+  try { if (await readBackgroundChatTurn(normalized)) return null }
+  catch (error) {
+    if (error instanceof BackgroundStorageError) throw new BackgroundStorageError(true)
+    throw error
+  }
   const now = Date.now()
   const turn: BackgroundChatTurn = {
     turnId: normalized,
