@@ -4,7 +4,7 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID }
 import { Pool, type PoolConfig } from "pg"
 
 const MAX_BYTES = 8 * 1024 * 1024
-type Database = { fingerprint: string; pool: Pool; schema?: Promise<void>; schemaRetryAt?: number }
+type Database = { fingerprint: string; pool: Pool; schema?: Promise<void>; schemaRetryAt?: number; schemaFailures?: number }
 const runtime = globalThis as typeof globalThis & { __malikHistoryDatabase?: Database }
 const secret = () => (process.env.FOUNDER_HISTORY_SECRET || process.env.WORKOS_COOKIE_PASSWORD || "").trim()
 const connection = () => (process.env.FOUNDER_DATABASE_URL || process.env.PRIVATE_STATE_DATABASE_URL || process.env.DATABASE_URL || "").trim()
@@ -43,6 +43,12 @@ function database() {
   runtime.__malikHistoryDatabase = current
   if (previous) void previous.pool.end().catch(() => {})
   return current
+}
+
+/** Retry quota failures sparingly; do not confuse an unavailable store with an empty store. */
+export function historySchemaRetryDelay(code: string, failures: number) {
+  if (/^(?:53000|53100|53400|HISTORY_DATABASE_SCHEMA_FAILED_(?:53000|53100|53400))$/u.test(code)) return 300_000
+  return Math.min(60_000, 5_000 * 2 ** Math.min(4, Math.max(0, failures - 1)))
 }
 
 async function ready() {
@@ -88,13 +94,16 @@ async function ready() {
   })().catch((error: unknown) => {
     // Concurrent callers share the failed initialization briefly. A chat
     // request must not wait for a new connection attempt for every DB step.
-    db.schemaRetryAt = Date.now() + 5_000
+    db.schemaFailures = (db.schemaFailures || 0) + 1
     const rawCode = String((error as { code?: unknown })?.code || (error instanceof Error ? error.message : ""))
     const code = /^[A-Z0-9_]{1,80}$/u.test(rawCode) ? rawCode : "CONNECTION_OR_SCHEMA_FAILURE"
-    console.warn("[MALIK HISTORY] database initialization unavailable", code)
+    const delay = historySchemaRetryDelay(code, db.schemaFailures)
+    db.schemaRetryAt = Date.now() + delay
+    console.warn("[MALIK HISTORY] database initialization unavailable", code, "retry in ms", delay)
     throw error
   })
   await db.schema
+  db.schemaFailures = 0
   return db.pool
 }
 

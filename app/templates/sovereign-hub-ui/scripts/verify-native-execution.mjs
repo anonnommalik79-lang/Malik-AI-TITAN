@@ -63,14 +63,14 @@ const privateBoundary={
 }
 process.env.BACKGROUND_CHAT_SECRET='fixture-only-encryption-secret-32-characters'
 let account={userId:'restart-owner',authenticated:true,plan:'pro'}
-let liveCalls=0
+const inlineExercise = 'Python тапсырма:\n1-тапсырма. RSA алгоритмін орындаңыз.\n2-тапсырма. Нәтижені түсіндіріңіз.\ndef transfer(x):\n    if x < n:\n        print(x)'\nlet liveCalls=0
 const durableLoad=workTestLoader({
  './private-json-store':privateBoundary,
  '@/lib/server/request-entitlement':{resolveRequestEntitlement:async()=>account},
  '../route':{POST:async request=>{
   liveCalls++
   const {readChatBody}=durableLoad('lib/server/request-safety.ts')
-  assert.ok(['Привет','Создай современный сайт кофейни'].includes((await readChatBody(request)).originalQuestion))
+  assert.ok(['Привет','Создай современный сайт кофейни',inlineExercise].includes((await readChatBody(request)).originalQuestion))
   return new Response('event: done\ndata: {"content":"Привет!"}\n\n',{headers:{'content-type':'text/event-stream'}})
  }},
 })
@@ -113,7 +113,13 @@ await check('storage outage serves live text once and leaves durable-only reques
   assert.equal(site.headers.get('x-malik-background-turn-id'),null)
   await site.text()
   assert.equal((await post({originalQuestion:'Создай современный сайт кофейни'},{'x-malik-background-turn-id':websiteId})).status,409)
+  const code=await post({originalQuestion:inlineExercise,isCodeRequest:true})
+  assert.equal(code.status,200)
+  assert.equal(code.headers.get('x-malik-chat-durability'),'live-only')
+  await code.text()
   for(const body of [
+   {originalQuestion:inlineExercise,workspaceMode:'work'},
+   {originalQuestion:inlineExercise,isProjectRequest:true},
    {originalQuestion:'Создай сайт на Next.js с backend'},
    {originalQuestion:'Создай сайт и опубликуй его'},
    {originalQuestion:'Создай современный сайт кофейни',workspaceMode:'work'},
@@ -125,7 +131,7 @@ await check('storage outage serves live text once and leaves durable-only reques
    {originalQuestion:'Напомни через 10 минут позвонить'},
   ]) assert.equal((await post(body)).status,503)
   assert.equal((await post({},{prefer:'respond-async'})).status,503)
-  assert.equal(liveCalls,2)
+  assert.equal(liveCalls,3)
  }finally{unavailable=false}
 })
 await check('cross-process concurrent IDs are claimed once, never two provider turns',async()=>{

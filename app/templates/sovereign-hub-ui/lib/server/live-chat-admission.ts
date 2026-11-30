@@ -6,6 +6,9 @@ import { skillChatRequest } from "@/lib/skills/chat-intent"
 import { websiteIntent } from "@/lib/website/engine/intent"
 import { websiteNeedsPackagedBuild } from "@/lib/website/chat-art-direction"
 import { siteForgeTurn } from "@/lib/sites/forge/chat"
+import { isStructuredNonMediaRequest } from "@/lib/ai/artifact-intent"
+import { explicitlyRequestsPackagedProject } from "@/lib/chat-code-routing"
+import { selfBuildIntent } from "@/lib/selfbuild/intent"
 
 /** During a storage outage, only live text chat may use local admission. */
 export function canUseLocalLiveChat(body: Record<string, unknown>) {
@@ -30,4 +33,19 @@ export function canUseLocalWebsiteChat(body: Record<string, unknown>) {
   if (siteForgeTurn(prompt, { messages: normalized.history || normalized.messages })?.kind === "edit") return false
   const intent = resolveConversationIntent({ prompt, messages: normalized.history || normalized.messages })
   return !intent.clarification && ["text", "website", "code"].includes(intent.target) && (!intent.requirements.format || intent.requirements.format === "html")
+}
+
+
+/** Pasted educational/code exercises can return plain text without a durable job.
+ * No files, external actions, execution tools, or Work are admitted here. */
+export function canUseLocalInlineCodeChat(body: Record<string, unknown>) {
+  const original = String(body.originalQuestion || body.question || body.prompt || "")
+  const normalized = layoutFixedChatBody(body, original) || body
+  const prompt = String(normalized.originalQuestion || normalized.question || normalized.prompt || "")
+  if (normalized.workspaceMode === "work" || normalized.isProjectRequest || normalized.forceCanvas || normalized.actionPlan || normalized.toolCalls || normalized.superflow || normalized.isToolRequest || normalized.media_b64 || skillChatRequest(normalized)) return false
+  if (Array.isArray(normalized.attachments) && normalized.attachments.length) return false
+  if (!isStructuredNonMediaRequest(prompt) || /^\s*[/@]/u.test(prompt) || websiteIntent(prompt) || explicitlyRequestsPackagedProject(prompt) || selfBuildIntent(prompt) || detectScheduleIntent(prompt, "UTC")) return false
+  if (/(?:опубликуй|разверни|отправь|удали|купи|оплати|забронируй|деплой|deploy|publish|delete|purchase|book\s|send\s)/iu.test(prompt)) return false
+  const intent = resolveConversationIntent({ prompt, messages: normalized.history || normalized.messages })
+  return !intent.clarification && !intent.requiresFreshData && !intent.requirements.format && ["text", "code"].includes(intent.target)
 }

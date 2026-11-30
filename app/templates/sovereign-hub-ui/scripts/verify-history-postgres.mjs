@@ -61,6 +61,14 @@ test("external URLs require verified TLS; pool and deadlines are bounded", () =>
   assert.throws(() => pg.historyPoolConfig("https://example.test"), /INVALID_HISTORY/)
 })
 
+test("quota failures use a long retry cooldown while ordinary failures back off", () => {
+  assert.equal(pg.historySchemaRetryDelay("53000", 1), 300000)
+  assert.equal(pg.historySchemaRetryDelay("HISTORY_DATABASE_SCHEMA_FAILED_53400", 2), 300000)
+  assert.equal(pg.historySchemaRetryDelay("ECONNRESET", 1), 5000)
+  assert.equal(pg.historySchemaRetryDelay("ECONNRESET", 2), 10000)
+  assert.equal(pg.historySchemaRetryDelay("ECONNRESET", 20), 60000)
+})
+
 test("request + actual answer are encrypted in SQL, never plaintext or email", async () => {
   assert.equal(await log.appendFounderMessage(entry), true)
   assert.equal(log.founderMessageStorageMode(), "encrypted-postgres")
