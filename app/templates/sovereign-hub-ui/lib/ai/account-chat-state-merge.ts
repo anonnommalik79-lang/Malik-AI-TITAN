@@ -17,12 +17,12 @@ export function readChatArchive(value: unknown): ChatArchive | undefined {
 
 function uniqueMessages(remote: JsonRecord[], incoming: JsonRecord[]): JsonRecord[] {
   const byId = new Map<string, JsonRecord>()
-  const order: string[] = []
-  for (const item of [...remote, ...incoming]) {
+  // Map insertion order preserves the original message order without a second ID array.
+  for (const source of [remote, incoming]) for (const item of source) {
     if (!validId(item.id)) continue
     const id = item.id
     const prior = byId.get(id)
-    if (!prior) { order.push(id); byId.set(id,item); continue }
+    if (!prior) { byId.set(id,item); continue }
     const oldContent = typeof prior.content === "string" ? prior.content : ""
     const nextContent = typeof item.content === "string" ? item.content : ""
     const oldDone = prior.isStreaming !== true
@@ -56,7 +56,7 @@ function uniqueMessages(remote: JsonRecord[], incoming: JsonRecord[]): JsonRecor
     }).slice(-8)
     byId.set(id, { ...prior, ...item, ...(revisions.length ? { versions: revisions } : {}) })
   }
-  return order.map(id => byId.get(id)!).filter(Boolean)
+  return Array.from(byId.values())
 }
 function mergeChat(remote: JsonRecord, incoming: JsonRecord): JsonRecord {
   const earlier = readChatArchive(remote.archive)
@@ -73,16 +73,15 @@ export function mergeAccountChatStates(remoteInput: unknown, incomingInput: unkn
   const deleted = [...new Set([...rowsDeleted(remote.deletedChatIds), ...rowsDeleted(incoming.deletedChatIds)])].slice(-1000)
   const gone=new Set(deleted)
   const byId=new Map<string,JsonRecord>()
-  const order:string[]=[]
   // Keep the writer's preferred ordering, then surviving remote-only chats.
-  for (const chat of [...rows(incoming.chats),...rows(remote.chats)]) {
+  for (const source of [rows(incoming.chats), rows(remote.chats)]) for (const chat of source) {
     if (!validId(chat.id) || gone.has(chat.id)) continue
     const id=chat.id
     const prior=byId.get(id)
-    if (!prior) { order.push(id); byId.set(id,chat) }
+    if (!prior) { byId.set(id,chat) }
     else byId.set(id,mergeChat(chat,prior))
   }
-  const chats=order.map(id=>byId.get(id)!).filter(Boolean)
+  const chats=Array.from(byId.values())
   const activeChatId=validId(incoming.activeChatId) && !gone.has(incoming.activeChatId)
     ? incoming.activeChatId
     : validId(remote.activeChatId) && !gone.has(remote.activeChatId) ? remote.activeChatId : null

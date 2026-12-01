@@ -218,7 +218,12 @@ export async function writePrivateJsonConditional(
   if (durablePostgresConfigured()) {
     const key = normalizeKey(keyValue)
     try { return await writePostgresPrivateJson(key, value, previousEtag) }
-    catch { console.warn("[MALIK_PRIVATE_STATE] database conditional write unconfirmed"); return { stored: false, conflict: false } }
+    catch (error) {
+      // Preserve the same explicit size error as R2/S3. It is not a transient outage.
+      if (error instanceof Error && error.message === "PRIVATE_STATE_TOO_LARGE") throw error
+      console.warn("[MALIK_PRIVATE_STATE] database conditional write unconfirmed")
+      return { stored: false, conflict: false }
+    }
   }
   const target=storage()
   if (!target) return {stored:false,conflict:false}

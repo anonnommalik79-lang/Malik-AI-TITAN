@@ -191,3 +191,11 @@ test("streamed final answer travels through production audit + SQL + owner API",
     else process.env.MALIK_OWNER_EMAIL = oldOwner
   }
 })
+
+test("oversized conditional PostgreSQL writes preserve the prior revision and explicit size error", async () => {
+  const key = "private/test/size-limit.json"
+  assert.equal((await store.writePrivateJsonConditional(key, {text:"previous"}, null)).stored, true)
+  const before = await store.readPrivateJsonVersioned(key)
+  await assert.rejects(store.writePrivateJsonConditional(key, {text:"x".repeat(8 * 1024 * 1024)}, before.etag), /PRIVATE_STATE_TOO_LARGE/)
+  assert.deepEqual(await store.readPrivateJsonVersioned(key), before)
+})

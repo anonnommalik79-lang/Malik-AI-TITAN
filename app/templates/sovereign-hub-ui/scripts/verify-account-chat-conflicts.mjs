@@ -62,3 +62,14 @@ assert.match(client,/mergeAccountChatStates\(remoteState, localState\)/,
 assert.doesNotMatch(client,/window\.localStorage\.setItem\(savedAtKey, new Date\(\)\.toISOString\(\)\)/,
   "unsaved local revisions are not falsely acknowledged as cloud-persisted")
 console.log("PASS client history convergence: merge on open, persisted tombstones, accurate cloud savedAt")
+
+// Large, overlapping snapshots retain deterministic ordering and every unique message.
+const longRemote = { activeChatId: "large", chats: [{ id: "large", messages: Array.from({length: 2000}, (_, i) => ({ id: `m-${i}`, content: `text-${i}` })) }] }
+const longIncoming = { activeChatId: "large", chats: [{ id: "large", messages: Array.from({length: 2000}, (_, i) => ({ id: `m-${i+1000}`, content: `text-${i+1000}` })) }] }
+const longMerged = mergeAccountChatStates(longRemote, longIncoming)
+assert.deepEqual(longMerged.chats[0].messages.map(m=>m.id), Array.from({length:3000}, (_,i)=>`m-${i}`))
+assert.deepEqual(longMerged.messages, longMerged.chats[0].messages)
+assert.deepEqual(mergeAccountChatStates(longMerged, longIncoming), longMerged)
+assert.equal(longRemote.chats[0].messages.length, 2000)
+assert.equal(longIncoming.chats[0].messages.length, 2000)
+console.log("PASS large history union and deterministic ordering")
