@@ -1,3 +1,9 @@
+import { contentPart, contentFrom, visibleFinalText } from "./model-runtime/provider-response"
+import { upstreamError, retryAfterMs } from "./model-runtime/provider-errors"
+import { googleNativeBody, providerSpecificBody } from "./model-runtime/provider-request"
+export { contentPart, contentFrom, visibleFinalText } from "./model-runtime/provider-response"
+export { upstreamError, retryAfterMs } from "./model-runtime/provider-errors"
+export { googleNativeBody, providerSpecificBody } from "./model-runtime/provider-request"
 import { ChatSseDecoder, providerTextDelta, sseFrameData, ThinkFilter } from "@/lib/ai/chat-stream-contract"
 import { primaryProviderChoice, providerCompletionId } from "@/lib/ai/provider-choice"
 import { briefChecklist, briefMissingMarker, missingBriefItems, preserveBriefEdges } from "@/lib/ai/brief-quality"
@@ -442,32 +448,6 @@ export function providerRuntime(
   return { url: `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/ai/v1/chat/completions`, key, model: model.providerModel, stream: false, maxTokens: commonTokens, temperature: commonTemperature, timeoutMs: commonTimeout }
 }
 
-export function contentPart(value: unknown) {
-  if (typeof value === "string") return value
-  if (!Array.isArray(value)) return ""
-  return value.map((part) => typeof part === "string" ? part : part && typeof part === "object" && "text" in part ? String((part as any).text || "") : "").join("")
-}
-
-export function contentFrom(payload: any) {
-  const choice = primaryProviderChoice(payload?.choices) as any
-  const primary = contentPart(choice?.message?.content)
-  if (primary.trim()) return primary.trim()
-  for (const candidate of [payload?.result?.response, payload?.result?.text, payload?.response, payload?.output_text]) {
-    const value = contentPart(candidate).trim()
-    if (value) return value
-  }
-  return ""
-}
-
-export function visibleFinalText(value: string) {
-  return String(value || "")
-    .replace(/<think>[\s\S]*?<\/think>/gi, "\n")
-    .replace(/<think>[\s\S]*$/gi, "\n")
-    .replace(/<reasoning>[\s\S]*?<\/reasoning>/gi, "\n")
-    .replace(/<reasoning>[\s\S]*$/gi, "\n")
-    .trim()
-}
-
 export function codeAnswerNeedsMore(value: string, prompt: string) {
   const text = String(value || "").trim()
   if (!text) return true
@@ -543,17 +523,6 @@ async function readStream(response: Response, onToken?: (chunk: string) => void,
   return { content: content.trim(), usage, finishReason, interrupted: interrupted || (!terminal && !finishReason) }
 }
 
-export async function upstreamError(response: Response) {
-  const text = await response.text().catch(() => "")
-  if (!text) return `HTTP ${response.status}`
-  try {
-    const payload = JSON.parse(text)
-    return String(payload?.error?.message || payload?.message || text).slice(0, 420)
-  } catch {
-    return text.replace(/\s+/g, " ").trim().slice(0, 420)
-  }
-}
-
 function providerHealthKey(model: MalikModelDefinition) {
   return `${model.provider}:${model.providerModel}`
 }
@@ -621,21 +590,6 @@ function setCooldown(model: MalikModelDefinition, durationMs: number, reason: st
   const safe = Math.max(1_000, Math.min(durationMs, HARD_PROVIDER_COOLDOWN_MS))
   PROVIDER_COOLDOWN_UNTIL.set(providerHealthKey(model), Date.now() + safe)
   console.warn("[MALIK_MODEL_ROUTE] cooldown", JSON.stringify({ modelId: model.id, provider: model.provider, providerModel: model.providerModel, durationMs: safe, reason }))
-}
-
-export function retryAfterMs(response: Response, detail: string) {
-  const raw = response.headers.get("retry-after")?.trim() || ""
-  if (raw) {
-    const seconds = Number(raw)
-    if (Number.isFinite(seconds) && seconds >= 0) return Math.ceil(seconds * 1000)
-    const date = Date.parse(raw)
-    if (Number.isFinite(date)) return Math.max(0, date - Date.now())
-  }
-  const secondsMatch = detail.match(/try again in\s+([\d.]+)s\b/i)
-  if (secondsMatch) return Math.ceil(Number(secondsMatch[1]) * 1000)
-  const millisMatch = detail.match(/try again in\s+([\d.]+)ms\b/i)
-  if (millisMatch) return Math.ceil(Number(millisMatch[1]))
-  return 15_000
 }
 
 function googlePoolFallbackIds(currentModelId: MalikModelId) {
@@ -780,69 +734,9 @@ function isRetryableStatus(status: number) {
   return status === 408 || status === 409 || status === 425 || status >= 500
 }
 
-function googleNativeParts(content: ProviderMessage["content"]) {
-  if (typeof content === "string") return [{ text: content }]
-  return content
-    .map((part) => {
-      if (part.type === "text") return { text: part.text }
-      const url = part.image_url?.url || ""
-      const match = url.match(/^data:([^;,]+);base64,(.+)$/)
-      return match ? { inlineData: { mimeType: match[1], data: match[2] } } : null
-    })
-    .filter(Boolean)
-}
-
-export function googleNativeBody(messages: ProviderMessage[], runtime: ProviderRuntime) {
-  const systemText = messages
-    .filter((message) => message.role === "system")
-    .map((message) => contentPart(message.content))
-    .filter(Boolean)
-    .join("\n\n")
-  const contents = messages
-    .filter((message) => message.role !== "system")
-    .map((message) => ({
-      role: message.role === "assistant" ? "model" : "user",
-      parts: googleNativeParts(message.content),
-    }))
-  return {
-    ...(systemText ? { systemInstruction: { parts: [{ text: systemText }] } } : {}),
-    contents,
-    generationConfig: {
-      maxOutputTokens: runtime.maxTokens,
-      temperature: runtime.temperature,
-    },
-  }
-}
-
 function providerAttempts(model: MalikModelDefinition) {
   if (model.provider === "google-ai" || model.provider === "nemotron-openrouter" || model.provider === "xkiro" || model.provider === "llm7" || model.provider === "nara") return 1
   return 2
-}
-
-export function providerSpecificBody(
-  model: MalikModelDefinition,
-  runtime: ProviderRuntime,
-  fastMode = false,
-  reasoningEffort: "low" | "medium" | "high" = "medium",
-) {
-  if (fastMode && model.provider === "modelscope" && /qwen\/qwen3(?:\.|-)/i.test(runtime.model)) {
-    return { enable_thinking: false }
-  }
-  if (model.provider === "groq" && /^openai\/gpt-oss-(?:20b|120b)$/.test(runtime.model)) {
-    return { reasoning_effort: fastMode ? "low" : reasoningEffort, include_reasoning: false }
-  }
-  if (model.provider === "groq" && /^qwen\/qwen3\./.test(runtime.model)) {
-    return { reasoning_effort: "none" }
-  }
-  if (model.provider === "cerebras" && /^gpt-oss-120b$/i.test(runtime.model)) {
-    return { reasoning_effort: fastMode ? "low" : reasoningEffort }
-  }
-  if (model.provider === "nemotron-openrouter") {
-    // OpenRouter-specific reasoning schema must not be sent to NVIDIA NIM.
-    if (runtime.url.startsWith("https://integrate.api.nvidia.com/")) return {}
-    return { reasoning: { effort: fastMode ? "low" : reasoningEffort, exclude: true } }
-  }
-  return {}
 }
 
 export function continuationPrompt(originalPrompt: string, content: string, taskPrompt = originalPrompt) {

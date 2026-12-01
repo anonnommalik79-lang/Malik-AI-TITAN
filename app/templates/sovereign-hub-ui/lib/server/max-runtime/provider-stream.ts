@@ -1,6 +1,6 @@
 // Provider stream protocol adapters. Extracted without changing parsing behavior.
 import { primaryProviderChoice, providerCompletionId } from "@/lib/ai/provider-choice"
-import { contentPart } from "@/lib/server/malik-model-router"
+import { contentPart } from "../model-runtime/provider-response"
 
 export type Protocol = "openai" | "google" | "anthropic"
 
