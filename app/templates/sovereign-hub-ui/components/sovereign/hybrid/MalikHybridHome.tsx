@@ -412,6 +412,7 @@ function HomeComposer({
   deepOn = false,
   onToggleDeep,
   codeOn,
+  codeVideo,
   onToggleCode,
   onOpenVideo,
   onOpenMusic,
@@ -446,6 +447,7 @@ function HomeComposer({
   deepOn?: boolean
   onToggleDeep?: () => void
   codeOn: boolean
+  codeVideo: boolean
   onToggleCode: () => void
   onOpenVideo?: () => void
   onOpenMusic?: () => void
@@ -628,7 +630,7 @@ function HomeComposer({
             <Plus aria-hidden="true" />
           </button>
 
-          <ComposerToolMenu open={toolsOpen} anchor={plusRef.current} research={research} connector={connector} onSelect={chooseTool} onClose={closeTools} />
+          <ComposerToolMenu open={toolsOpen} anchor={plusRef.current} research={research} connector={connector} codeVideo={codeVideo} onSelect={chooseTool} onClose={closeTools} />
 
           <input
             ref={folderInputRef}
@@ -698,7 +700,7 @@ function HomeComposer({
           }}
           rows={1}
           aria-label="Спросите Malik AI"
-          placeholder={codeOn ? "Опишите задачу, вставьте код или прикрепите файлы…" : composerPlaceholder(wide ? "Напишите сообщение или задайте вопрос…" : "Чем я могу помочь сегодня?", research, connector)}
+          placeholder={codeVideo ? "Опишите видео, сцены и длительность…" : codeOn ? "Опишите задачу, вставьте код или прикрепите файлы…" : composerPlaceholder(wide ? "Напишите сообщение или задайте вопрос…" : "Чем я могу помочь сегодня?", research, connector)}
         />
 
         <div className="thome-composer-right">
@@ -848,6 +850,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
   /** GitHub or Gmail: the next messages go to that connection until the chip is removed. */
   const [connector, setConnector] = useState<ConnectorId | null>(null)
   const [composerNotice, setComposerNotice] = useState("")
+  const [codeVideo, setCodeVideo] = useState(false)
   const imageInputRef = useRef<HTMLInputElement>(null)
   const [webOn, setWebOn] = useWebSearchEnabled()
   const [memoryOn, setMemoryOn] = useContextEnabled()
@@ -1008,7 +1011,8 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
         : "Прочитай прикреплённые файлы и подробно ответь по их содержанию."
 
     try {
-      props.onSubmit(withConnector(text || attachmentPrompt, connector), attachments, {
+      props.onSubmit(withConnector(text || attachmentPrompt, codeVideo ? null : connector), attachments, {
+        codeVideo,
         selectedSkillId,
         codeMode: codeOn,
         research: webOn,
@@ -1023,6 +1027,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
     setAttachments([])
     setAttachmentError("")
     setComposerNotice("")
+    setCodeVideo(false)
     setDeepResearch(false)
     setCodeOn(false)
   }
@@ -1078,8 +1083,19 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
   /** «+» rows that need this page's state. The draft is never lost. */
   const chooseTool = (id: ComposerToolId) => {
     setAttachmentError("")
-    if (id === "image") { setImageCreatorOpen(true); return }
+    if (id === "image") { setCodeVideo(false); setImageCreatorOpen(true); return }
+    if (id === "code-video") {
+      setCodeVideo(current => !current)
+      setConnector(null)
+      setCodeOn(false)
+      setWebOn(false)
+      setDeepResearch(false)
+      prefetchChatShell()
+      focusVisiblePrompt()
+      return
+    }
     if (id === "web") {
+      setCodeVideo(false)
       const next = !webOn || deepResearch
       setWebOn(next)
       setDeepResearch(false)
@@ -1088,6 +1104,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
       return
     }
     if (id === "deep") {
+      setCodeVideo(false)
       toggleDeepResearch()
       prefetchChatShell()
       focusVisiblePrompt()
@@ -1097,7 +1114,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
     if (connector === id) { setConnector(null); focusVisiblePrompt(); return }
     void refreshConnectorStatus().then((status) => {
       const state = status[id].state
-      if (state === "connected") { setConnector(id); prefetchChatShell(); focusVisiblePrompt() }
+      if (state === "connected") { setCodeVideo(false); setConnector(id); prefetchChatShell(); focusVisiblePrompt() }
       else if (state === "sign_in") window.location.assign("/sign-in")
       else if (state !== "unavailable") connectAccount(id)
     })
@@ -1197,6 +1214,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
               deepOn={deepResearch}
               onToggleDeep={toggleDeepResearch}
               codeOn={codeOn}
+              codeVideo={codeVideo}
               onToggleCode={toggleCode}
               onOpenVideo={props.onOpenVideo}
               onOpenMusic={props.onOpenMusic}
@@ -1300,6 +1318,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
                   deepOn={deepResearch}
                   onToggleDeep={toggleDeepResearch}
                   codeOn={codeOn}
+                  codeVideo={codeVideo}
                   onToggleCode={toggleCode}
                   onOpenVideo={props.onOpenVideo}
                   onOpenMusic={props.onOpenMusic}

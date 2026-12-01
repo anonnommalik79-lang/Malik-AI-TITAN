@@ -205,7 +205,8 @@
     "test:proof-passport": "node scripts/verify-proof-passport.mjs",
     "test:generative-ui": "node --test scripts/verify-generative-ui.mjs scripts/verify-olympus-baseline.mjs",
     "postbuild": "node scripts/install-procedural-video.mjs",
-    "postbuild:render": "node scripts/install-procedural-video.mjs"
+    "postbuild:render": "node scripts/install-procedural-video.mjs",
+    "test:code-video": "node --experimental-strip-types --no-warnings --import ./scripts/ts-resolve.mjs --test scripts/verify-code-video.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
@@ -258,6 +259,7 @@
     "input-otp": "1.4.2",
     "lucide-react": "^0.564.0",
     "mathjs": "^15.2.0",
+    "mediabunny": "1.66.5",
     "next": "^16.2.7",
     "next-themes": "^0.4.6",
     "pdf-lib": "1.17.1",

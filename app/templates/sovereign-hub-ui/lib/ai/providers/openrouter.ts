@@ -26,12 +26,11 @@ function temperatureFor(input: AIRequest) {
 }
 
 function buildSystemPrompt(input: AIRequest) {
-  // Voice already supplies its language, personality and grounded context.
-  // The text-chat default below incorrectly treats all Cyrillic as Russian.
-  const voiceSystem = input.metadata?.lane === "voice"
+  // Voice and animation authoring supply their own language and response contract.
+  const customSystem = input.metadata?.lane === "voice" || input.metadata?.lane === "code-video"
     ? input.messages?.filter((message) => message.role === "system").map((message) => message.content).join("\n")
     : ""
-  if (voiceSystem) return voiceSystem
+  if (customSystem) return customSystem
   const task = input.task || "chat"
   const mode = String(input.metadata?.malikMode || task)
   return [

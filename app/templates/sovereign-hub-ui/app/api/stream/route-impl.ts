@@ -1,3 +1,4 @@
+import { routeCodeVideo } from "@/lib/code-video/intent"
 import { validateSentenceProse } from "@/lib/ai/sentence-format"
 import { enterPremiumAccess } from "@/lib/server/claude-premium"
 import { asPlainText, malikGodAnswer, malikRescueAnswer, gatherSourcesForPrompt, sourceContext, type PreparedLiveEvidence } from "@/lib/malik-god-router"
@@ -131,7 +132,7 @@ function requiresImageEditPipeline(body: any) {
     || body?.input
     || "",
   ).trim()
-  return isExplicitImageEditRequest(prompt, true)
+  return !routeCodeVideo(prompt) && isExplicitImageEditRequest(prompt, true)
 }
 
 /**

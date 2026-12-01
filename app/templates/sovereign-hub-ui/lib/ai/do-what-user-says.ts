@@ -1,3 +1,4 @@
+import { routeCodeVideo } from "../code-video/intent"
 import { primaryNonMediaArtifact, isStructuredNonMediaRequest } from "./artifact-intent"
 import {
   isExplicitImageGenerationRequest,
@@ -115,6 +116,7 @@ export function isBareMediaOrder(input: string, history: readonly ChatTurn[] = [
 export function resolveMediaTurn(input: string, history: readonly ChatTurn[] = [], hasImage = false): MediaTurn | null {
   const text = repairMixedScript(String(input || "").trim())
   if (!text || text.length > 4000 || text.startsWith("/") || hasImage || isStructuredNonMediaRequest(input)) return null
+  if (routeCodeVideo(text)) return { kind: "video", prompt: text, via: "request" }
   const context = imageContext(withoutThisTurn(history, text))
   if (context) {
     const prompt = [context.subject, ...context.details].join(". ")
