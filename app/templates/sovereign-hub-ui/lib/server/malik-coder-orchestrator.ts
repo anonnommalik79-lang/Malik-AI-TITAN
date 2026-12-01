@@ -3,7 +3,7 @@ import { runStrictMalikModel } from "@/lib/server/malik-model-router"
 
 type HistoryMessage = { role: "user" | "assistant"; content: string }
 type Stage = { provider: string; model: string; ok: boolean }
-type Input = { prompt: string; systemPrompt: string; history?: HistoryMessage[]; maxTokens?: number; temperature?: number }
+type Input = { prompt: string; systemPrompt: string; history?: HistoryMessage[]; maxTokens?: number; temperature?: number; signal?: AbortSignal }
 type Result = { content: string; provider: "malik-orchestrator"; model: "MalikCoder-1.0"; latencyMs: number; usage: { stages: Stage[] } }
 type Candidate = { id: MalikModelId; tokens: number }
 
@@ -80,15 +80,18 @@ function candidates(code: boolean, maxTokens?: number): Candidate[] {
   return list.map((candidate) => ({ ...candidate, tokens: Math.min(candidate.tokens, budget) }))
 }
 
-async function firstHealthy(args: { list: Candidate[]; prompt: string; system: string; history?: HistoryMessage[]; temperature: number; stages: Stage[] }) {
+async function firstHealthy(args: { list: Candidate[]; prompt: string; system: string; history?: HistoryMessage[]; temperature: number; stages: Stage[]; signal?: AbortSignal }) {
   for (const item of args.list) {
+    args.signal?.throwIfAborted()
     try {
-      const out = await runStrictMalikModel({ modelId: item.id, prompt: args.prompt, systemPrompt: args.system, history: args.history, maxTokens: item.tokens, temperature: args.temperature }, { allowFallback: false })
+      const out = await runStrictMalikModel({ modelId: item.id, prompt: args.prompt, systemPrompt: args.system, history: args.history, maxTokens: item.tokens, temperature: args.temperature, signal: args.signal }, { allowFallback: false })
+      args.signal?.throwIfAborted()
       args.stages.push({ provider: out.provider, model: out.model, ok: true })
       return out
     } catch (error) {
+      args.signal?.throwIfAborted()
       args.stages.push({ provider: item.id, model: item.id, ok: false })
-      console.warn("[MALIK_CODER]", item.id, error instanceof Error ? error.message : String(error))
+      console.warn("[MALIK_CODER] route failed", item.id, error instanceof Error ? error.name : "UnknownError")
     }
   }
   return null
@@ -104,6 +107,7 @@ function incomplete(text: string, prompt: string, code: boolean) {
 }
 
 export async function runMalikCoderOrchestrator(input: Input): Promise<Result> {
+  input.signal?.throwIfAborted()
   const started = Date.now()
   const prompt = String(input.prompt || "").trim()
   if (!prompt) throw new Error("MalikCoder 1.0 received an empty prompt")
@@ -119,18 +123,19 @@ export async function runMalikCoderOrchestrator(input: Input): Promise<Result> {
   // Small specialist/subagent budgets should go straight to the answer instead
   // of spending most of their allowance on an internal planning call.
   if (complex && totalBudget >= 2_000) {
-    const p = await firstHealthy({ list: [{ id: "malik-bonsai-27b", tokens: 700 }, { id: "malik-glm-47-flash", tokens: 700 }, { id: "malik-gemma-4-26b", tokens: 700 }], prompt: `Make a compact implementation checklist for this exact request. Do not answer it yet.\n\n${prompt}`, system, history, temperature: 0.05, stages })
+    const p = await firstHealthy({ list: [{ id: "malik-bonsai-27b", tokens: 700 }, { id: "malik-glm-47-flash", tokens: 700 }, { id: "malik-gemma-4-26b", tokens: 700 }], prompt: `Make a compact implementation checklist for this exact request. Do not answer it yet.\n\n${prompt}`, system, history, temperature: 0.05, stages, signal: input.signal })
     plan = p?.content || ""
   }
 
   const request = [`USER REQUEST:\n${prompt}`, plan ? `\nCHECKLIST:\n${clip(plan, 2500)}` : "", "\nImplement the request completely now. Return the final user-facing answer, not an outline. Do not shorten code to save tokens."].filter(Boolean).join("\n")
-  const draft = await firstHealthy({ list: routes, prompt: request, system, history, temperature: input.temperature ?? (code ? 0.07 : 0.2), stages })
+  const draft = await firstHealthy({ list: routes, prompt: request, system, history, temperature: input.temperature ?? (code ? 0.07 : 0.2), stages, signal: input.signal })
   if (!draft?.content) throw new Error("MalikCoder 1.0 has no healthy route available")
 
   let result = draft.content.trim()
   let more = incomplete(result, prompt, code)
   const rounds = code ? 4 : 1
   for (let round = 0; round < rounds && more; round += 1) {
+    input.signal?.throwIfAborted()
     const remainingBudget = Math.max(0, totalBudget - estimateVisibleTokens(result))
     if (remainingBudget <= 0) break
 
@@ -145,6 +150,7 @@ export async function runMalikCoderOrchestrator(input: Input): Promise<Result> {
       system,
       temperature: code ? 0.04 : 0.14,
       stages,
+      signal: input.signal,
     })
     if (!next?.content) break
     const addition = next.content.trim()
@@ -153,5 +159,6 @@ export async function runMalikCoderOrchestrator(input: Input): Promise<Result> {
     more = incomplete(result, prompt, code)
   }
 
+  input.signal?.throwIfAborted()
   return { content: result, provider: "malik-orchestrator", model: "MalikCoder-1.0", latencyMs: Date.now() - started, usage: { stages } }
 }

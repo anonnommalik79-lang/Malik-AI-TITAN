@@ -32,64 +32,88 @@ export function chatAnswerDeadline(kind: { code: boolean; deep: boolean; site?: 
   return { rescueAtMs, rescueMs, hardMs: rescueAtMs + rescueMs + 45_000 + carryOn + (kind.site ? 150_000 : 0) }
 }
 
-function settleBy<T>(promise: Promise<T>, at: number): Promise<{ done: true; value: T } | { done: false }> {
+type Settled<T> = { done: true; value: T } | { done: false }
+
+/** Resolve promptly on cancellation even when a provider ignores AbortSignal.
+ * Both promise outcomes are observed and every timer/listener is released.
+ */
+function settleBy<T>(promise: Promise<T>, at: number, signal?: AbortSignal): Promise<Settled<T>> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => resolve({ done: false }), Math.max(0, at - Date.now()))
-    promise.then((value) => { clearTimeout(timer); resolve({ done: true, value }) }, (error) => { clearTimeout(timer); reject(error) })
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let settled = false
+    const finish = (complete: () => void) => {
+      if (settled) return
+      settled = true
+      if (timer !== undefined) clearTimeout(timer)
+      signal?.removeEventListener("abort", abort)
+      complete()
+    }
+    const abort = () => finish(() => reject(signal?.reason ?? new DOMException("Cancelled", "AbortError")))
+    promise.then(value => finish(() => resolve({ done: true, value })), error => finish(() => reject(error)))
+    if (signal?.aborted) { abort(); return }
+    signal?.addEventListener("abort", abort, { once: true })
+    timer = setTimeout(() => finish(() => resolve({ done: false })), Math.max(0, at - Date.now()))
   })
 }
 
-/** Quota, sign-in and the person's own «Стоп» are answers in themselves; never paper over them. */
 function rescuableFailure(error: unknown) {
   if ((error as Error)?.name === "AbortError") return false
   const message = typeof error === "string" ? error : (error as Error)?.message
-  // Background cancellation can be propagated as a plain string or a wrapped Error.
-  if (message === "Остановлено пользователем.") return false
+  if (message === "Остановлено пользователем." || message === "Malik AI stopped by user") return false
   const status = Number((error as { status?: unknown })?.status)
   return !Number.isFinite(status) || status >= 500
 }
 
-/**
- * Holds a text answer to its deadline. A run that has written nothing by
- * `rescueAtMs`, or failed without a word, is stopped and replaced by
- * `rescue`; one that fails mid-answer or is still writing at `hardMs` is
- * delivered as written, with «Продолжить». The person gets an answer, never
- * a timeout.
+/** A single owner can publish an answer. Rescue is permitted only before
+ * visible output, never after cancellation or an authorization/quota failure.
  */
 export async function withinChatDeadline<T>(main: Promise<T>, deadline: ChatAnswerDeadline, startedAt: number, run: {
   wrote: () => boolean
-  /** External cancellation only, never the internal controller used to switch writers. */
   signal?: AbortSignal
   stop: () => void
-  rescue: () => Promise<T>
+  rescue: (signal: AbortSignal) => Promise<T>
   partial: (reason: "time" | "interrupted") => T
 }): Promise<T> {
-  const checkCancelled = () => run.signal?.throwIfAborted()
+  let stopped = false
+  const stop = () => { if (!stopped) { stopped = true; run.stop() } }
+  const checkCancelled = () => { if (run.signal?.aborted) { stop(); run.signal.throwIfAborted() } }
+  const rescue = async (): Promise<T> => {
+    checkCancelled()
+    const controller = new AbortController()
+    const signal = run.signal ? AbortSignal.any([run.signal, controller.signal]) : controller.signal
+    try {
+      const at = Math.min(startedAt + deadline.hardMs, Date.now() + deadline.rescueMs)
+      if (at <= Date.now()) throw new DOMException("Chat rescue deadline exceeded", "TimeoutError")
+      const result = await settleBy(Promise.resolve().then(() => { signal.throwIfAborted(); return run.rescue(signal) }), at, signal)
+      checkCancelled()
+      if (result.done) return result.value
+      throw new DOMException("Chat rescue deadline exceeded", "TimeoutError")
+    } catch (error) {
+      checkCancelled()
+      if (rescuableFailure(error) && run.wrote()) return run.partial((error as Error)?.name === "TimeoutError" ? "time" : "interrupted")
+      throw error
+    } finally {
+      controller.abort()
+    }
+  }
   const recover = (error: unknown) => {
     checkCancelled()
+    stop()
     if (!rescuableFailure(error)) throw error
-    console.warn("[MALIK_CHAT_DEADLINE] run failed", JSON.stringify({ wrote: run.wrote(), error: error instanceof Error ? error.message : String(error) }))
-    run.stop()
-    return run.wrote() ? run.partial("interrupted") : run.rescue()
+    return run.wrote() ? run.partial("interrupted") : rescue()
   }
-  let first: { done: true; value: T } | { done: false }
-  try { first = await settleBy(main, startedAt + deadline.rescueAtMs) }
+  let first: Settled<T>
+  try { first = await settleBy(main, startedAt + deadline.rescueAtMs, run.signal) }
   catch (error) { return recover(error) }
   checkCancelled()
   if (first.done) return first.value
-  if (!run.wrote()) {
-    console.warn("[MALIK_CHAT_DEADLINE] no text by the rescue deadline, rescuing", JSON.stringify({ afterMs: Date.now() - startedAt }))
-    run.stop()
-    main.catch(() => {})
-    return run.rescue()
-  }
-  let second: { done: true; value: T } | { done: false }
-  try { second = await settleBy(main, startedAt + deadline.hardMs) }
+  if (!run.wrote()) { stop(); return rescue() }
+
+  let second: Settled<T>
+  try { second = await settleBy(main, startedAt + deadline.hardMs, run.signal) }
   catch (error) { return recover(error) }
   checkCancelled()
   if (second.done) return second.value
-  console.warn("[MALIK_CHAT_DEADLINE] hard deadline, delivering the written text", JSON.stringify({ afterMs: Date.now() - startedAt }))
-  run.stop()
-  main.catch(() => {})
+  stop()
   return run.partial("time")
 }
