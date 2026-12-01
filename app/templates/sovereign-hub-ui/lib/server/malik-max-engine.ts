@@ -1,5 +1,13 @@
 import { ChatSseDecoder, providerTextDelta, sseFrameData, ThinkFilter } from "@/lib/ai/chat-stream-contract"
-import { primaryProviderChoice, providerCompletionId } from "@/lib/ai/provider-choice"
+import { primaryProviderChoice } from "@/lib/ai/provider-choice"
+import { parseStreamLine, type Protocol } from "./max-runtime/provider-stream"
+import { truncatedFinish, structuredAnswerNeedsMore, trimOverlap } from "./max-runtime/completion"
+import { QUOTA_TEXT, classifyMaxProviderFailure, abortError, maxUnavailableFailure } from "./max-runtime/provider-failure"
+import { estimateTokens, generatedOutputTokens } from "./max-runtime/token-accounting"
+export { parseStreamLine } from "./max-runtime/provider-stream"
+export { structuredAnswerNeedsMore, trimOverlap } from "./max-runtime/completion"
+export { classifyMaxProviderFailure, maxUnavailableFailure } from "./max-runtime/provider-failure"
+export { generatedOutputTokens } from "./max-runtime/token-accounting"
 import Anthropic from "@anthropic-ai/sdk"
 import { claudePremiumAllowed, claudePremiumModel, runClaudePremium } from "./claude-premium"
 import { missingBriefItems, briefMissingMarker, briefNeedsDeep } from "@/lib/ai/brief-quality"
@@ -62,8 +70,6 @@ import {
  * times the quota.
  */
 
-type Protocol = "openai" | "google" | "anthropic"
-
 export type MaxLane = {
   id: string
   provider: string
@@ -110,7 +116,6 @@ const statsMap = () => (scope.__malikMaxStats ||= new Map())
 const MAX_PARALLEL = 3
 const MAX_CONTINUATIONS = 5
 const GOOGLE_DISCOVERY_MS = 60 * 60 * 1000
-const QUOTA_TEXT = /accounts that have not been recharged|increase the free quota|topup|payment required|prepayment credits? (?:are )?depleted|quota exceeded|insufficient (?:balance|credits?|quota)|exceeded your current quota|rate limit reached|you have reached|upgrade your plan/i
 
 function env(name: string) {
   const value = process.env[name]
@@ -585,94 +590,6 @@ export async function buildMaxLanes(input: {
 /** Removes <think>…</think> and <reasoning>…</reasoning> from a live stream. */
 export { ThinkFilter } from "@/lib/ai/chat-stream-contract"
 
-type StreamEvent = { completionId?: string; textMode?: "delta" | "snapshot"; text: string; activity: boolean; finishReason?: string; usage?: unknown; error?: string; terminal?: boolean }
-
-/** One parsed line of a provider's stream, in any of the three protocols. */
-export function parseStreamLine(protocol: Protocol, line: string): StreamEvent | null {
-  const raw = line.trim().replace(/^data:\s*/, "")
-  if (!raw || raw.startsWith(":") || raw.startsWith("event:")) return null
-  if (raw === "[DONE]") return { text: "", activity: false, terminal: true }
-  let event: any
-  try { event = JSON.parse(raw) } catch { return null }
-  if (protocol === "anthropic") {
-    if (event?.type === "message_stop") return { text: "", activity: false, terminal: true }
-    if (event?.type === "content_block_delta") {
-      if (event.delta?.type === "text_delta") return { text: String(event.delta.text || ""), activity: true }
-      return { text: "", activity: true }
-    }
-    if (event?.type === "message_delta") return { text: "", activity: true, finishReason: event.delta?.stop_reason ? String(event.delta.stop_reason) : undefined, usage: event.usage }
-    if (event?.type === "error") return { text: "", activity: false, error: String(event.error?.message || "anthropic error") }
-    return { text: "", activity: true }
-  }
-  if (protocol === "google") {
-    const candidate = primaryProviderChoice(event?.candidates) as any
-    const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : []
-    const text = parts.filter((part: any) => part && part.thought !== true && typeof part.text === "string").map((part: any) => part.text).join("")
-    if (event?.error) return { text: "", activity: false, error: String(event.error?.message || "google error") }
-    return { text, activity: true, finishReason: candidate?.finishReason ? String(candidate.finishReason) : undefined, usage: event?.usageMetadata }
-  }
-  if (event?.error) return { text: "", activity: false, error: String(event.error?.message || event.error) }
-  const choice = primaryProviderChoice(event?.choices) as any
-  const value = choice?.delta?.content ?? choice?.message?.content ?? choice?.text
-  const text = contentPart(Array.isArray(value) ? value.filter(part => !part || typeof part !== "object" || !("type" in part) || part.type === "text" || part.type === "output_text") : value)
-  const reasoning = Boolean(choice?.delta?.reasoning_content || choice?.delta?.reasoning || choice?.delta?.reasoning_details)
-  return {
-    text,
-    completionId: choice ? providerCompletionId(event) : undefined,
-    textMode: choice?.delta?.content == null && choice?.message?.content != null ? "snapshot" : "delta",
-    activity: Boolean(text) || reasoning || Boolean(choice),
-    finishReason: choice?.finish_reason ? String(choice.finish_reason) : undefined,
-    usage: event?.usage,
-  }
-}
-
-function truncatedFinish(reason?: string) {
-  return /^(?:length|max_tokens|MAX_TOKENS)$/.test(String(reason || ""))
-}
-
-export function structuredAnswerNeedsMore(prompt: string, content: string) {
-  const request = String(prompt || "")
-  const answer = String(content || "").trim()
-  if (!request || !answer) return false
-  if (missingBriefItems(request,answer).length > 0 || briefMissingMarker(request,answer)) return true
-
-  // An unfinished Markdown/code fence is always a strong sign that the visible
-  // answer ended before the deliverable did, even when the provider said "stop".
-  if ((answer.match(/```/g) || []).length % 2 === 1) return true
-
-  const numbered = [...request.matchAll(/^\s*(\d{1,2})[.)]\s+\S.*$/gmu)]
-    .map((match) => Number(match[1]))
-    .filter((value) => Number.isFinite(value))
-  const uniqueNumbers = [...new Set(numbered)]
-  const requiresEverySection = /(выполни\s+вс[её]|сделай\s+вс[её]|не\s+пропускай|кажд(?:ый|ую|ое|ого)|all\s+(?:items|steps|requirements|sections)|do\s+not\s+skip|complete\s+every)/iu.test(request)
-  if (requiresEverySection && uniqueNumbers.length >= 4) {
-    const last = Math.max(...uniqueNumbers)
-    const seen = uniqueNumbers.filter((value) =>
-      new RegExp(`(?:^|\\n)\\s*(?:#{1,6}\\s*)?(?:\\*\\*)?${value}[.)]\\s`, "mu").test(answer),
-    )
-    const hasLast = new RegExp(`(?:^|\\n)\\s*(?:#{1,6}\\s*)?(?:\\*\\*)?${last}[.)]\\s`, "mu").test(answer)
-    const missing = uniqueNumbers.filter((value) => !seen.includes(value))
-    if (seen.length >= 2 && (missing.length > 0 || !hasLast)) return true
-  }
-
-  // Preserve an explicitly required final marker such as TEST COMPLETE.
-  const marker = request.match(
-    /(?:в\s+(?:самом\s+)?конце\s+(?:выведи|напиши)|(?:finish|end)\s+with)\s*:?\s*\n+\s*([^\n]{2,120})/iu,
-  )?.[1]?.trim()
-  if (marker && !answer.includes(marker)) return true
-
-  return false
-}
-
-/** The continuation must not repeat the end of what was already written. */
-export function trimOverlap(previous: string, next: string) {
-  const limit = Math.min(240, previous.length, next.length)
-  for (let size = limit; size >= 12; size -= 1) {
-    if (previous.endsWith(next.slice(0, size))) return next.slice(size)
-  }
-  return next
-}
-
 /* ------------------------------------------------------------- requests */
 
 type CallInput = {
@@ -930,44 +847,6 @@ type RaceResult = {
   interrupted: boolean
   firstTokenMs: number
   outputLimit?: number
-}
-
-export function classifyMaxProviderFailure(status: number, detail: string) {
-  // Some providers return billing exhaustion as HTTP 403 instead of 402.
-  // Rest the key long enough to avoid burning time on hopeless retries.
-  if (status === 402 || QUOTA_TEXT.test(detail)) return { ms: 2 * 60 * 60 * 1000, reason: "payment-required" }
-  if (status === 401 || status === 403) return { ms: 30 * 60 * 1000, reason: `http-${status}` }
-  if (status === 404 || /model.{0,40}(?:not found|does not exist|not supported|unknown)|no such model|invalid model/i.test(detail)) return { ms: 60 * 60 * 1000, reason: "model-not-found" }
-  if (status === 429) return { ms: 60_000, reason: "rate-limit" }
-  if (status === 400 || status === 413 || status === 422) return { ms: 5 * 60 * 1000, reason: `http-${status}` }
-  return { ms: 20_000, reason: `http-${status}` }
-}
-
-function abortError() {
-  const error = new Error("MalikLLM MAX: запрос отменён.")
-  error.name = "AbortError"
-  return error
-}
-
-/** Never disguise exhausted upstream credits as user quota or busy providers. */
-export function maxUnavailableFailure(reasons: string[]): { code: string; message: string } {
-  const observed = reasons.map((reason) => String(reason || "")).filter(Boolean)
-  if (observed.length && observed.every((reason) => /payment-required|quota-message/iu.test(reason))) {
-    return {
-      code: "MAX_UPSTREAM_QUOTA",
-      message: "MalikLLM MAX: лимиты подключённых API-провайдеров исчерпаны. Попробуйте позже или проверьте баланс ключей.",
-    }
-  }
-  if (observed.length && observed.every((reason) => /http-401|http-403|model-not-found|payment-required|quota-message/iu.test(reason))) {
-    return {
-      code: "MAX_UPSTREAM_ACCESS",
-      message: "MalikLLM MAX: подключённые ключи или модели сейчас недоступны. Проверьте права доступа и настройки провайдеров.",
-    }
-  }
-  return {
-    code: "MAX_ALL_LANES_BUSY",
-    message: "MalikLLM MAX: доступные модели сейчас не ответили. Повторите запрос позже.",
-  }
 }
 
 export function raceLanes(options: RaceOptions): Promise<RaceResult> {
@@ -1502,23 +1381,6 @@ export async function runExpertPanel(options: {
 }
 
 /* ---------------------------------------------------------------- engine */
-
-function estimateTokens(text: string) {
-  return Math.ceil(String(text || "").length / 3.2)
-}
-
-/** Provider counts include discarded repetitions; deduplication cannot give
- * free output credit back. Fall back only when usage was not supplied. */
-export function generatedOutputTokens(usage: unknown, text: string) {
-  if (usage && typeof usage === "object") {
-    const value = usage as Record<string, unknown>
-    for (const key of ["completion_tokens", "output_tokens", "candidatesTokenCount"]) {
-      const count = value[key]
-      if (typeof count === "number" && Number.isFinite(count) && count > 0) return Math.ceil(count)
-    }
-  }
-  return estimateTokens(text)
-}
 
 /** Keep ordinary chat responsive without cutting a good explanation at 60 seconds.
  * A finite 90s ceiling leaves room for slower free providers and recovery,
