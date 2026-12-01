@@ -84,6 +84,9 @@ import type { MalikActionPlan, MalikActionTarget } from "@/lib/ai/action-os"
 import { ChatImageCreator } from "./ChatImageCreator"
 import { ChatDrawingPad } from "./ChatDrawingPad"
 import { ChatLibraryPicker } from "./ChatLibraryPicker"
+import { CodeVideoCard } from "./code-video/CodeVideoCard"
+import { routeCodeVideo } from "@/lib/code-video/intent"
+import type { VideoMessage } from "@/lib/code-video/project"
 import { ComposerToolMenu } from "./composer-tools/ComposerToolMenu"
 import { ConnectorChip, ResearchChip } from "./composer-tools/ConnectorChip"
 import { CONNECTOR_NAME, composerPlaceholder, splitPluginCommand, withConnector, type ComposerToolId, type ConnectorId } from "./composer-tools/model"
@@ -160,6 +163,7 @@ interface Message {
   modelId?: MalikModelId
   research?: MalikMessageResearch
   generatedMedia?: InlineMediaGeneration
+  codeVideo?: VideoMessage
   imageConfirmation?: ImageGenerationConfirmation
   actionPlan?: MalikActionPlan
   attachments?: ChatAttachment[]
@@ -262,6 +266,7 @@ interface ChatViewProps {
   /** True only while the current text stream has a live AbortController. */
   canStopGeneration?: boolean
   onStopGeneration?: () => void
+  onRestoreCodeVideo?: (id: string) => void
   streamingText?: string
   currentUser?: string
   userPlan?: AIPlan
@@ -1808,6 +1813,8 @@ function MessageBubble({
   feedback,
   onImageConfirmation,
   imageCredits,
+  onStopCodeVideo,
+  onRestoreCodeVideo,
   onOpenActionTarget,
   videoAnalysis = false,
   question = "",
@@ -1847,6 +1854,8 @@ function MessageBubble({
   feedback?: "up" | "down" | null
   onImageConfirmation?: (messageId: string, prompt: string, action: "confirm" | "cancel" | "generate", imageSize?: ImageResolution) => void
   imageCredits?: ImageCreditSnapshot | null
+  onStopCodeVideo?: () => void
+  onRestoreCodeVideo?: (id: string) => void
   onOpenActionTarget?: (target: MalikActionTarget) => void
   videoAnalysis?: boolean
   /** The newest row of the thread — the only one that may still be live. */
@@ -1891,6 +1900,9 @@ function MessageBubble({
   const buildPrimary = chatBuildPrimary(buildFiles)
   const buildLive = Boolean(buildKind) && streaming && !chatBuildIsProse(displayContent)
   const buildDone = Boolean(buildKind && buildPrimary) && !streaming && !["failed", "interrupted", "cancelled"].includes(message.execution?.state || "")
+  if (!isUser && message.codeVideo) return <div data-malik-message="assistant" className="malik-message-row malik-message-row-assistant flex w-full">
+    <CodeVideoCard id={message.id} value={message.codeVideo} onStop={onStopCodeVideo} onRestore={onRestoreCodeVideo && (() => onRestoreCodeVideo(message.id))} />
+  </div>
   if (!isUser && message.isStreaming && !streaming && !displayContent && !message.generatedMedia && !message.imageConfirmation) {
     return null
   }
@@ -2168,7 +2180,7 @@ const FOLLOW_EPSILON_PX = 6
 /** Scrolled further up than this, the round "to the newest" button appears. */
 const JUMP_BUTTON_THRESHOLD_PX = 200
 
-export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onImageConfirmation, isLoading, canStopGeneration = false, onStopGeneration, currentUser = "User", userPlan = "free", selectedModelId = DEFAULT_MALIK_MODEL_ID, onModelChange, onOpenBilling, onOpenPlugins, onOpenProjects, onNewTask, onOpenCodex, onForceCanvas, onOpenVoice, onOpenActionTarget, projectRequiresPro = false, projectName, projectDescription }: ChatViewProps) {
+export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onImageConfirmation, isLoading, canStopGeneration = false, onStopGeneration, onRestoreCodeVideo, currentUser = "User", userPlan = "free", selectedModelId = DEFAULT_MALIK_MODEL_ID, onModelChange, onOpenBilling, onOpenPlugins, onOpenProjects, onNewTask, onOpenCodex, onForceCanvas, onOpenVoice, onOpenActionTarget, projectRequiresPro = false, projectName, projectDescription }: ChatViewProps) {
   // One short pulse after the complete answer lands. Passing a number (rather
   // than a pattern) deliberately keeps this to a single haptic event.
   const wasLoading = useRef(false)
@@ -2184,6 +2196,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
   }, [isLoading])
 
   const [prompt, setPrompt] = useState("")
+  const [codeVideo, setCodeVideo] = useState(false)
   const [lastSubmittedPrompt, setLastSubmittedPrompt] = useState("")
   const [effectivePlan, setEffectivePlan] = useState<AIPlan>(userPlan)
   const [responseDepth, setResponseDepth] = useState<ResponseDepth>(() => loadResponseDepth(userPlan))
@@ -2787,17 +2800,18 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
     // that instruction were themselves matching the old media detector.
     const outgoing = rawText || "Проанализируй вложения"
     const hasImageAttachment = attachments.some((item) => item.kind === "image")
-    const imageEditRequest = hasImageAttachment && isExplicitImageEditRequest(outgoing, true)
+    const imageEditRequest = hasImageAttachment && !routeCodeVideo(outgoing, { selected: codeVideo }) && isExplicitImageEditRequest(outgoing, true)
     // Hard routing guard: an uploaded-image edit must never fall through to the
     // text model. The slash command is internal; dashboard strips it from the
     // visible user message and uses the uploaded pixels as the edit reference.
     // A chosen connection (GitHub, Gmail) answers through the plugin runtime.
-    const routedOutgoing = connector
+    const routedOutgoing = connector && !codeVideo
       ? withConnector(outgoing, connector)
       : imageEditRequest && !/^\s*\/(?:image|img|photo|foto|фото|картинка)\b/iu.test(outgoing)
         ? `/image ${outgoing}`
         : outgoing
     const sendOptions: ChatSendOptions = {
+      codeVideo,
       selectedSkillId: petroleumMention.skillId,
       workspaceMode,
       responseDepth: researchMode === "deep" ? "deep" : responseDepth,
@@ -2834,6 +2848,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
 
     setPrompt("")
     setAttachments([])
+    setCodeVideo(false)
     setEditSourceId(null)
     setResearchMode("off")
     setShowAttachMenu(false)
@@ -3077,9 +3092,17 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
     if (id === "folder") { folderInputRef.current?.click(); return }
     if (id === "library") { setLibraryOpen(true); return }
     if (id === "draw") { setDrawingOpen(true); return }
-    if (id === "image") { setImageCreatorOpen(true); return }
+    if (id === "image") { setCodeVideo(false); setImageCreatorOpen(true); return }
+    if (id === "code-video") {
+      setCodeVideo(current => !current)
+      setResearchMode("off")
+      setConnector(null)
+      focusComposerEnd()
+      return
+    }
     if (id === "web" || id === "deep") {
       // A mode for the next answer, switched in place: the draft stays.
+      setCodeVideo(false)
       setResearchMode((current) => current === id ? "off" : id)
       focusComposerEnd()
       return
@@ -3087,7 +3110,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
     if (connector === id) { setConnector(null); focusComposerEnd(); return }
     void refreshConnectorStatus().then((status) => {
       const state = status[id].state
-      if (state === "connected") { setConnector(id); focusComposerEnd() }
+      if (state === "connected") { setCodeVideo(false); setConnector(id); focusComposerEnd() }
       else if (state === "sign_in") window.location.assign("/sign-in")
       else if (state !== "unavailable") connectAccount(id)
     })
@@ -3309,6 +3332,8 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
                   feedback={feedbackMap[message.id] ?? null}
                   onImageConfirmation={onImageConfirmation}
                   imageCredits={imageCredits}
+                  onStopCodeVideo={onStopGeneration}
+                  onRestoreCodeVideo={onRestoreCodeVideo}
                   onOpenActionTarget={onOpenActionTarget}
                   videoAnalysis={activeVideoAnalysis}
                   onOpenSheet={openSheetFor}
@@ -3365,6 +3390,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
               <button type="button" onClick={() => setComposerNotice("")} className="rounded-md p-0.5 text-zinc-500 hover:bg-white/10 hover:text-white" aria-label="Скрыть сообщение"><X className="h-3.5 w-3.5" /></button>
             </div>
           ) : null}
+          {codeVideo ? <button type="button" className="mcv-button mb-2" onClick={() => { setCodeVideo(false); focusComposerEnd() }}>Видео кодом <X size={14} aria-label="Убрать режим" /></button> : null}
           {researchMode !== "off" ? (
             <ResearchChip mode={researchMode} onClear={() => { setResearchMode("off"); focusComposerEnd() }} className="mct-phone-only mb-2" />
           ) : null}
@@ -3409,7 +3435,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
                   handleGuardedSubmit()
                 }
               }}
-              placeholder={composerPlaceholder(workspaceMode === "work" ? "Опиши задачу и нужный результат…" : "Чем я могу помочь сегодня?", researchMode, connector)}
+              placeholder={codeVideo ? "Опишите видео, сцены и длительность…" : composerPlaceholder(workspaceMode === "work" ? "Опиши задачу и нужный результат…" : "Чем я могу помочь сегодня?", researchMode, connector)}
               className="malik-composer-textarea"
             />
             <div className="malik-inline-composer__right">
@@ -3481,7 +3507,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
                 : <>Фото · {imageCredits ? (imageCredits.remaining > 1_000_000 ? "∞" : imageCredits.remaining) : "…"} кр. · Enter — отправить · Shift + Enter — новая строка</>}
             </span>
           </div>
-          <ComposerToolMenu open={showAttachMenu} anchor={attachButtonRef.current} research={researchMode} connector={connector} onSelect={chooseTool} onClose={closeToolMenu} />
+          <ComposerToolMenu open={showAttachMenu} anchor={attachButtonRef.current} research={researchMode} connector={connector} codeVideo={codeVideo} onSelect={chooseTool} onClose={closeToolMenu} />
         </div>
         <p className="mt-2 hidden text-center text-xs text-zinc-600 sm:block">Malik AI может ошибаться. Проверяйте важную информацию.</p>
       </div>

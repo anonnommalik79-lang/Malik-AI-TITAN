@@ -1,3 +1,4 @@
+import { routeCodeVideo } from "../code-video/intent"
 import { actionableRequest, isSoftwareCreationRequest, primaryNonMediaArtifact } from "./artifact-intent"
 import { isExplicitImageEditRequest, isExplicitImageGenerationRequest, isTextOnlyMediaDiscussion } from "./image-intent"
 import { NO_WEB } from "./freshness-intent"
@@ -21,6 +22,7 @@ export function flashGoogleIntent(prompt: string): "ai-mode" | "search" | null {
 }
 
 export function flashImageOperation(prompt: string, hasImage: boolean): "edit" | "generate" | null {
+  if (routeCodeVideo(prompt)) return null
   const text = prompt.replace(/^\s*\/(?:image|img|photo|foto|фото|картинка)(?![\p{L}\p{N}_])\s*:?\s*/iu, "").trim()
   const create = /^(?:(?:please|пожалуйста)\s+)?(?:create|generate|draw|сгенерируй|нарисуй)\s+(?:(?:me|an?|the|мне)\s+)*(?:new\s+|нов\p{L}*\s+)?(?:image|photo|picture|artwork|render|снимок|картинк\p{L}*|фото|изображени\p{L}*)(?!\p{L})/iu
   const editReference = /\b(?:based on|from)\s+(?:this|the attached|uploaded)\b|(?:из|по)\s+(?:этого|этому|прикрепл[её]нному|загруженному)\s+фото/iu

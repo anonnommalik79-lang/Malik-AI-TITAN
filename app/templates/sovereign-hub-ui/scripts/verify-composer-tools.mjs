@@ -69,7 +69,7 @@ await check("typing a letter jumps to the next row starting with it (Cyrillic to
 
 await check("every menu row has a label and a description, in four groups", async () => {
   const ids = model.TOOL_GROUPS.flatMap((group) => group.items)
-  assert.deepEqual(ids, ["upload", "folder", "library", "draw", "image", "web", "deep", "github", "gmail"])
+  assert.deepEqual(ids, ["upload", "folder", "library", "draw", "image", "code-video", "web", "deep", "github", "gmail"])
   for (const id of ids) assert.ok(model.TOOL_TEXT[id].label && model.TOOL_TEXT[id].description, id)
 })
 

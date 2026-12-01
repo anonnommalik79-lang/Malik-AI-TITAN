@@ -25,6 +25,10 @@ import { mergeStreamingAssistantCheckpoints, restoreInterruptedAssistant } from 
 import { fixWrongKeyboardLayout } from "@/lib/ai/keyboard-layout"
 import { explicitlyRequestsPackagedProject } from "@/lib/chat-code-routing"
 import { primaryNonMediaArtifact, isStructuredNonMediaRequest } from "@/lib/ai/artifact-intent"
+import { codeVideoActivity, runCodeVideo } from "@/lib/code-video/client"
+import { deleteVideoAssets } from "@/lib/code-video/assets"
+import { routeCodeVideo } from "@/lib/code-video/intent"
+import { readVideoMessage, videoLocale, type VideoMessage, type VideoProject } from "@/lib/code-video/project"
 import { flashGoogleIntent, flashImageOperation, isFlashCodingRequest } from "@/lib/ai/malik-flash-intent"
 import { asksWhichModelGeneratedImage, flashReceiptTarget } from "@/lib/ai/malik-flash-memory"
 import { isChatArtifactCreationRequest } from "@/lib/ai/chat-artifact-skills"
@@ -284,6 +288,7 @@ interface Message {
   timestamp: Date
   generatedCode?: string
   generatedMedia?: InlineMediaGeneration
+  codeVideo?: VideoMessage
   imageConfirmation?: ImageGenerationConfirmation
   isStreaming?: boolean
   intentType?: "chat" | "project"
@@ -1556,11 +1561,12 @@ function reviveMessage(message: any): Message {
     // A card that was settled above must not keep saying "запускаю генерацию".
     content: generatedMedia ? buildInlineMediaAssistantText(generatedMedia) : restoreInterruptedAssistant(
       String(message?.content || ""),
-      message?.role === "assistant" && message?.isStreaming === true && !message?.imageConfirmation && !message?.superflow,
+      message?.role === "assistant" && message?.isStreaming === true && !message?.imageConfirmation && !message?.superflow && !message?.codeVideo,
     ),
     timestamp: message?.timestamp ? new Date(message.timestamp) : new Date(),
     generatedCode: typeof message?.generatedCode === "string" ? message.generatedCode : undefined,
     generatedMedia,
+    codeVideo: readVideoMessage(message?.codeVideo),
     imageConfirmation: message?.imageConfirmation && typeof message.imageConfirmation === "object"
       ? {
           prompt: String(message.imageConfirmation.prompt || ""),
@@ -5193,6 +5199,10 @@ export function Dashboard({ guestMode = false, initialView = "home", initialWork
   const [activeProjectWorkspaceId, setActiveProjectWorkspaceId] = useState<string | null>(null)
   const [messages, setMessages] = useState<Message[]>([])
   const messagesRef = useRef<Message[]>([])
+  const visibleCodeVideoChatRef = useRef(activeChatId)
+  visibleCodeVideoChatRef.current = activeChatId
+  const activeCodeVideoRef = useRef<{ chatId: string; controller: AbortController } | null>(null)
+  useEffect(() => () => activeCodeVideoRef.current?.controller.abort(), [])
   const chatsRef = useRef<Chat[]>([])
   const sendGateRef = useRef<{ signature: string; at: number }>({ signature: "", at: 0 })
   const activeStreamAbortRef = useRef<AbortController | null>(null)
@@ -5802,6 +5812,14 @@ export function Dashboard({ guestMode = false, initialView = "home", initialWork
     safeOpenView("projects", "history")
   }, [activeProjectWorkspaceId, chats, currentPlan, workspaceMode])
 
+  const discardCodeVideoChats = useCallback((ids: string[]) => {
+    const remaining = new Set(chatsRef.current.filter(chat => !ids.includes(chat.id)).flatMap(chat => chat.messages.map(message => message.id)))
+    const removed = chatsRef.current.filter(chat => ids.includes(chat.id)).flatMap(chat => chat.messages
+      .filter(message => message.codeVideo && !remaining.has(message.id)).map(message => message.id))
+    if (activeCodeVideoRef.current && ids.includes(activeCodeVideoRef.current.chatId)) activeCodeVideoRef.current.controller.abort()
+    void deleteVideoAssets(removed)
+  }, [])
+
   const handleDeleteProjectThread = useCallback((threadId: string) => {
     const thread = chats.find((chat) => chat.id === threadId)
     const projectId = thread?.projectId
@@ -5828,6 +5846,7 @@ export function Dashboard({ guestMode = false, initialView = "home", initialWork
       }
       replacement = fresh
     }
+    discardCodeVideoChats([threadId])
     // Project chats share the same cloud history and deletion tombstones.
     setDeletedChatIds(prev => [...new Set([...prev, threadId])].slice(-1000))
     setChats((previous) => {
@@ -5848,10 +5867,11 @@ export function Dashboard({ guestMode = false, initialView = "home", initialWork
       saveMalikModelSelection(nextModel)
       modeActiveChatIdsRef.current[workspaceMode] = replacement?.id || null
     }
-  }, [activeChatId, chats, workspaceMode, currentPlan])
+  }, [activeChatId, chats, workspaceMode, currentPlan, discardCodeVideoChats])
 
   const handleDeleteProject = useCallback((projectId: string) => {
     const deleted = [projectId, ...chatsRef.current.filter(chat => chat.projectId === projectId).map(chat => chat.id)]
+    discardCodeVideoChats(deleted)
     setDeletedChatIds(prev => [...new Set([...prev, ...deleted])].slice(-1000))
     setChats((previous) => previous.filter((chat) => chat.id !== projectId && chat.projectId !== projectId))
     if (activeProjectWorkspaceId === projectId || (activeChatId && deleted.includes(activeChatId))) {
@@ -5864,7 +5884,7 @@ export function Dashboard({ guestMode = false, initialView = "home", initialWork
       setIsGeneratingTerminal(false)
       modeActiveChatIdsRef.current[workspaceMode] = null
     }
-  }, [activeProjectWorkspaceId, activeChatId, workspaceMode])
+  }, [activeProjectWorkspaceId, activeChatId, workspaceMode, discardCodeVideoChats])
 
   const handleWorkspaceModeChange = useCallback((nextMode: WorkspaceMode) => {
     safeOpenView("home", "topbar")
@@ -5906,6 +5926,7 @@ export function Dashboard({ guestMode = false, initialView = "home", initialWork
   }, [])
 
   const handleDeleteChat = useCallback((chatId: string) => {
+    discardCodeVideoChats([chatId])
     // A tombstone wins over an older cloud or offline snapshot.
     setDeletedChatIds(prev => [...new Set([...prev, chatId])].slice(-1000))
     setChats(prev => prev.filter(c => c.id !== chatId))
@@ -5916,7 +5937,7 @@ export function Dashboard({ guestMode = false, initialView = "home", initialWork
       setMessages([])
       setGeneratedCode("")
     }
-  }, [activeChatId, activeProjectWorkspaceId, workspaceMode])
+  }, [activeChatId, activeProjectWorkspaceId, workspaceMode, discardCodeVideoChats])
 
   const handleRenameChat = useCallback((chatId: string, nextTitle: string) => {
     const title = nextTitle.trim().slice(0, 90)
@@ -6288,6 +6309,54 @@ const buildLocalChatAnswer = (prompt: string, mode: ResponseMode): string => {
   return "Понял. Backend вернул слишком короткий ответ, но я не буду показывать пустое “Готово”. Напиши чуть подробнее, и я дам нормальный развёрнутый ответ."
 }
 
+const executeCodeVideo = useCallback(async (chatId: string, id: string, prompt: string, options: {
+  previous?: VideoProject
+  restore?: VideoProject
+  attached?: boolean
+}) => {
+  if (activeCodeVideoRef.current) return
+  const controller = new AbortController()
+  activeCodeVideoRef.current = { chatId, controller }
+  activeStreamAbortRef.current = controller
+  activeStreamStopRef.current = null
+  setIsLoading(true)
+  setStreamAbortable(true)
+  const patch = (change: Partial<VideoMessage>) => {
+    const update = (message: Message): Message => message.id === id && message.codeVideo
+      ? { ...message, isStreaming: change.status === "running", codeVideo: { ...message.codeVideo, ...change } }
+      : message
+    if (visibleCodeVideoChatRef.current === chatId) setMessages(current => current.map(update))
+    setChats(current => current.map(chat => chat.id === chatId ? { ...chat, messages: chat.messages.map(update) } : chat))
+  }
+  patch({ status: "running", error: undefined })
+  try {
+    if (options.attached) throw new Error("attachments")
+    const result = await runCodeVideo({
+      id, prompt, signal: controller.signal, previous: options.previous, restore: options.restore,
+      onProject: project => patch({ project, status: "running" }),
+    })
+    controller.signal.throwIfAborted()
+    patch({ ...result, status: "ready" })
+  } catch (error) {
+    if (controller.signal.aborted) patch({ status: "cancelled" })
+    else patch({ status: "failed", error: error instanceof Error ? error.message : "export" })
+  } finally {
+    codeVideoActivity.set(id, null)
+    activeCodeVideoRef.current = null
+    if (activeStreamAbortRef.current === controller) {
+      activeStreamAbortRef.current = null
+      setStreamAbortable(false)
+      setIsLoading(false)
+    }
+  }
+}, [])
+
+const handleRestoreCodeVideo = useCallback((id: string) => {
+  const project = messagesRef.current.find(message => message.id === id)?.codeVideo?.project
+  if (!activeChatId || !project || isLoading) return
+  void executeCodeVideo(activeChatId, id, project.plan.title, { restore: project })
+}, [activeChatId, executeCodeVideo, isLoading])
+
 const handleSendMessageRef = useRef<((content: string, attachments?: ChatAttachment[], options?: ChatSendOptions) => Promise<void>) | null>(null)
 const handleSendMessage = useCallback(async (content: string, attachments: ChatAttachment[] = [], options?: ChatSendOptions) => {
   const turnWorkspaceMode = options?.workspaceMode ?? workspaceMode
@@ -6314,14 +6383,14 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   // This synchronous gate closes that race at the single dashboard entry point.
   const submissionNow = Date.now()
   const flashSubmittedAt = flashSelected ? performance.now() : undefined
-  const submissionSignature = `${turnWorkspaceMode}:${cleanContent}\u0000${attachments.map((item) => `${item.id}:${item.kind}:${item.size}`).join("|")}`
+  const submissionSignature = `${turnWorkspaceMode}:${options?.codeVideo ? "code-video:" : ""}${cleanContent}\u0000${attachments.map((item) => `${item.id}:${item.kind}:${item.size}`).join("|")}`
   const previousSubmission = sendGateRef.current
   const duplicateBurst = previousSubmission.signature === submissionSignature
     && submissionNow - previousSubmission.at < 2500
   // A second *different* prompt is legitimate (ChatView may have queued it).
   // Only repeat submissions of the same turn are suppressed.
   // An explicit "Перегенерировать" click repeats the question on purpose.
-  if (isLoading || (!options?.queueDispatch && !options?.regenerateMessageId && duplicateBurst)) return
+  if (isLoading || activeCodeVideoRef.current || (!options?.queueDispatch && !options?.regenerateMessageId && duplicateBurst)) return
   sendGateRef.current = { signature: submissionSignature, at: submissionNow }
 
   const requestedBranchMessageId = String(options?.branchFromMessageId || "").trim()
@@ -6336,6 +6405,52 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     ? chatsRef.current.find((chat) => chat.id === activeChatId)
     : undefined
   const branchChatId = branching ? crypto.randomUUID() : null
+
+  const lastVideo = carryContext
+    ? [...conversationBase].reverse().find(message => message.codeVideo?.status === "ready" && message.codeVideo.project)
+    : undefined
+  const codeVideoRequest = !options?.flashSourceId && options?.forcedMedia?.kind !== "image" && !options?.selectedSkillId
+    ? routeCodeVideo(options?.forcedMedia?.kind === "video" ? options.forcedMedia.prompt : cleanContent, {
+        selected: options?.codeVideo || options?.forcedMedia?.kind === "video",
+        hasProject: Boolean(lastVideo),
+      })
+    : null
+  if (codeVideoRequest) {
+    if (workspaceModeRef.current !== turnWorkspaceMode) return
+    const chatId = branchChatId || activeChatId || crypto.randomUUID()
+    const prompt = codeVideoRequest.prompt
+    const timestamp = new Date()
+    const userTurn: Message = { id: crypto.randomUUID(), role: "user", content: prompt || cleanContent, timestamp }
+    const assistant: Message = {
+      id: crypto.randomUUID(), role: "assistant", content: "", timestamp, isStreaming: true,
+      codeVideo: { status: "running", locale: videoLocale(prompt, lastVideo?.codeVideo?.locale) },
+    }
+    const turns = [...conversationBase, userTurn, assistant]
+    if (branching || !activeChatId) {
+      const chat: Chat = {
+        ...sourceChat,
+        id: chatId, timestamp, selectedModelId, workspaceMode: turnWorkspaceMode, kind: "chat",
+        title: sourceChat ? sourceChat.title + " · ветка" : (prompt || cleanContent).slice(0, 40),
+        messages: turns,
+      }
+      setChats(previous => [chat, ...previous])
+      setActiveChatId(chatId)
+    } else {
+      setChats(previous => previous.map(chat => chat.id === chatId ? { ...chat, timestamp, messages: turns } : chat))
+    }
+    visibleCodeVideoChatRef.current = chatId
+    setMessages(turns)
+    setIsGeneratingTerminal(false)
+    setMobilePreviewOpen(false)
+    setGeneratedCode("")
+    setStreamingText("")
+    setErrorNotification(null)
+    await executeCodeVideo(chatId, assistant.id, prompt, {
+      previous: codeVideoRequest.edit ? lastVideo?.codeVideo?.project : undefined,
+      attached: Boolean(attachments.length),
+    })
+    return
+  }
 
   // Superflow — a live block of real tasks in this chat — starts only on an
   // explicit «создай бизнес / запусти стартап» (and, in Work mode, an
@@ -6493,9 +6608,10 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   // Routing invariant: when real image bytes/context are present and the user
   // asks to change the picture, text chat is not an eligible destination.
   const flashSourceId = options?.flashSourceId || flashPriorImageId
-  const flashImage = flashSelected ? options?.flashSourceId ? "edit" : flashImageOperation(cleanContent, hasRequestImageAttachment || Boolean(flashPriorImageId)) : null
-  const forcedImageEdit = hasRequestImageAttachment && isExplicitImageEditRequest(cleanContent, true)
   const parsedMediaCommand = parseMediaCommand(cleanContent)
+  const explicitVideo = parsedMediaCommand?.kind === "video" || options?.forcedMedia?.kind === "video"
+  const flashImage = flashSelected && !explicitVideo ? options?.flashSourceId ? "edit" : flashImageOperation(cleanContent, hasRequestImageAttachment || Boolean(flashPriorImageId)) : null
+  const forcedImageEdit = !explicitVideo && hasRequestImageAttachment && isExplicitImageEditRequest(cleanContent, true)
   // What this message asks for, read together with the conversation: «ну
   // сгенерируй как я говорю» points back at the picture already asked for.
   const mediaTurn: Pick<MediaTurn, "kind" | "prompt"> | null = options?.forcedMedia
@@ -6585,7 +6701,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
         const index = list.findIndex((item) => item.id === options.regenerateMessageId)
         const target = list[index]
         if (index < 0 || index !== list.length - 1 || target?.role !== "assistant") return null
-        if (target.generatedMedia || target.imageConfirmation || target.superflow || target.isStreaming) return null
+        if (target.codeVideo || target.generatedMedia || target.imageConfirmation || target.superflow || target.isStreaming) return null
         const question = [...list.slice(0, index)].reverse().find((item) => item.role === "user")
         if (!question || question.content.trim() !== cleanContent) return null
         return { message: target, user: question }
@@ -7716,7 +7832,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
       setStreamingText("")
     }
   }
-}, [activeChatId, messages, username, isLoading, isAdmin, activeAiMode, currentPlan, selectedModelId, canAccessAdmin, guestMode, workOSUser?.email, safeOpenView, workspaceMode, openProOffer])
+}, [activeChatId, messages, username, isLoading, isAdmin, activeAiMode, currentPlan, selectedModelId, canAccessAdmin, guestMode, workOSUser?.email, safeOpenView, workspaceMode, openProOffer, executeCodeVideo])
 handleSendMessageRef.current = handleSendMessage
 
   const handleStopGeneration = useCallback(() => {
@@ -8242,6 +8358,7 @@ const shouldShowMobilePreviewButton =
                 canStopGeneration={streamAbortable}
 
                 onStopGeneration={handleStopGeneration}
+                onRestoreCodeVideo={handleRestoreCodeVideo}
                 streamingText={streamingText}
                 currentUser={username}
                 userPlan={currentPlan}
@@ -8287,6 +8404,7 @@ const shouldShowMobilePreviewButton =
               canStopGeneration={streamAbortable}
 
               onStopGeneration={handleStopGeneration}
+                onRestoreCodeVideo={handleRestoreCodeVideo}
               streamingText={streamingText}
               currentUser={username}
               userPlan={currentPlan}

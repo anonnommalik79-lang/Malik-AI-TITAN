@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
 import { createPortal } from "react-dom"
-import { Check, FolderOpen, Github, Images, Mail, Paperclip, PenLine, Search, Sparkles, Telescope, type LucideIcon } from "lucide-react"
+import { Check, Film, FolderOpen, Github, Images, Mail, Paperclip, PenLine, Search, Sparkles, Telescope, type LucideIcon } from "lucide-react"
 import {
   TOOL_GROUPS,
   TOOL_TEXT,
@@ -24,6 +24,7 @@ const ICONS: Record<ComposerToolId, LucideIcon> = {
   library: Images,
   draw: PenLine,
   image: Sparkles,
+  "code-video": Film,
   web: Search,
   deep: Telescope,
   github: Github,
@@ -45,6 +46,7 @@ export function ComposerToolMenu({
   anchor,
   research,
   connector,
+  codeVideo,
   onSelect,
   onClose,
 }: {
@@ -52,6 +54,7 @@ export function ComposerToolMenu({
   anchor: HTMLElement | null
   research: ResearchMode
   connector: ConnectorId | null
+  codeVideo?: boolean
   onSelect: (id: ComposerToolId) => void
   onClose: (reason: "escape" | "outside" | "tab" | "select") => void
 }) {
@@ -64,8 +67,8 @@ export function ComposerToolMenu({
 
   const rows = useMemo(() => TOOL_GROUPS.flatMap((group) => group.items.map((id) => {
     const badge = isConnectorId(id) ? connectorBadge(status[id]) : null
-    return { id, group: group.id, badge, disabled: Boolean(badge?.disabled), checked: toolChecked(id, research, connector) }
-  })), [status, research, connector])
+    return { id, group: group.id, badge, disabled: Boolean(badge?.disabled), checked: toolChecked(id, research, connector, codeVideo) }
+  })), [status, research, connector, codeVideo])
   const disabled = rows.map((row) => row.disabled)
 
   const place = useCallback(() => {

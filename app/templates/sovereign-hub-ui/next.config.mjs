@@ -34,7 +34,7 @@ const nextConfig = {
     experimental: { cpus: 1, workerThreads: false, webpackMemoryOptimizations: true },
     typescript: { ignoreBuildErrors: true },
   } : {}),
-  outputFileTracingIncludes: { "/api/work/*": ["./assets/fonts/*.ttf"], "/api/os/artifacts/*/export": ["./assets/fonts/*.ttf"] },
+  outputFileTracingIncludes: { "/api/code-video/sandbox": ["./node_modules/three/build/three.min.js"], "/api/work/*": ["./assets/fonts/*.ttf"], "/api/os/artifacts/*/export": ["./assets/fonts/*.ttf"] },
   // Optional local verification on disk-constrained worktrees; normal deploys keep caching.
   webpack(config, { isServer, webpack }) {
     if (process.env.MALIK_BUILD_NO_CACHE === "1") config.cache = false;
