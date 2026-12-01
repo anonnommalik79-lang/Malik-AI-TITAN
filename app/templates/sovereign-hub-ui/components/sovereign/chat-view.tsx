@@ -1,4 +1,5 @@
 "use client"
+import { cleanChatViewText } from "@/lib/ai/chat-display-text"
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import dynamic from "next/dynamic"
@@ -111,42 +112,6 @@ const cn = (...classes: (string | undefined | null | false)[]) => classes.filter
 
 const MALIK_CHATVIEW_SAFE_TEXT = ""
 const MAX_CHAT_ATTACHMENTS = 12
-
-function isChatViewBadText(value: string) {
-  const text = String(value || "")
-  const prose = text.replace(/```[\s\S]*?(?:```|$)/g, "")
-  const commaCount = (prose.match(/,/g) || []).length
-  // Spam means commas (or "per-" fragments) with almost no words between
-  // them. A normal detailed answer has 25+ commas; an absolute limit made it
-  // vanish — while streaming it even flipped back to the thinking indicator.
-  const wordCount = (prose.match(/[\p{L}\p{N}]+/gu) || []).length
-  const commaSpam = commaCount >= 25 && commaCount > wordCount * 0.6
-  const perSpamCount = (prose.match(/\bper[-\w]*/gi) || []).length
-  const perSpam = perSpamCount >= 5 && perSpamCount > wordCount * 0.2
-  const badMarks = [
-    "\u00D0", "\u00D1", "\u00E2",
-    "\u0420\u045F", "\u0420\u0491", "\u0420\u0451", "\u0420\u00B0", "\u0420\u00B5", "\u0421\u0453", "\u0421\u201A", "\u0421\u0152",
-    "\u0413\u0452", "\u0413\u2018", "\u0413\u045E"
-  ]
-
-  return (
-    !text.trim() ||
-    badMarks.some((mark) => text.includes(mark)) ||
-    /CURRENT\s+(USER|TIME|DATE|YEAR|LANGUAGE|DOMAIN|CONTEXT):/i.test(text) ||
-    /\[(SOVEREIGN_MALIK_AI_RUNTIME|CHAT_MODE|MALIK_SOVEREIGN_DASHBOARD_KERNEL_V2|MALIK_RESPONSE_DEPTH_[A-Z]+)\]/i.test(text) ||
-    /Mode:\s*choose\s+(chat|code|canvas|Codex|media)\s+flow/i.test(text) ||
-    /^\s*(START:|BEGIN:|END:)\s*$/i.test(text) ||
-    /^[,;:]/.test(text.trim()) ||
-    commaSpam ||
-    perSpam
-  )
-}
-
-function cleanChatViewText(value: string) {
-  const text = String(value || "").trim()
-  return isChatViewBadText(text) ? "" : text
-}
-
 
 interface Message {
   selectedSkillId?: "petroleum.analyze"
