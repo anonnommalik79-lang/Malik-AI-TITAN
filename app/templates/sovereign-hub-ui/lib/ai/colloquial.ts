@@ -39,6 +39,8 @@ export function latinBrandName(text: string): string | null {
   const stripped = normalizeColloquial(String(text || "")).replace(QUESTION_WORDS, " ").replace(/[?!.,;:«»"]/gu, " ").replace(/\s+/gu, " ").trim()
   const match = /(?<!\p{L})(\p{Script=Cyrillic}{3,})\s+(?:ии|аи)(?!\p{L})/iu.exec(stripped)
   if (!match) return null
+  // Generic terms such as «модели ИИ» are categories, not company names.
+  if (/^(?:модел\p{L}*|нейросет\p{L}*|систем\p{L}*|сервис\p{L}*|агент\p{L}*|технолог\p{L}*|развити\p{L}*|будуще\p{L}*|рын\p{L}*|индустри\p{L}*|платформ\p{L}*)$/iu.test(match[1])) return null
   const latin = match[1].toLowerCase().replace(/\p{Script=Cyrillic}/gu, (letter) => BRAND_LETTERS[letter] ?? letter)
   return latin ? `${latin.charAt(0).toUpperCase()}${latin.slice(1)} AI` : null
 }

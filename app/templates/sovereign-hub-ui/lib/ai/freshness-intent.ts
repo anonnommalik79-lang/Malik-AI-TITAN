@@ -49,8 +49,15 @@ const AI = /(?:\b(?:AI|LLM|GPT|OpenAI|Anthropic|Claude|Gemini|DeepMind|Meta|Llam
 const LEADERBOARD = /(?:\b(?:top[\s-]?\d+|rankings?|leaderboards?|benchmarks?|best|strongest)\b|(?:^|[^\p{L}])топ(?:[\s-]?\d+|(?=[^\p{L}]|$))|рейтинг\p{L}*|лидерборд\p{L}*|бенчмарк\p{L}*|лучш\p{L}*\s+\d+|үздік\p{L}*)/iu
 const LANGUAGE_MODEL = /(?:языков\p{L}*\s+модел\p{L}*|текстов\p{L}*(?:\s+\p{L}+){0,2}\s+модел\p{L}*|модел\p{L}*.{0,20}(?:языков|ИИ)|(?:large\s+)?language\s+models?|foundation\s+models?|чат-?бот\p{L}*|тілдік\s+модел\p{L}*|үлкен\s+тілдік)/iu
 
+/** An open comparison of the model landscape, rather than one named release. */
+export function isGeneralModelComparison(prompt: string): boolean {
+  const text = String(prompt || "").trim()
+  return text.length <= 300 && /(?:модел\p{L}*\s+(?:ии|аи)|(?:ии|аи)[ -]?модел\p{L}*|нейросет\p{L}*|(?:ai|language|llm)\s+models?)/iu.test(text)
+    && /(?:анализ|сравн|лучш|хуже|плох|выбр|подход|compar|best|worst|recommend)/iu.test(text)
+    && !/\b(?:GPT|Claude|Gemini|Grok|Qwen|Llama|DeepSeek|Mistral|OpenAI|Anthropic)\b|(?:джипити|гпт|клод|гемини|грок|дипсик|релиз|верси\p{L}*)|\d/iu.test(text)
+}
 export function isModelLeaderboardRequest(prompt: string): boolean {
-  return LEADERBOARD.test(prompt) && (AI.test(prompt) || LANGUAGE_MODEL.test(prompt))
+  return (LEADERBOARD.test(prompt) || isGeneralModelComparison(prompt)) && (AI.test(prompt) || LANGUAGE_MODEL.test(prompt) || isGeneralModelComparison(prompt))
 }
 
 const COMPARISON = /(?:сам.{0,8}(?:мощн|сильн|лучш)|сильнейш|сравни|выбери|рекоменду|\b(?:best|strongest|most powerful|compare|recommend)\b|ең\s+(?:күшті|үздік)|салыстыр)/iu

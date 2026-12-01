@@ -929,6 +929,7 @@ async function runSelectedAnswerUnchecked(
       prompt: coderPrompt(body),
       history: coderHistory(body),
       attachments: requestAttachments,
+      signal,
       systemPrompt: [
         "You are Malik AI multimodal perception.",
         "Answer the user's actual request using only evidence available in the uploaded files, images, audio or video.",
@@ -995,7 +996,7 @@ async function runSelectedAnswerUnchecked(
   } | null = null
 
   try {
-    const runtimeResult = body?.chatRecovery ? null : await prepareMalikAgentRuntime(executionBody, signal)
+    const runtimeResult = body?.chatRecovery || (requestAttachments.length && executionBody !== body) ? null : await prepareMalikAgentRuntime(executionBody, signal)
     if (runtimeResult) {
       executionBody = runtimeResult.augmentedBody
       agentRuntime = {

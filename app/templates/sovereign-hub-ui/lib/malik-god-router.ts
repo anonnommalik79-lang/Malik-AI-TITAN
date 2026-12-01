@@ -1,3 +1,4 @@
+import { modelComparisonFallback } from "@/lib/ai/model-comparison-fallback"
 import { wantsVisualAnswer } from "@/lib/generative-ui/router"
 import { nativeMalikEngineId, type MalikModelId } from "@/lib/ai/malik-models"
 import type { AnswerIncomplete } from "@/lib/ai/answer-completion"
@@ -27,7 +28,7 @@ import { freeSearchProviders, legacyTavilySearchProviders } from "@/lib/malik-re
 import { runStrictMalikModel } from "@/lib/server/malik-model-router"
 import { chatWebsiteInstruction } from "@/lib/server/chat-website-design"
 import { fetchEiaSpotEvidence } from "@/lib/server/petroleum-eia"
-import { asksCompanyMoney, classifyFreshness, freshnessMode, isModelLeaderboardRequest, NO_WEB, publicSearchText, requireEvidence, type FreshnessMode, type FreshnessIntent } from "@/lib/ai/freshness-intent"
+import { asksCompanyMoney, classifyFreshness, freshnessMode, isModelLeaderboardRequest, isGeneralModelComparison, NO_WEB, publicSearchText, requireEvidence, type FreshnessMode, type FreshnessIntent } from "@/lib/ai/freshness-intent"
 import { latinBrandName, withLatinBrand } from "@/lib/ai/colloquial"
 import { assessSources, currentEvidenceAvailable, currentNewsSources, finalizeFreshAnswer, freshnessCheckLine, freshnessEvidenceInstruction, isSocialEvidenceSource, partialFreshAnswer, safeEvidenceUrl, sourceDisagreements, unavailableFreshAnswer, verifiedOccurrenceAnswer } from "@/lib/live-intelligence/evidence"
 import { lastOccurrenceRequest, occurrenceSubjectPattern } from "@/lib/ai/last-occurrence"
@@ -604,6 +605,11 @@ function buildQueries(prompt: string, intent: FreshnessIntent) {
     const cohort = birthCohortDataQuery(q, intent.localDate.slice(0, 4))
     if (cohort) return [cohort, q].slice(0, Math.max(1, Math.min(3, Number(process.env.MALIK_GOD_MAX_SEARCH_QUERIES || 3))))
   }
+  if (isGeneralModelComparison(prompt)) return [
+    "site:artificialanalysis.ai intelligence index LLM models coding reasoning " + year,
+    "site:arena.ai leaderboard text code model rankings " + year,
+    "site:livebench.ai language model benchmark " + year,
+  ]
   // «хиггсфиелд ии» is searched as Higgsfield AI: engines know brands by their Latin names.
   const brand = latinBrandName(prompt)
   if (brand) {
@@ -1315,7 +1321,8 @@ export async function malikGodAnswer(
       && !/(?:гаранти|доставк|рекоменду|объясни|укажи цвет|приведи пример|оформи в|в формате)/iu.test(requestPrompt)
     const outputAllowance = Number(body?.maxTokens)
     let domainPlanningBudget = 0
-    if (!plainLookup && domainPlan.semantic.needed && (!Number.isFinite(outputAllowance) || outputAllowance >= 1400)) {
+    const extractedDocument = Boolean(preparedEvidence && /\[MALIK_ATTACHED_FILE_CONTENT\]/u.test(prompt))
+    if (!plainLookup && !extractedDocument && domainPlan.semantic.needed && (!Number.isFinite(outputAllowance) || outputAllowance >= 1400)) {
       domainPlanningBudget = 320
       const step = activity?.start("Уточняю цель и связанные области", "model", selection.modelId)
       domainPlan = await refineDomainPlan(domainPlan, input => runStrictMalikModel({ modelId: selection.modelId, prompt: input.prompt, taskPrompt: requestPrompt, systemPrompt: input.systemPrompt, maxTokens: 320, temperature: 0, reasoningEffort: "low", allowCatalog: selection.allowCatalog === true, signal: input.signal }), { signal })
@@ -1372,6 +1379,7 @@ export async function malikGodAnswer(
     ])
     const sources: SourceItem[] = [...webSources, ...(connected.sources as SourceItem[]), ...(science.sources as SourceItem[])].slice(0, 32)
     const directLookup = !format && !attachments.length && !connected.context && !attribution
+    const generalModelFallback = !format && !attachments.length && !extractedDocument && !attribution && isGeneralModelComparison(focus.searchText) ? modelComparisonFallback(freshness.language) : undefined
     const retailPartial = directLookup && usedWeb ? retailAnswer(focus.searchText, webSources) : undefined
     const retailConfirmed = directLookup && usedWeb ? retailAnswer(focus.searchText, webSources, true) : undefined
     const matchReply = directLookup && usedWeb ? leagueMatchReply(focus.searchText, sources, freshness.localDate, freshness.language) : undefined
@@ -1385,7 +1393,7 @@ export async function malikGodAnswer(
       return { content: attributionUnavailable(attribution, "missing"), provider: "attribution-evidence-gate", model: "no-evidence", selectedModelId: selection.modelId, usedWeb: false, sources: [], attempts: [] }
     }
     if ((usedWeb || mandatory) && freshness.needsSearch && freshness.category !== "STATIC" && !currentEvidenceAvailable(webSources, freshness)) {
-      return { content: retailPartial || unavailableFreshAnswer(freshness, format), provider: retailPartial ? "live-evidence" : "live-evidence-gate", model: retailPartial ? "retail-leads" : "no-current-evidence", selectedModelId: selection.modelId, usedWeb: webSources.length > 0, sources: webSources, attempts: [] }
+      return { content: retailPartial || generalModelFallback || unavailableFreshAnswer(freshness, format), provider: retailPartial ? "live-evidence" : "live-evidence-gate", model: retailPartial ? "retail-leads" : "no-current-evidence", selectedModelId: selection.modelId, usedWeb: webSources.length > 0, sources: webSources, attempts: [] }
     }
     const rateReply = !format && !attachments.length && !connected.context && verifiedNationalBankReply(focus.searchText, sources, freshness)
     if (rateReply) return { content: rateReply, provider: "live-evidence", model: "verified-official-rate", selectedModelId: selection.modelId, usedWeb: true, sources, attempts: [] }
@@ -1476,7 +1484,7 @@ export async function malikGodAnswer(
       ? Math.min(350, Math.floor(outputBudget / 3)) : 0
     const modelCall = activity?.start("Подготовка ответа моделью", "model", selection.modelId, { sources: sources.length, attachments: attachments.length, compactSimpleChat, leanEvidenceChat, outputTokenLimit: outputBudget })
     const sourceFallback = !attachments.length && !connected.context
-      ? retailPartial || partialFreshAnswer(freshness, webSources, focus.searchText, format) : undefined
+      ? retailPartial || partialFreshAnswer(freshness, webSources, focus.searchText, format) || generalModelFallback : undefined
     const firstResult = await runStrictMalikModel({
       modelId: selection.modelId,
       prompt: strictPrompt,
@@ -1500,7 +1508,7 @@ export async function malikGodAnswer(
       allowCatalog: selection.allowCatalog === true,
       activity,
       // Do not stream unverified person/date claims before the evidence gate.
-      onToken: (format || attribution || freshness.needsSearch || truthNeedsLiveEvidence(focus.searchText)) ? undefined : accuracyTokenGate(focus.searchText, emitToken),
+      onToken: (usedWeb || format || attribution || freshness.needsSearch || truthNeedsLiveEvidence(focus.searchText)) ? undefined : accuracyTokenGate(focus.searchText, emitToken),
       signal,
     }).catch((error) => {
       activity?.finish(modelCall, undefined, "failed", error instanceof Error ? error.message : String(error))

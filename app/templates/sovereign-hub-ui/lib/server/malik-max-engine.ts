@@ -1,4 +1,4 @@
-import { ChatSseDecoder, MAX_CHAT_SSE_FRAME_CHARS, providerTextDelta, sseFrameData, ThinkFilter } from "@/lib/ai/chat-stream-contract"
+import { ChatSseDecoder, MAX_CHAT_RESULT_CHARS, MAX_CHAT_SSE_FRAME_CHARS, providerTextDelta, sseFrameData, ThinkFilter } from "@/lib/ai/chat-stream-contract"
 import { primaryProviderChoice, providerCompletionId } from "@/lib/ai/provider-choice"
 import Anthropic from "@anthropic-ai/sdk"
 import { claudePremiumAllowed, claudePremiumModel, runClaudePremium } from "./claude-premium"
@@ -1624,7 +1624,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
     const left = timeLeft()
     const recovery = !reserveRecovery ? 0
       : fastMode ? Math.min(18_000, Math.floor(left / 3))
-      : codeMode ? Math.min(45_000, Math.floor(left / 4)) : 0
+      : codeMode ? Math.min(45_000, Math.floor(left / 4)) : Math.min(25_000, Math.floor(left / 5))
     const remaining = Math.max(1_000, left - recovery)
     const limits = timing()
     return {
@@ -1638,6 +1638,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
   let content = resumed
   const emit = (chunk: string) => {
     if (!chunk || input.signal?.aborted) return
+    if (content.length + chunk.length > MAX_CHAT_RESULT_CHARS) throw new Error("MAX answer exceeds the bounded result size")
     content += chunk
     input.onToken?.(chunk)
   }

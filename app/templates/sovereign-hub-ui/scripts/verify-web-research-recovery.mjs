@@ -77,13 +77,26 @@ try {
     assert.equal(query.normalizeWebSearchQuery(screenshotPrompt), "Ai Digital Bridge спикеры")
     assert.equal(query.eventSearchTitle(screenshotPrompt), "Ai Digital Bridge")
   })
+
+await check("contextual search commands with colloquial spelling keep the prior entity", () => {
+  const { conversationFocus } = load("lib/ai/conversation-focus.ts")
+  const history = [{role:"user",content:"джексен хуанг вернулся ли нвидия"}, {role:"assistant",content:"Не подтверждено."}, {role:"user",content:"он же покидал недавно и вернулся"}]
+  const focus = conversationFocus("пойщи узнаешь", history)
+  assert.equal(focus.followUp,true)
+  assert.match(focus.searchText,/хуанг/iu)
+  assert.match(focus.searchText,/нвидия/iu)
+  assert.equal(query.latinBrandName("анализируй модели ии какое лучше какое плохо"), null)
+  assert.equal(freshness.isGeneralModelComparison("анализируй модели ии какое лучше какое плохо"),true)
+  assert.equal(freshness.isGeneralModelComparison("Сравни модели ИИ GPT и Claude"),false)
+})
+
   await check("search keeps the named event and rejects generic AI links", () => {
     const router = functionsFrom("lib/malik-god-router.ts", ["extractNamedSubject", "knownPersonSearchName", "buildQueries", "SEARCH_STOP_WORDS", "searchTokens", "knownNameAliases", "identityTokensForNamedSubject", "rankSourcesForPrompt"], { ...query, ...currentEvidence, ...truth, ...freshness, ...queryDependencies })
     assert.ok(router.buildQueries(screenshotPrompt, intentFor(screenshotPrompt)).every((q) => /Ai Digital Bridge/i.test(q)))
     assert.ok(!router.buildQueries(screenshotPrompt, intentFor(screenshotPrompt)).some((q) => /hackathon accelerator/i.test(q)))
     const event = { title: "AI Digital Bridge programme and speakers", url: "https://example.test/digital-bridge", domain: "example.test", snippet: "Confirmed programme" }
     const unrelated = { title: "AI founder interview", url: "https://example.test/ai", domain: "example.test", snippet: "Speaker discusses artificial intelligence" }
-    assert.deepEqual(router.rankSourcesForPrompt(screenshotPrompt, [unrelated, event]), [event])
+    assert.deepEqual(router.rankSourcesForPrompt(screenshotPrompt, [unrelated, event], intentFor(screenshotPrompt)), [event])
   })
   await check("new model comparisons check exact versions separately, not an older model", () => {
     const prompt = "Сравни Gemini 4 pro и GPT 6.1S SOL"
