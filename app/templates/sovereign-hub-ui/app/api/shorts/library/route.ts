@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   const kind = String(request.nextUrl.searchParams.get("kind") || "saved")
   if (!KINDS.has(kind)) return NextResponse.json({ error: "INVALID_KIND" }, { status: 400 })
 
-  let postIds: string[] = []
+  let postIds: string[]
   if (kind === "mine") {
     const rows = await shortsSupabaseRequest<any[]>(
       `malik_shorts_posts?select=id&creator_key=eq.${encodeURIComponent(user.id)}&order=created_at.desc&limit=120`,

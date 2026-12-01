@@ -29,7 +29,7 @@ export async function GET(request: Request) {
     return Response.json({ ok: false, error: "invalid_h3_task_id" }, { status: 400 })
   }
 
-  let remoteUrl = ""
+  let remoteUrl: string
   try {
     remoteUrl = malikH3RemoteContentUrl(taskId)
   } catch (error) {

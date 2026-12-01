@@ -86,7 +86,7 @@ export function useMalikResearch() {
 
           const event = eventLine.replace("event:", "").trim();
 
-          let data: Record<string, unknown> = {};
+          let data: Record<string, unknown>;
           try {
             data = JSON.parse(dataLine.replace("data:", "").trim());
           } catch {

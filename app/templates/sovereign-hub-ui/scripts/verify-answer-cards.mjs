@@ -80,15 +80,15 @@ check("a page's own picture is read from og:image, twitter:image or image_src", 
   assert.equal(extractPageImage("<title>no picture</title>", "https://x.kz/"), undefined)
 })
 
-check("the model is asked for cards in web answers, overviews and comparisons - not in code or small talk", () => {
-  assert.match(buildMalikResponseSystemPrompt({ prompt: "куда подать стартап на инвестиции в Казахстане", usedWeb: true, hasWebEvidence: true }), /ANSWER CARDS/)
-  assert.match(buildMalikResponseSystemPrompt({ prompt: "сравни iphone 17 и samsung s25" }), /ANSWER CARDS/)
-  assert.match(buildMalikResponseSystemPrompt({ prompt: "какой ноутбук купить для учебы" }), /ANSWER CARDS/)
+check("the model can use cards or the selected composed UI for relevant answers, not legacy cards in code or small talk", () => {
+  assert.match(buildMalikResponseSystemPrompt({ prompt: "куда подать стартап на инвестиции в Казахстане", usedWeb: true, hasWebEvidence: true }), /ANSWER CARDS|MALIK GENERATIVE UI/)
+  assert.match(buildMalikResponseSystemPrompt({ prompt: "сравни iphone 17 и samsung s25" }), /ANSWER CARDS|MALIK GENERATIVE UI/)
+  assert.match(buildMalikResponseSystemPrompt({ prompt: "какой ноутбук купить для учебы" }), /ANSWER CARDS|MALIK GENERATIVE UI/)
   for (const prompt of ["привет", "напиши функцию на python", "Что такое рендер?"]) {
     assert.doesNotMatch(buildMalikResponseSystemPrompt({ prompt }), /ANSWER CARDS/, prompt)
   }
   const contract = buildMalikResponseSystemPrompt({ prompt: "события для стартапов", usedWeb: true })
-  assert.match(contract, /never invent or guess a link, date, price, prize or status/)
+  assert.match(contract, /never invent or guess a link, date, price, prize or status/i)
 })
 
 check("wiring: page pictures reach the model, the client and the audit", () => {

@@ -112,7 +112,7 @@ export async function GET(request: Request) {
   const url = new URL(request.url)
   const search = String(url.searchParams.get("q") || "").trim().toLowerCase()
 
-  let accounts: WorkOSUser[] = []
+  let accounts: WorkOSUser[]
   let warning = ""
   try {
     accounts = await fetchAllAccounts()

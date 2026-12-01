@@ -64,7 +64,7 @@ export async function GET(request: NextRequest) {
     }).catch(() => undefined)
   }
 
-  let rows: any[] = []
+  let rows: any[]
   if (after != null) {
     rows = await shortsSupabaseRequest<any[]>(
       `malik_shorts_live_segments?select=sequence,public_url,mime_type,duration_ms,bytes,created_at&` +

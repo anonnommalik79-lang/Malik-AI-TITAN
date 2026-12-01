@@ -105,7 +105,7 @@ export function readXlsx(buffer: Buffer, limits: { rows: number; columns: number
       if (column >= limits.columns) continue
       const type = attributes.match(/\bt="([^"]+)"/)?.[1] || "n"
       const raw = body.match(/<v>([\s\S]*?)<\/v>/)?.[1]
-      let value = ""
+      let value: string
       if (type === "s") value = shared[Number(raw)] ?? ""
       else if (type === "inlineStr") value = textOf(body)
       else if (type === "b") value = raw === "1" ? "TRUE" : "FALSE"

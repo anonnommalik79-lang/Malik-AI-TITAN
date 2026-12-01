@@ -382,7 +382,7 @@ export function buildMalikResponseSystemPrompt(input: {
       ].join("\n"))
     : MALIK_RESPONSE_CORE_PROMPT
   const webContract = input.usedWeb && input.hasWebEvidence !== false
-    ? "Verified web excerpts are supplied below. Answer the user's request using the actual evidence; do not send them to perform the search themselves. For a requested list, return the confirmed names and label it partial unless the source establishes completeness. Cite supported factual claims inline as [n]. Never invent a citation or append raw URLs; the UI renders the source cards. Missing details in these excerpts do not prove that no public information exists. If excerpts conflict or do not confirm a detail, say so."
+    ? "Verified web excerpts are supplied below. Answer the user's request using the actual evidence; do not send them to perform the search themselves. For a requested list, return the confirmed names and label it partial unless the source establishes completeness. Cite supported factual claims inline as [n]. Never invent a citation or append raw URLs; the UI renders the source cards. Never invent or guess a link, date, price, prize or status. Missing details in these excerpts do not prove that no public information exists. If excerpts conflict or do not confirm a detail, say so."
     : input.usedWeb
     ? "A live web check returned no usable evidence in this attempt. Say that you could not verify the current facts, not that no public information exists. Do not invent participant lists, citations or claims of having read a source. Give any stable supported information that still helps."
     : "No verified live-web evidence is supplied. Do not invent citations. For unstable current facts, say that a live check is required."

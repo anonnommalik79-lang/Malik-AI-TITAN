@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   }
   const raw = await request.text().catch(() => "")
   if (raw.length > MAX_BODY) return Response.json({ ok: false, error: "BODY_TOO_LARGE" }, { status: 413, headers: PRIVATE })
-  let body: { messageId?: unknown; value?: unknown; modelId?: unknown } = {}
+  let body: { messageId?: unknown; value?: unknown; modelId?: unknown }
   try { body = JSON.parse(raw || "{}") } catch {
     return Response.json({ ok: false, error: "INVALID_JSON" }, { status: 400, headers: PRIVATE })
   }

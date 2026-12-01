@@ -78,7 +78,6 @@ export function fairShares(lengths: number[], budget: number) {
     const small = open.filter((index) => lengths[index] - shares[index] <= even)
     if (!small.length) {
       open.forEach((index) => { shares[index] += even })
-      left -= even * open.length
       break
     }
     for (const index of small) {

@@ -68,9 +68,9 @@ async function videoFetch(path: string, init: RequestInit = {}, timeoutMs = 120_
     })
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error || "")
-    if (controller.signal.aborted) throw new Error("Сервер видео отвечает слишком долго. Попробуйте ещё раз.")
+    if (controller.signal.aborted) throw new Error("Сервер видео отвечает слишком долго. Попробуйте ещё раз.", { cause: error })
     if (/load failed|failed to fetch|network/i.test(message)) {
-      throw new Error("Не удалось связаться с MalikVideo. Проверьте сеть и повторите генерацию.")
+      throw new Error("Не удалось связаться с MalikVideo. Проверьте сеть и повторите генерацию.", { cause: error })
     }
     throw error
   } finally {

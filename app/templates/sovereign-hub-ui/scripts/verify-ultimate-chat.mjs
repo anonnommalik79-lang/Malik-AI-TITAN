@@ -68,13 +68,21 @@ test("main HTTP/SSE -> Self-Build source -> owner download -> actual ZIP passpor
     assert.equal(passport.checks.find(check=>check.id==="unit").status,"not_run")
   }finally{for(const [i,name]of["WEBSITE_EXECUTOR_URL","WEBSITE_EXECUTOR_TOKEN"].entries()){if(saved[i]===undefined)delete process.env[name];else process.env[name]=saved[i]}}
 })
-test("main HTTP/SSE -> final arithmetic ledger -> serialized message restoration, no source fabrication",async()=>{
+test("main HTTP/SSE -> short verified arithmetic stays uncluttered; multi-claim evidence survives restoration",async()=>{
   const result=await stream("Реши 17 * 23")
   assert.equal(result.done.usedWeb,false)
-  assert.equal(result.done.truthLedger.claims[0].status,"VERIFIED")
-  const restored=normalizeFactAudit(JSON.parse(JSON.stringify(result.done.factAudit)))
-  assert.equal(restored.ledger.claims[0].evidence[0].method,"deterministic")
-  assert.equal(restored.ledger.claims[0].evidence[0].url,undefined)
+  assert.match(result.text,/391/)
+  assert.equal(result.done.truthLedger,null,"a single verified calculation intentionally omits the redundant audit panel")
+  const previous=answer
+  try {
+    answer="17 * 23 = 391\n2 + 2 = 4"
+    const multi=await stream("Реши 17 * 23 и 2 + 2")
+    assert.equal(multi.done.usedWeb,false)
+    assert.equal(multi.done.truthLedger.claims.length,2)
+    assert.ok(multi.done.truthLedger.claims.every(claim=>claim.status==="VERIFIED"))
+    const restored=normalizeFactAudit(JSON.parse(JSON.stringify(multi.done.factAudit)))
+    assert.ok(restored.ledger.claims.every(claim=>claim.evidence[0].method==="deterministic" && claim.evidence[0].url===undefined))
+  } finally {answer=previous}
 })
 test("authenticated on-demand arithmetic verification uses the same ledger, not an unnecessary web search",async()=>{
   const {POST:verify}=load("app/api/ai/verify/route.ts")

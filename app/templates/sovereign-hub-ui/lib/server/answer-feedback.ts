@@ -129,7 +129,7 @@ export async function recordAnswerFeedback(actor: FeedbackActor, input: { messag
 /** The account's own marks, as messageId → mark. */
 export async function readAnswerFeedback(actor: FeedbackActor) {
   const hash = feedbackOwnerHash(actor.userId)
-  let doc: UserFeedback | null = null
+  let doc: UserFeedback | null
   if (actor.authenticated && privateJsonStoreConfigured()) doc = (await readPrivateJsonVersioned<UserFeedback>(userKey(hash))).value
   else doc = memory().users.get(hash) || null
   const marks: Record<string, FeedbackValue> = {}
