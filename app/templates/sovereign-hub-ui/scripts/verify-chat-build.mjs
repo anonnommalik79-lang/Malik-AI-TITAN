@@ -137,7 +137,7 @@ test("the chat shows the build instead of the code and opens the preview beside 
   const panel = fs.readFileSync("components/sovereign/ChatBuildPreview.tsx", "utf8")
   const card = fs.readFileSync("components/sovereign/ChatBuild.tsx", "utf8")
   assert.match(view, /buildLive && buildKind \? \(\s*<ChatBuildSteps[^>]*live content=\{displayContent\}/, "while it is written, the steps stand where the code would stream")
-  assert.match(view, /!isUser && !buildLive && !buildDone \? <ChatExecution/, "the steps replace «Ход работы» for a build")
+  assert.match(view, /!isUser && !compactTurn && !buildLive && !buildDone \? <ChatExecution/, "the steps replace «Ход работы» for a build")
   assert.match(view, /collapseCode=\{buildDone\}/, "the finished code stays one click away")
   assert.match(markdown, /collapsed=\{collapseCode\}/)
   assert.match(markdown, /\{!codeShown \? null : tree/)

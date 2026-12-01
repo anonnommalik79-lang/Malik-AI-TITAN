@@ -255,7 +255,7 @@ await check("wrapped or plain user cancellation never starts a rescue", async ()
   const { run, log } = deadlineRun({ signal: controller.signal })
   controller.abort(new DOMException("Cancelled", "AbortError"))
   await assert.rejects(withinChatDeadline(never(), tiny, Date.now(), run), { name: "AbortError" })
-  assert.deepEqual(log, [])
+  assert.deepEqual(log, ["stop"], "an explicit abort must release even an uncooperative pipeline")
 })
 
 await check("an answer in time passes through untouched", async () => {

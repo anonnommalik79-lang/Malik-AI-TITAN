@@ -45,7 +45,7 @@ test("rescue timeout retains already published text", async () => {
 test("quota errors are never routed around", async () => {
   const run = start({}, Promise.reject(Object.assign(new Error("quota"), { status: 429 })))
   await assert.rejects(run.promise, /quota/)
-  assert.equal(run.stats().rescues, 0)
+  assert.deepEqual(run.stats(), { stopped: 0, rescues: 0 })
 })
 test("abort during rescue stops the request and never retries", async () => {
   const controller = new AbortController()

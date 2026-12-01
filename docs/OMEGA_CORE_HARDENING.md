@@ -63,3 +63,11 @@ The Phase 2 CI reported 49 of 57 release suites passed. The local Stop endpoint 
 - The release regression gate now emits a versioned JSON report with the exact commit, per-suite outcomes/durations and explicit fail/timeout/interruption/not_run states. GitHub CI publishes the report even when a suite fails; the gate still fails on any unsuccessful suite. Suite totals are not individual test counts or model benchmark scores.
 - Existing deterministic intent benchmark derives the denominator from the actual corpus, rejects duplicate/empty prompts, and records failures observed in any repetition instead of only the first iteration.
 - Four offline tests protect evaluation accounting and corpus integrity. No live API calls, paid dependencies, deployment or claims of independent model-quality measurements. Baseline full CI remains red; the final integration phase must address actual failed suites rather than lowering release standards.
+
+## Phase 8: final integration and release gate
+
+- Prior Phase 7 production CI: 51/57 offline release suites passed; OMEGA invariants passed. Full build, lint, voice and recovery were red. This is not a release-ready baseline.
+- Fixed deadline handling so already-terminal quota/auth/user-stop errors do not trigger redundant pipeline stop; explicit abort signals still stop uncooperative work. Corrected the existing liveness assertion to distinguish these paths and strengthened OMEGA quota coverage.
+- Explicit named diagrams now take precedence over generic drawing intent. Updated stale test wiring for the chat build compact-turn condition, actual freshness arguments for research tests and the voice loader's real question-shape dependency.
+- CI report upload explicitly includes the hidden report path and fails if the report is missing. ESLint excludes only two pinned third-party React production bundles; first-party lint remains mandatory. Remaining first-party diagnostics and other failed suites are not waived.
+- Release checklist: all OMEGA tests, all release groups, typecheck, lint, production build, then owner-authorized deployment and live smoke. No deployment was initiated. Runtime sandbox and live model quality still need independent validation.

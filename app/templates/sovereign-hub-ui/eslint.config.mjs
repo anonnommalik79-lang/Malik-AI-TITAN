@@ -14,6 +14,9 @@ export default [
       "node_modules/**",
       "out/**",
       "coverage/**",
+      // Pinned third-party production bundles; lint first-party source, not React's minified distribution.
+      "public/work-preview/react-18.3.1.production.min.js",
+      "public/work-preview/react-dom-18.3.1.production.min.js",
       "*.config.*.backup-*",
       "**/*.backup-*",
       "**/*.bak",

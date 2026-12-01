@@ -98,8 +98,8 @@ export async function withinChatDeadline<T>(main: Promise<T>, deadline: ChatAnsw
   }
   const recover = (error: unknown) => {
     checkCancelled()
-    stop()
     if (!rescuableFailure(error)) throw error
+    stop()
     return run.wrote() ? run.partial("interrupted") : rescue()
   }
   let first: Settled<T>

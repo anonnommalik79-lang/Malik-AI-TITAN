@@ -86,12 +86,12 @@ export function routeUiLayout(prompt: string, signals: readonly string[] = []): 
   if (sentenceFormat(text) || PLAIN_ONLY.test(text)) return plain("user asked for plain text")
   const compares = has(text, COMPARE) || signals.includes("headtohead")
   const route = (layout: Exclude<UiLayout, "plain">, reason: string, extra = ""): UiRoute => ({ layout, reason, recipe: RECIPES[layout] + extra })
-  if (has(text, DRAWING) && !has(text, CODE_ASK) && !has(text, TEXT_TASK)) return route("drawing", "an original vector illustration")
   if (has(text, DIAGRAM) && !has(text, CODE_ASK)) {
     if (has(text, MIND_MAP)) return route("diagram", "a mind map", " Mind map: the first node is the central topic; 3–6 branch nodes link from it; each branch has 1–3 leaf nodes; direction «right»; edges need no labels.")
     if (has(text, DECISION)) return route("diagram", "a decision tree", " Decision tree: each decision node is a question; every edge leaving it is labelled with the answer («да», «нет», a condition); leaf nodes are outcomes; direction «down»; finish with a callout that names which path fits which case.")
     return route("diagram", "a diagram was asked for")
   }
+  if (has(text, DRAWING) && !has(text, CODE_ASK) && !has(text, TEXT_TASK)) return route("drawing", "an original vector illustration")
   if ((has(text, CODE) || signals.includes("code")) && (!compares || has(text, WRITE))) return plain("code is answered in code blocks")
   if (has(text, TEXT_TASK) || signals.includes("translate")) return plain("text task")
   if (has(text, MATH) && !has(text, CALCULATOR)) return plain("maths is typeset, not composed")
