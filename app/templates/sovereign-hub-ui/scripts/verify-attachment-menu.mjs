@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 
 const chat = fs.readFileSync("components/sovereign/chat-view.tsx", "utf8")
+const chatAttachmentConversion = fs.readFileSync("components/sovereign/chat-runtime/attachment-conversion.ts", "utf8")
 const home = fs.readFileSync("components/sovereign/hybrid/MalikHybridHome.tsx", "utf8")
 const dashboard = fs.readFileSync("components/sovereign/dashboard.tsx", "utf8")
 const stream = fs.readFileSync("app/api/stream/route-impl.ts", "utf8")
@@ -98,7 +99,7 @@ assert.match(drawingPad, /\.toBlob\(/, "Draw action must turn the canvas into an
 assert.match(chat, /UserAttachmentGallery/, "Sent attachments must render inside the user chat turn")
 assert.match(chat, /malik-user-attachment--image/, "Sent photos must render as actual image previews")
 assert.match(chat, /malik-user-attachment--video/, "Sent videos must render as actual video previews")
-assert.match(chat, /URL\.createObjectURL\(file\)/, "Chat media must receive a lightweight visual preview URL")
+assert.match(chatAttachmentConversion, /URL\.createObjectURL\(file\)/, "Chat media must receive a lightweight visual preview URL")
 assert.match(toolMenu, /return createPortal\(/, "The plus menu must render through a body portal so the composer cannot clip it")
 assert.match(toolCss, /\.mct-menu \{[\s\S]*position: fixed;[\s\S]*overflow-y: auto;/, "The plus menu must use viewport positioning and remain scrollable")
 assert.match(chat, /onPaste={handleComposerPaste}/, "Chat composer must accept pasted media")

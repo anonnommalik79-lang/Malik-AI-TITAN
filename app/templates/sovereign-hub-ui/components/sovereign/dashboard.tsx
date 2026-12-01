@@ -1,4 +1,7 @@
 "use client"
+import { cleanDashboardAIText } from "@/lib/ai/chat-display-text"
+import { formatDate, formatDateTime } from "./chat-runtime/date-labels"
+import { extractInlineMediaUrl, getInlineProvider, pickInlineMediaStatus, extractInlineMediaJobId, extractInlineMediaStatusUrl, buildInlineMediaAssistantText } from "./chat-runtime/media-result"
 import dynamic from "next/dynamic"
 import { useAuth } from "@workos-inc/authkit-nextjs/components"
 import { Component, useState, useCallback, useEffect, useRef } from "react"
@@ -233,43 +236,6 @@ import {
 } from "@/lib/ai/action-os"
 
 const MALIK_DASHBOARD_SAFE_TEXT = ""
-
-function isDashboardBadText(value: string) {
-  const text = String(value || "")
-  // Code, JSON and CSV naturally contain many commas. Quality heuristics must
-  // inspect prose only or a valid downloadable answer can disappear entirely.
-  const prose = text.replace(/```[\s\S]*?(?:```|$)/g, "")
-  const commaCount = (prose.match(/,/g) || []).length
-  // Comma *spam* is commas with almost nothing between them. A long, normal
-  // Russian answer easily has 25+ commas (about one per eight words), and the
-  // old absolute limit silently wiped every detailed answer \u2014 mid-stream too.
-  const wordCount = (prose.match(/[\p{L}\p{N}]+/gu) || []).length
-  const commaSpam = commaCount >= 25 && commaCount > wordCount * 0.6
-  // Same idea for the "per-per-per" loop: "performance", "percent" and
-  // "period" are ordinary words in a long English answer.
-  const perSpamCount = (prose.match(/\bper[-\w]*/gi) || []).length
-  const perSpam = perSpamCount >= 5 && perSpamCount > wordCount * 0.2
-  const badMarks = [
-    "\u00D0", "\u00D1", "\u00E2",
-    "\u0420\u045F", "\u0420\u0491", "\u0420\u0451", "\u0420\u00B0", "\u0420\u00B5", "\u0421\u0453", "\u0421\u201A", "\u0421\u0152",
-    "\u0413\u0452", "\u0413\u2018", "\u0413\u045E"
-  ]
-
-  return (
-    !text.trim() ||
-    badMarks.some((mark) => text.includes(mark)) ||
-    /CURRENT\s+(USER|TIME|DATE|YEAR|LANGUAGE|DOMAIN|CONTEXT):/i.test(text) ||
-    /^\s*(START:|BEGIN:|END:)\s*$/i.test(text) ||
-    /^[,;:]/.test(text.trim()) ||
-    commaSpam ||
-    perSpam
-  )
-}
-
-function cleanDashboardAIText(value: string) {
-  const text = String(value || "").trim()
-  return isDashboardBadText(text) ? "" : text
-}
 
 /** `progress` events with one of these kinds belong to a real web search. */
 const RESEARCH_PROGRESS_KINDS = new Set(["plan", "search", "source", "reading", "done", "error"])
@@ -796,127 +762,6 @@ function createInlineMediaSeed(kind: "image" | "video", prompt: string): InlineM
   }
 }
 
-function extractInlineMediaUrl(payload: any, kind: "image" | "video"): string {
-  if (!payload) return ""
-  const direct =
-    payload.url ||
-    payload.mediaUrl ||
-    payload.outputUrl ||
-    payload.resultUrl ||
-    payload.videoUrl ||
-    payload.imageUrl ||
-    payload?.asset?.url ||
-    payload?.result?.url ||
-    payload?.data?.url ||
-    payload?.assets?.video ||
-    payload?.assets?.image ||
-    payload?.generation?.assets?.video ||
-    payload?.generation?.assets?.image
-
-  // Support data: URIs for fallback SVG previews
-  if (typeof direct === "string" && (direct.startsWith("data:") || direct.startsWith("http") || direct.startsWith("/"))) return direct
-
-  const outputs = payload.output || payload.outputs || payload.images || payload.videos || payload.files || payload?.data?.output || payload?.result?.outputs
-  if (Array.isArray(outputs)) {
-    const found = outputs.find((item) => typeof item === "string" && (item.startsWith("data:") || item.startsWith("http")))
-      || outputs.find((item) => typeof item?.url === "string" && (item.url.startsWith("data:") || item.url.startsWith("http")))
-      || outputs.find((item) => typeof item?.uri === "string" && (item.uri.startsWith("data:") || item.uri.startsWith("http")))
-    if (typeof found === "string") return found
-    if (found?.url) return found.url
-    if (found?.uri) return found.uri
-  }
-
-  const scan = (value: any): string => {
-    if (!value || typeof value !== "object") return ""
-    for (const item of Object.values(value)) {
-      if (typeof item === "string" && (item.startsWith("http") || item.startsWith("/")) && (kind === "video" ? /\.(mp4|webm|mov)(\?|$)/i.test(item) || /video|mp4|generation|storage/i.test(item) : /\.(png|jpg|jpeg|webp)(\?|$)/i.test(item) || /image|asset|generation|storage/i.test(item))) return item
-      if (item && typeof item === "object") {
-        const nested = scan(item)
-        if (nested) return nested
-      }
-    }
-    return ""
-  }
-
-  return scan(payload)
-}
-
-
-function getInlineProvider(kind: "image" | "video"): string {
-  if (kind === "video") {
-    return "veo"
-  }
-  return "cloudflare"
-}
-
-function pickInlineMediaStatus(payload: any, kind: "image" | "video", mediaUrl: string, isFallback: boolean): InlineMediaGenerationStatus {
-  const raw = String(payload?.status || payload?.state || payload?.generationStatus || "").toLowerCase()
-
-  if (raw === "failed" || raw === "error" || raw === "cancelled") return "failed"
-
-  const hasJob =
-    typeof payload?.jobId === "string" ||
-    typeof payload?.id === "string" ||
-    typeof payload?.operationName === "string" ||
-    typeof payload?.operation === "string" ||
-    typeof payload?.statusUrl === "string"
-
-  const isVideo = kind === "video"
-  const isRealVideo =
-    typeof mediaUrl === "string" &&
-    (/\\.(mp4|webm|mov|m4v)(\\?|#|$)/i.test(mediaUrl) || /^blob:/i.test(mediaUrl))
-
-  if (isVideo && hasJob && !isRealVideo && !isFallback) return "rendering"
-  if (raw === "queued" || raw === "processing" || raw === "rendering" || raw === "running" || raw === "submitted") return "rendering"
-
-  if (mediaUrl) return "ready"
-  if (hasJob) return "rendering"
-
-  return "failed"
-}
-
-function extractInlineMediaJobId(payload: any): string | undefined {
-  const value =
-    payload?.jobId ||
-    payload?.id ||
-    payload?.operationName ||
-    payload?.operation ||
-    payload?.providerJobId ||
-    payload?.data?.jobId ||
-    payload?.result?.jobId
-  return typeof value === "string" && value.trim() ? value : undefined
-}
-
-function extractInlineMediaStatusUrl(payload: any): string | undefined {
-  const value =
-    payload?.statusUrl ||
-    payload?.pollUrl ||
-    payload?.data?.statusUrl ||
-    payload?.result?.statusUrl
-  return typeof value === "string" && value.trim() ? value : undefined
-}
-
-function buildInlineMediaAssistantText(media: InlineMediaGeneration): string {
-  if (media.status === "ready") {
-    return media.kind === "video"
-      ? "🎬 Видео готово. Реальный результат доступен в прозрачной карточке чата."
-      : "🖼️ Фото готово. Результат появился прямо в прозрачной карточке чата."
-  }
-
-  if (media.status === "failed") {
-    return `⚠️ Генерация не завершилась: ${media.error || "провайдер не вернул результат."}`
-  }
-
-  if (media.kind === "video" && (media.status === "queued" || media.status === "rendering" || media.status === "generating")) {
-    return "🎬 Видео запущено через Google Veo. Это long-running job: карточка сама дождётся готового результата."
-  }
-
-  return media.kind === "video"
-    ? "🎬 Запускаю генерацию видео прямо в чате..."
-    : "🖼️ Запускаю генерацию изображения прямо в чате..."
-}
-
-
 function detectDashboardGenerationKind(prompt: string, attachments: ChatAttachment[] = [], mode: AiModeId = "auto"): GenerationStatusType {
   // Image/video are only claimed when media generation was actually requested,
   // otherwise the progress animation lies about what the app is doing.
@@ -947,51 +792,6 @@ function detectDashboardGenerationKind(prompt: string, attachments: ChatAttachme
 // =========================================================================
 // ROBUST DATE FORMATTER (Prevents "This page couldn't load" errors)
 // =========================================================================
-function formatDate(date: Date | string | number): string {
-  try {
-    const d = date instanceof Date ? date : new Date(date)
-    if (isNaN(d.getTime())) return "Invalid Date"
-
-    const now = new Date()
-    const diff = now.getTime() - d.getTime()
-    const seconds = Math.floor(diff / 1000)
-    const minutes = Math.floor(seconds / 60)
-    const hours = Math.floor(minutes / 60)
-    const days = Math.floor(hours / 24)
-
-    if (seconds < 60) return "Только что"
-    if (minutes < 60) return `${minutes} мин. назад`
-    if (hours < 24) return `${hours} ч. назад`
-    if (days < 7) return `${days} дн. назад`
-
-    return d.toLocaleDateString("ru-RU", {
-      day: 'numeric',
-      month: 'short',
-      year: d.getFullYear() !== now.getFullYear() ? 'numeric' : undefined
-    })
-  } catch (error) {
-    console.error("formatDate error:", error)
-    return "Unknown"
-  }
-}
-
-function formatDateTime(date: Date | string | number): string {
-  try {
-    const d = date instanceof Date ? date : new Date(date)
-    if (isNaN(d.getTime())) return "Invalid Date"
-    return d.toLocaleDateString("ru-RU", {
-      day: 'numeric',
-      month: 'long',
-      year: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit'
-    })
-  } catch (error) {
-    console.error("formatDateTime error:", error)
-    return "Unknown"
-  }
-}
-
 // =========================================================================
 // V0.DEV STYLE MASSIVE CYBER-TERMINAL (30+ Steps with Real-time Metrics)
 // =========================================================================
