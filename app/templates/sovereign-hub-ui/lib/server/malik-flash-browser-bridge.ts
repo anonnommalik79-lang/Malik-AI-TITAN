@@ -1,94 +1,22 @@
+import { FlashBrowserError, workerError } from "./flash-runtime/worker-errors"
+import { readFlashWorkerAnswer, type FlashBrowserAnswer } from "./flash-runtime/worker-contract"
+export { FlashBrowserError } from "./flash-runtime/worker-errors"
+export { flashSources, readFlashTiming, readFlashWorkerAnswer, type FlashBrowserAnswer, type FlashBrowserSource } from "./flash-runtime/worker-contract"
 import { createHmac, randomUUID } from "node:crypto"
 import { readJsonBodyLimited } from "./request-safety"
 
-const FLASH_ORIGIN = "google-ai-mode-browser"
 const MAX_TEXT_BYTES = 1024 * 1024
 const MAX_IMAGE_RESPONSE_BYTES = 8 * 1024 * 1024
 const MAX_QUESTION_CHARS = 6000
 
 export type FlashTask = "chat" | "image_generate" | "image_edit"
 export type FlashBrowserImage = { mime?: string; base64?: string; name?: string }
-export type FlashBrowserSource = { url: string; title: string; domain: string; provider: typeof FLASH_ORIGIN }
-type FlashTiming = { queueMs?: number; browserPreparationMs?: number; submitMs?: number; firstContentMs?: number; completedMs?: number }
-export type FlashBrowserAnswer = {
-  content: string
-  provider: typeof FLASH_ORIGIN
-  model: "Google AI Mode"
-  selectedModelId: "malik-flash"
-  usedWeb: boolean
-  sources: FlashBrowserSource[]
-  attempts: []
-  flashTiming: FlashTiming
-}
-
-export class FlashBrowserError extends Error {
-  constructor(public readonly code: string, message: string, public readonly status = 503) {
-    super(message)
-    this.name = "FlashBrowserError"
-  }
-}
-
 export function flashScopedId(secret: string, scope: string, identifier: string): string {
   return createHmac("sha256", secret).update(scope).update("\0").update(identifier).digest("hex")
 }
 
 export function isFlashChatId(value: unknown): value is string {
   return typeof value === "string" && /^[a-z0-9._:-]{1,150}$/iu.test(value)
-}
-
-export function flashSources(input: unknown): FlashBrowserSource[] {
-  if (!Array.isArray(input)) return []
-  const sources = new Map<string, FlashBrowserSource>()
-  for (const entry of input) {
-    if (!entry || typeof entry.url !== "string" || entry.url.length > 2048) continue
-    try {
-      const url = new URL(entry.url)
-      if (!["https:", "http:"].includes(url.protocol) || url.username || url.password) continue
-      url.hash = ""
-      if (!sources.has(url.href)) sources.set(url.href, {
-        url: url.href,
-        title: typeof entry.title === "string" ? entry.title.slice(0, 160) : url.hostname,
-        domain: url.hostname,
-        provider: FLASH_ORIGIN,
-      })
-      if (sources.size >= 16) break
-    } catch { /* malformed citation */ }
-  }
-  return [...sources.values()]
-}
-
-export function readFlashTiming(input: unknown): FlashTiming {
-  const timing: FlashTiming = {}
-  if (!input || typeof input !== "object") return timing
-  const data = input as Record<string, unknown>
-  for (const key of ["queueMs", "browserPreparationMs", "submitMs", "firstContentMs", "completedMs"] as const) {
-    const value = data[key]
-    if (typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 180_000) timing[key] = Math.round(value)
-  }
-  return timing
-}
-
-export function readFlashWorkerAnswer(payload: Record<string, unknown>, hasImages = false): FlashBrowserAnswer {
-  if (payload.origin !== FLASH_ORIGIN || payload.complete !== true || payload.kind !== "chat") {
-    throw new FlashBrowserError("FLASH_INCOMPLETE", "Google AI Mode не подтвердил завершение ответа.")
-  }
-  if (hasImages && payload.imagesProcessed !== true) {
-    throw new FlashBrowserError("FLASH_IMAGE_UNVERIFIED", "Google AI Mode не подтвердил обработку фотографии.")
-  }
-  if (typeof payload.answer !== "string" || !payload.answer.trim() || payload.answer.length > 200_000) {
-    throw new FlashBrowserError("FLASH_EMPTY_OR_TOO_LARGE", "Не удалось получить полный ответ Google AI Mode.")
-  }
-  const sources = flashSources(payload.sources)
-  return {
-    content: payload.answer,
-    provider: FLASH_ORIGIN,
-    model: "Google AI Mode",
-    selectedModelId: "malik-flash",
-    usedWeb: sources.length > 0,
-    sources,
-    attempts: [],
-    flashTiming: readFlashTiming(payload.timing),
-  }
 }
 
 function workerSettings() {
@@ -116,28 +44,6 @@ export function requireMalikFlashBrowser() {
   if (!isMalikFlashBrowserReady()) {
     throw new FlashBrowserError("FLASH_WORKER_NOT_READY", "Google AI Mode в MalikLLM Flash пока недоступен. Попробуйте позже.")
   }
-}
-
-const publicWorkerErrors: Record<string, [string, number]> = {
-  GOOGLE_AUTOMATION_RESTRICTED: ["Google AI Mode в MalikLLM Flash пока недоступен.", 503],
-  GOOGLE_LOGIN_REQUIRED: ["Для Flash нужна подтверждённая сессия Google этого аккаунта.", 409],
-  GOOGLE_CONSENT_REQUIRED: ["Google открыл экран согласия. Завершите настройку в своей сессии Google и повторите запрос.", 409],
-  GOOGLE_VERIFICATION_REQUIRED: ["Google требует подтвердить доступ в браузере.", 409],
-  GOOGLE_CONVERSATION_UNAVAILABLE: ["Сессия Google для этого чата недоступна. История MALIKII сохранена.", 409],
-  GOOGLE_ANSWER_INCOMPLETE: ["Google AI Mode не подтвердил завершение ответа. Попробуйте ещё раз.", 503],
-  GOOGLE_IMAGE_UPLOAD_UNVERIFIED: ["Google AI Mode не подтвердил загрузку фотографии. Прикрепите её повторно.", 422],
-  IMAGE_MIME_MISMATCH: ["Тип фотографии не совпадает с содержимым.", 422],
-  HOURLY_LIMIT: ["Достигнут часовой лимит Flash. Повторите позже.", 429],
-  WORKER_CAPACITY: ["Flash сейчас занят. Повторите немного позже.", 429],
-  WORKER_TIMEOUT: ["Google AI Mode не успел завершить запрос. Попробуйте ещё раз.", 504],
-  USER_BUSY: ["Дождитесь завершения другого запроса Flash в вашем аккаунте.", 409],
-  REQUEST_ABORTED: ["Запрос Flash остановлен.", 499],
-}
-
-function workerError(value: unknown) {
-  const code = typeof value === "string" && Object.hasOwn(publicWorkerErrors, value) ? value : "FLASH_WORKER_FAILED"
-  const [message, status] = publicWorkerErrors[code] || ["Не удалось завершить запрос к Google AI Mode. Попробуйте позже.", 503]
-  return new FlashBrowserError(code, message, status)
 }
 
 type WorkerInput = {

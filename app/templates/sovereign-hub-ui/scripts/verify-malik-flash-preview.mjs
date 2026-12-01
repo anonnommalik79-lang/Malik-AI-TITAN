@@ -213,3 +213,21 @@ test("normal chat endpoints share the Flash handler and preserve existing MAX en
   assert.match(stream, /const settledAnswer = flash\s*\? runFlashChat\([\s\S]*?: getNativeChatAnswer\(\)/u)
   assert.match(json, /if \(selectsMalikFlash\(requestBody\)\) \{[\s\S]*?if \(MALIK_FLASH_BROWSER_ENABLED[\s\S]*?return handleFlashJsonChat\(request\)/)
 })
+
+
+test("Flash contract remains compatible and rejects malformed worker metadata", () => {
+  const contract = load("lib/server/flash-runtime/worker-contract.ts")
+  const errors = load("lib/server/flash-runtime/worker-errors.ts")
+  assert.equal(flash.FlashBrowserError, errors.FlashBrowserError)
+  assert.equal(flash.readFlashWorkerAnswer, contract.readFlashWorkerAnswer)
+  assert.equal(contract.readFlashWorkerAnswer(verified()).content, markdown)
+  assert.throws(() => contract.readFlashWorkerAnswer({...verified(), answer: " "}), {code: "FLASH_EMPTY_OR_TOO_LARGE"})
+  assert.throws(() => contract.readFlashWorkerAnswer({...verified(), answer: "x".repeat(200001)}), {code: "FLASH_EMPTY_OR_TOO_LARGE"})
+  assert.deepEqual(contract.readFlashTiming({queueMs: 0, completedMs: 20.6, firstContentMs: Infinity, submitMs: -1, browserPreparationMs: 180001}), {queueMs: 0, completedMs: 21})
+  const sources = contract.flashSources([{url:"https://example.test/#one"}, {url:"https://example.test/#two"}, {url:"https://user:secret@example.test/"}, {url:"javascript:alert(1)"}, ...Array.from({length: 30}, (_, i) => ({url:`https://example.test/${i}`}))])
+  assert.equal(sources.length, 16)
+  assert.equal(sources[0].url, "https://example.test/")
+  assert.equal(new Set(sources.map(s => s.url)).size, 16)
+  assert.equal(errors.workerError("GOOGLE_VERIFICATION_REQUIRED").status, 409)
+  assert.equal(errors.workerError("not-public").code, "FLASH_WORKER_FAILED")
+})
