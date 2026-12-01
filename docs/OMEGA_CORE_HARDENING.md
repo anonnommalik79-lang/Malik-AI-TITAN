@@ -44,3 +44,9 @@ The Phase 2 CI reported 49 of 57 release suites passed. The local Stop endpoint 
 - Client context parses only the suffix after the original question and treats browser-supplied memory as untrusted context, not authenticated receipts. Clipping respects the exact configured bound.
 - Flash lexical retrieval samples the head and tail of long messages and centers relevant excerpts around the matching term; malformed transcript entries are ignored. Attachment metadata is shape-checked before reading it.
 - Five offline tests added to OMEGA CI. No data migrations, new dependencies, or live deployments. Lexical retrieval is still not a vector database; full cross-device and live provider validation remains required.
+
+## Phase 5: tools and agent integrity
+
+- Deployment-wide MCP credentials are now owner-only (verified entitlement); ordinary account-scoped plugins are unchanged. Public MCP needs per-user authorization before being exposed. Calls retain explicit confirmation, bounded body/rate limits, parent cancellation, bounded response streams and matching JSON-RPC IDs. MCP tool errors no longer look successful; raw upstream errors are not exposed.
+- Execution receipts retain terminal outcomes and omit failed/unconfirmed sources. Skills validate finite integer budgets, reject cancelled starts, and avoid automatic same-run publication retries.
+- Five isolated tests cover MCP wire parsing and tool outcomes. Updated the existing MAX foreign-completion fixture to assert interrupted primary output instead of silent success after a protocol conflict. Full CI, live MCP interoperability and distributed side-effect idempotency remain unverified.

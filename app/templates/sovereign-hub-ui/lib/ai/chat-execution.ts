@@ -79,6 +79,7 @@ function boundExecutionSteps(steps: ExecutionStep[]): ExecutionStep[] {
 export function executionSources(trace: ExecutionTrace, supplied: ExecutionSource[] = []): ExecutionSource[] {
   const candidates: ExecutionSource[] = [...supplied]
   for (const step of trace.steps) {
+    if (step.state !== "completed") continue
     if (step.kind === "read" && step.url) candidates.push({ url: step.url, title: step.title })
     if (!step.output || step.kind !== "search") continue
     try {
@@ -146,7 +147,7 @@ export function upsertExecutionStep(trace: ExecutionTrace, value: unknown): Exec
   const step = normalizeExecutionStep(value)
   if (!step) return trace
   const previous = trace.steps.find((item) => item.id === step.id)
-  if (previous && previous.state !== "running" && step.state === "running") return trace
+  if (previous && previous.state !== "running" && previous.state !== step.state) return trace
   const steps = previous ? trace.steps.map((item) => item.id === step.id ? { ...item, ...step } : item) : [...trace.steps, step].slice(-MAX_EXECUTION_STEPS)
   return { ...trace, steps: boundExecutionSteps(steps) }
 }
@@ -191,7 +192,7 @@ export function createExecutionReporter(emit: (step: ExecutionStep) => void, mod
     },
     finish(id: string | undefined, output?: unknown, state: ExecutionState = "completed", error?: unknown) {
       const step = trace.steps.find((item) => item.id === id)
-      if (step) publish({ ...step, state, endedAt: now(), output: output === undefined ? undefined : publicExecutionText(output), error: error ? publicExecutionText(error, 2000) : undefined })
+      if (step?.state === "running" && trace.state === "running") publish({ ...step, state, endedAt: now(), output: output === undefined ? undefined : publicExecutionText(output), error: error ? publicExecutionText(error, 2000) : undefined })
     },
     status(text: string, kind: ExecutionKind = "status") {
       if (!text || trace.steps.at(-1)?.title === text) return

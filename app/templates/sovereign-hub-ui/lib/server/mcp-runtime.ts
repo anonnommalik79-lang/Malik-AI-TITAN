@@ -1,4 +1,5 @@
 import "server-only"
+import { readMcpEnvelope, mcpToolResult } from "@/lib/ai/mcp-wire"
 
 export type MalikMcpServerPublic = {
   id: string
@@ -36,6 +37,7 @@ function allowedUrl(value: unknown) {
   const raw = String(value || "").trim()
   try {
     const url = new URL(raw)
+    if (url.username || url.password || url.hash) return ""
     if (url.protocol === "https:") return url.toString()
     if (process.env.NODE_ENV !== "production" && url.protocol === "http:" && ["127.0.0.1", "localhost"].includes(url.hostname)) {
       return url.toString()
@@ -103,38 +105,27 @@ function authHeaders(server: MalikMcpServerConfig) {
   return headers
 }
 
-function parseSseBody(text: string): RpcEnvelope | null {
-  const frames = text.split(/\r?\n\r?\n/)
-  for (const frame of frames) {
-    for (const line of frame.split(/\r?\n/)) {
-      if (!line.startsWith("data:")) continue
-      const raw = line.slice(5).trim()
-      if (!raw || raw === "[DONE]") continue
-      try {
-        const value = JSON.parse(raw)
-        if (value && typeof value === "object") return value as RpcEnvelope
-      } catch {}
-    }
-  }
-  return null
-}
-
 async function rpcRequest(
   server: MalikMcpServerConfig,
   method: string,
   params: Record<string, unknown> | undefined,
   sessionId?: string,
   notification = false,
+  parentSignal?: AbortSignal,
 ) {
   const controller = new AbortController()
-  const timeoutMs = Math.max(3_000, Math.min(60_000, Number(process.env.MALIK_MCP_TIMEOUT_MS || 20_000)))
+  const configuredTimeout = Number(process.env.MALIK_MCP_TIMEOUT_MS || 20_000)
+  const timeoutMs = Math.max(3_000, Math.min(60_000, Number.isFinite(configuredTimeout) ? configuredTimeout : 20_000))
+  const signal = parentSignal ? AbortSignal.any([parentSignal, controller.signal]) : controller.signal
   const timer = setTimeout(() => controller.abort(), timeoutMs)
   try {
     const headers = authHeaders(server)
     if (sessionId) headers["mcp-session-id"] = sessionId
+    signal.throwIfAborted()
+    const id = crypto.randomUUID()
     const body = {
       jsonrpc: "2.0",
-      ...(notification ? {} : { id: crypto.randomUUID() }),
+      ...(notification ? {} : { id }),
       method,
       ...(params ? { params } : {}),
     }
@@ -142,62 +133,59 @@ async function rpcRequest(
       method: "POST",
       headers,
       body: JSON.stringify(body),
-      signal: controller.signal,
+      signal,
       cache: "no-store",
       redirect: "error",
     })
     const nextSessionId = response.headers.get("mcp-session-id") || sessionId || ""
-    const text = await response.text()
-    if (!response.ok) throw new Error("MCP " + server.id + " HTTP " + response.status + ": " + text.slice(0, 500))
-    if (notification) return { envelope: null as RpcEnvelope | null, sessionId: nextSessionId }
-    let envelope: RpcEnvelope | null = null
-    try {
-      envelope = JSON.parse(text) as RpcEnvelope
-    } catch {
-      envelope = parseSseBody(text)
+    if (!response.ok || notification) {
+      void response.body?.cancel().catch(() => {})
+      if (!response.ok) throw new Error("MCP_HTTP_" + response.status)
+      return { envelope: null as RpcEnvelope | null, sessionId: nextSessionId }
     }
-    if (!envelope) throw new Error("MCP " + server.id + " returned an unreadable response")
-    if (envelope.error) throw new Error("MCP " + server.id + ": " + String(envelope.error.message || envelope.error.code || "tool error"))
+    const envelope = await readMcpEnvelope(response, id, signal) as RpcEnvelope
+    if (envelope.error) throw new Error("MCP_RPC_ERROR")
     return { envelope, sessionId: nextSessionId }
   } finally {
     clearTimeout(timer)
   }
 }
 
-async function withSession<T>(server: MalikMcpServerConfig, run: (sessionId: string) => Promise<T>) {
+async function withSession<T>(server: MalikMcpServerConfig, run: (sessionId: string) => Promise<T>, signal?: AbortSignal) {
   const initialized = await rpcRequest(server, "initialize", {
     protocolVersion: PROTOCOL_VERSION,
     capabilities: {},
     clientInfo: { name: "MALIK AI", version: "6.5" },
-  })
+  }, undefined, false, signal)
   const sessionId = initialized.sessionId
-  await rpcRequest(server, "notifications/initialized", undefined, sessionId, true).catch(() => null)
+  await rpcRequest(server, "notifications/initialized", undefined, sessionId, true, signal)
+  signal?.throwIfAborted()
   return run(sessionId)
 }
 
-export async function listMalikMcpTools(serverId: string) {
+export async function listMalikMcpTools(serverId: string, signal?: AbortSignal) {
   const server = serverById(serverId)
   if (!server) throw new Error("MCP server is not configured")
   const result = await withSession(server, async (sessionId) => {
-    const response = await rpcRequest(server, "tools/list", {}, sessionId)
+    const response = await rpcRequest(server, "tools/list", {}, sessionId, false, signal)
     const tools = Array.isArray(response.envelope?.result?.tools) ? response.envelope!.result.tools : []
     return tools.slice(0, 200).map((tool: any) => ({
       name: String(tool?.name || "").slice(0, 160),
       description: String(tool?.description || "").slice(0, 2_000),
       inputSchema: tool?.inputSchema && typeof tool.inputSchema === "object" ? tool.inputSchema : {},
     })).filter((tool: any) => tool.name)
-  })
+  }, signal)
   return { server: { id: server.id, name: server.name }, tools: result }
 }
 
-export async function callMalikMcpTool(serverId: string, toolNameValue: string, args: Record<string, unknown>) {
+export async function callMalikMcpTool(serverId: string, toolNameValue: string, args: Record<string, unknown>, signal?: AbortSignal) {
   const server = serverById(serverId)
   if (!server) throw new Error("MCP server is not configured")
   const toolName = String(toolNameValue || "").trim().slice(0, 160)
   if (!toolName) throw new Error("MCP tool name is required")
 
   const result = await withSession(server, async (sessionId) => {
-    const listed = await rpcRequest(server, "tools/list", {}, sessionId)
+    const listed = await rpcRequest(server, "tools/list", {}, sessionId, false, signal)
     const tools = Array.isArray(listed.envelope?.result?.tools) ? listed.envelope!.result.tools : []
     if (!tools.some((tool: any) => String(tool?.name || "") === toolName)) {
       throw new Error("MCP tool is not advertised by the configured server")
@@ -205,12 +193,12 @@ export async function callMalikMcpTool(serverId: string, toolNameValue: string, 
     const called = await rpcRequest(server, "tools/call", {
       name: toolName,
       arguments: args && typeof args === "object" ? args : {},
-    }, sessionId)
-    const raw = JSON.stringify(called.envelope?.result ?? {})
+    }, sessionId, false, signal)
+    const raw = JSON.stringify(mcpToolResult(called.envelope?.result))
     return raw.length > MAX_TOOL_RESULT_CHARS
       ? raw.slice(0, MAX_TOOL_RESULT_CHARS) + "\n[TRUNCATED]"
       : raw
-  })
+  }, signal)
 
   return {
     server: { id: server.id, name: server.name },

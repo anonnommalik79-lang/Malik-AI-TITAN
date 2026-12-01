@@ -453,8 +453,11 @@ await check("indexed alternatives and foreign completion chunks never reach the 
     minFlush: 3, fetcher: async () => new Response(sse(chunks), { headers: { "content-type": "text/event-stream" } }),
     ...raceTiming,
   })
-  assert.equal(visible, "Лёд плавает, потому что он легче воды того же объёма.")
+  // A different primary completion ID is a protocol failure, not a clean
+  // continuation. Indexed alternatives still never become visible.
+  assert.equal(visible, "Лёд плавает, ")
   assert.equal(result.content, visible)
+  assert.equal(result.interrupted, true)
   assert.equal(engine.parseStreamLine("google", 'data: {"candidates":[{"index":1,"content":{"parts":[{"text":"alternative"}]}}]}').text, "")
 })
 

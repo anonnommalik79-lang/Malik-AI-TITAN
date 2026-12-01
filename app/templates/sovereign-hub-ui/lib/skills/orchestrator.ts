@@ -26,6 +26,8 @@ export async function getSkillRun(store: SkillStore, ownerId: string, id: string
  * deliverables only. CAS leases prevent a duplicate request/worker replay. */
 export async function runSkill(input: Input, deps: { store: SkillStore; runtime: SkillRuntime }): Promise<SkillRun> {
   if (!input.ownerId) throw new SkillError("SIGN_IN_REQUIRED", 401)
+  input.signal?.throwIfAborted()
+  if (input.maxTokens !== undefined && (!Number.isSafeInteger(input.maxTokens) || input.maxTokens < 1)) throw new SkillError("SKILL_BUDGET_EXHAUSTED", 429)
   const owner = skillOwnerKey(input.ownerId)
   if (input.resumeId && !validSkillRunId(input.resumeId)) throw new SkillError("INVALID_RUN_ID", 400)
   if (!input.resumeId && (!skillDefinition(input.skill) || !input.prompt?.trim() || input.prompt.length > 24_000 || (input.target?.length || 0) > 40_000)) throw new SkillError("INVALID_SKILL_REQUEST", 400)
@@ -88,7 +90,9 @@ export async function runSkill(input: Input, deps: { store: SkillStore; runtime:
         signal.throwIfAborted()
         if (!definition.tools.includes(step.tool) || !Object.hasOwn(SKILL_TOOLS, step.tool) || step.dependencies.some(id => current.steps.find(s => s.id === id)?.status !== "completed")) throw new SkillError("INVALID_TOOL_DEPENDENCY")
         let passed = false
-        const remainingAttempts = Math.min(2, 3 - step.attempts)
+        // Publishing is an external side effect. A timed-out write may have
+        // succeeded; do not blindly replay it within this run.
+        const remainingAttempts = Math.min(step.tool === "publish" ? 1 : 2, 3 - step.attempts)
         for (let n = 0; n < remainingAttempts; n++) {
           signal.throwIfAborted()
           step.status = "running"; step.attempts++; step.startedAt = Date.now(); step.error = undefined
@@ -108,7 +112,7 @@ export async function runSkill(input: Input, deps: { store: SkillStore; runtime:
               async model(request) {
                 stepSignal.throwIfAborted()
                 const tokens = Math.min(request.maxTokens, current.budget.limit - current.budget.tokens)
-                if (tokens < 128 || current.budget.calls >= 12) throw new SkillError("SKILL_BUDGET_EXHAUSTED", 429)
+                if (!Number.isSafeInteger(tokens) || tokens < 128 || current.budget.calls >= 12) throw new SkillError("SKILL_BUDGET_EXHAUSTED", 429)
                 current.budget.calls++; current.budget.tokens += tokens
                 await persist()
                 const result = await deps.runtime.model({ ...request, maxTokens: tokens, signal: stepSignal })
