@@ -1,0 +1,26 @@
+name: OMEGA core invariants
+on:
+  pull_request:
+    paths:
+      - "app/templates/sovereign-hub-ui/**"
+      - ".github/workflows/omega-core-check.yml"
+  push:
+    branches: [main]
+    paths:
+      - "app/templates/sovereign-hub-ui/**"
+      - ".github/workflows/omega-core-check.yml"
+permissions:
+  contents: read
+jobs:
+  deadlines:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: app/templates/sovereign-hub-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --experimental-strip-types --test scripts/verify-omega-deadline.mjs

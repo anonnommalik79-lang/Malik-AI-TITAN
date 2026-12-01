@@ -994,7 +994,7 @@ async function runSelectedAnswerUnchecked(
   } | null = null
 
   try {
-    const runtimeResult = body?.chatRecovery ? null : await prepareMalikAgentRuntime(executionBody)
+    const runtimeResult = body?.chatRecovery ? null : await prepareMalikAgentRuntime(executionBody, signal)
     if (runtimeResult) {
       executionBody = runtimeResult.augmentedBody
       agentRuntime = {
@@ -1004,7 +1004,8 @@ async function runSelectedAnswerUnchecked(
       }
     }
   } catch (error) {
-    console.warn("[MALIK_AGENT_RUNTIME]", error instanceof Error ? error.message : String(error))
+    signal?.throwIfAborted()
+    console.warn("[MALIK_AGENT_RUNTIME]", error instanceof Error ? error.name : "UnknownError")
   }
 
   if (!shouldRunMalikCoder(selection)) {
@@ -1071,6 +1072,7 @@ async function runSelectedAnswerUnchecked(
       workModeInstruction(coderInput, resolveWorkspaceMode(executionBody?.workspaceMode)),
     ].filter(Boolean).join("\n"),
     maxTokens: maxOutputTokens || brain.outputTokenTarget,
+    signal,
   }).catch((error) => { activity?.finish(codeCall, undefined, "failed", error instanceof Error ? error.message : String(error)); throw error })
   activity?.finish(codeCall, { characters: result.content.length, stages: result.usage.stages.map((stage) => ({ ok: stage.ok })) })
   onProgress?.({ phase: "finalizing", text: "Malik AI проверяет и завершает результат" })
@@ -1321,7 +1323,7 @@ function liveSseResponse(
       // run stopped at the deadline cannot leak text into the one replacing it.
       let writer: "main" | "rescue" = "main"
       const writeAnswer = (owner: typeof writer) => (chunk: string) => {
-        if (!chunk || cancelled || owner !== writer) return
+        if (!chunk || closed || cancelled || generation.signal.aborted || requestSignal?.aborted || owner !== writer) return
         streamedAny = true
         if (!writingStatusSent) {
           writingStatusSent = true
@@ -1380,7 +1382,7 @@ function liveSseResponse(
           signal: AbortSignal.any([generation.signal, ...(requestSignal ? [requestSignal] : [])]),
           wrote: () => streamedAny,
           stop: () => { writer = "rescue"; mainRun.abort() },
-          rescue: () => {
+          rescue: (rescueSignal) => {
             writer = "rescue"
             send("progress", { type: "progress", phase: "thinking", text: "Отвечаю напрямую по найденным данным…" })
             activity.status("Полный разбор не уложился во время — быстрый ответ по найденным данным")
@@ -1393,9 +1395,9 @@ function liveSseResponse(
               allowCatalog: Boolean(selection && hasMalikProAccess(selection.entitlement.plan)),
             }, foundSources, {
               wallMs: deadline.rescueMs,
-              onToken: requestedSentences ? undefined : writeAnswer("rescue"),
+              onToken: requestedSentences ? undefined : (chunk) => { if (!rescueSignal.aborted) writeAnswer("rescue")(chunk) },
               activity,
-              signal: AbortSignal.any([generation.signal, AbortSignal.timeout(deadline.rescueMs + 10_000)]),
+              signal: AbortSignal.any([generation.signal, rescueSignal]),
             })
           },
           partial: (reason) => {

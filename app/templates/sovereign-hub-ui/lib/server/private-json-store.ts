@@ -69,8 +69,12 @@ function storage() {
 
 async function bodyToBuffer(body: any) {
   if (!body) return Buffer.alloc(0)
-  if (typeof body.transformToByteArray === "function") {
+  // Prefer the streaming interface so an absent or incorrect ContentLength
+  // cannot force an unbounded allocation. Byte-array-only adapters are checked
+  // immediately after conversion.
+  if (typeof body[Symbol.asyncIterator] !== "function" && typeof body.transformToByteArray === "function") {
     const bytes = await body.transformToByteArray()
+    if (bytes.byteLength > MAX_PRIVATE_JSON_BYTES) throw new Error("PRIVATE_STATE_TOO_LARGE")
     return Buffer.from(bytes)
   }
   const chunks: Buffer[] = []

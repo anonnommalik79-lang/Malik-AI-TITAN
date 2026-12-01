@@ -79,7 +79,13 @@ export async function DELETE(request: Request, context: RouteContext) {
   if (result === "forbidden") {
     return Response.json({ ok: false, error: "BACKGROUND_TURN_NOT_FOUND" }, { status: 404, headers: { "cache-control": "private, no-store" } })
   }
-  try { await failBackgroundChatTurn(turnId, "Остановлено пользователем.") }
-  catch { return Response.json({ ok: false, error: "BACKGROUND_STORAGE_UNAVAILABLE", stopped: result === "stopped" }, { status: 503, headers: { "cache-control": "private, no-store" } }) }
+  // The local persistence reader owns finalization and already has the latest
+  // visible prefix. Marking failure here would race it and lose that text.
+  // A different instance has no local controller; persist the stop request so
+  // the running instance can observe it on its next heartbeat.
+  if (result !== "stopped") {
+    try { await failBackgroundChatTurn(turnId, "Остановлено пользователем.") }
+    catch { return Response.json({ ok: false, error: "BACKGROUND_STORAGE_UNAVAILABLE", stopped: false }, { status: 503, headers: { "cache-control": "private, no-store" } }) }
+  }
   return Response.json({ ok: true, stopped: current.status === "pending" }, { headers: { "cache-control": "private, no-store" } })
 }

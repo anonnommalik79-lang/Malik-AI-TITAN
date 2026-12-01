@@ -141,6 +141,12 @@ function systemPrompt(model: MalikModelDefinition, basePrompt: string, publicMod
   ].join("\n")
 }
 
+/** Invalid deployment settings must not turn a bounded context into NaN. */
+export function boundedHistorySetting(raw: string | undefined, fallback: number, min: number, max: number) {
+  const value = raw?.trim() ? Number(raw) : fallback
+  return Math.max(min, Math.min(max, Math.floor(Number.isFinite(value) ? value : fallback)))
+}
+
 export function buildMessages(input: {
   model: MalikModelDefinition
   prompt: string
@@ -156,8 +162,8 @@ export function buildMessages(input: {
     .filter((message) => (message?.role === "user" || message?.role === "assistant") && typeof message.content === "string")
     .map((message) => ({ role: message.role, content: message.role === "assistant" ? stripIncompleteNote(message.content) : message.content.trim() }))
     .filter((message) => message.content), input.prompt, input.taskPrompt)
-  const historyMessageLimit = Math.max(12, Math.min(128, Number(process.env.MALIK_MAX_HISTORY_MESSAGES || 64)))
-  const configuredHistoryChars = Math.max(24_000, Math.min(800_000, Number(process.env.MALIK_MAX_HISTORY_CHARS || 180_000)))
+  const historyMessageLimit = boundedHistorySetting(process.env.MALIK_MAX_HISTORY_MESSAGES, 64, 12, 128)
+  const configuredHistoryChars = boundedHistorySetting(process.env.MALIK_MAX_HISTORY_CHARS, 180_000, 24_000, 800_000)
   // Keep short everyday chat cheap without truncating the stored transcript.
   // Long code/analysis requests still use the established extended budget.
   const historyBudget = conversationTransportBudget({
@@ -665,8 +671,10 @@ function fallbackModels(modelId: MalikModelId, prompt: string, attachments?: Mal
     : null
   const preferred = googlePreferred.length ? googlePreferred : brain?.preferredModels || TEXT_FALLBACK_MODELS[modelId] || []
   const global = isCodeRequest(prompt) ? CODE_FALLBACKS : GLOBAL_TEXT_FALLBACKS
+  const needsVision = (attachments || []).some(item => item?.kind === "image" || item?.mime?.startsWith("image/"))
   const candidates = [...new Set([...preferred, ...global])]
     .filter((candidate): candidate is MalikModelId => candidate !== modelId && isMalikModelId(candidate))
+    .filter(candidate => !needsVision || getMalikModel(candidate).capabilities.includes("vision"))
 
   const limit = modelId === "malik-max" ? 16 : isCodeRequest(prompt) ? 10 : 8
   return candidates
@@ -905,6 +913,7 @@ export async function runStrictMalikModel(input: {
   /** Honoured by the streaming engine (MAX and models picked by name). */
   signal?: AbortSignal
 }, options: { allowFallback?: boolean; continuationDepth?: number } = {}): Promise<StrictMalikResult> {
+  input.signal?.throwIfAborted()
   // Flash has no engine of its own: here it is the native orchestrator.
   input = { ...input, modelId: nativeMalikEngineId(input.modelId) }
   if (hasHiddenGeminiMedia(input.attachments)) {
@@ -992,7 +1001,7 @@ export async function runStrictMalikModel(input: {
   const started = Date.now()
   let streamedAny = false
   const emitToken = (chunk: string) => {
-    if (!chunk) return
+    if (!chunk || input.signal?.aborted) return
     streamedAny = true
     input.onToken?.(chunk)
   }
@@ -1004,7 +1013,7 @@ export async function runStrictMalikModel(input: {
       throw new MalikModelRouteError("PROVIDER_COOLDOWN", `${model.label} переключается на резервный маршрут.`, 503, model.id)
     }
 
-    const messages = buildMessages({ model, prompt: input.prompt, systemPrompt: input.systemPrompt, history: input.history, attachments: input.attachments, publicModelLabel: input.publicModelLabel, fastMode })
+    const messages = buildMessages({ model, prompt: input.prompt, systemPrompt: input.systemPrompt, history: input.history, attachments: input.attachments, publicModelLabel: input.publicModelLabel, fastMode, taskPrompt: input.taskPrompt })
     const estimatedInputTokens = estimateProviderInputTokens(messages)
     const runtime = providerRuntime(model, input.maxTokens, input.temperature, codeMode, estimatedInputTokens, input.allowCatalog === true)
     if (fastMode) {
@@ -1016,6 +1025,7 @@ export async function runStrictMalikModel(input: {
     let lastError: unknown = null
 
     for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      input.signal?.throwIfAborted()
       console.info("[MALIK_MODEL_ROUTE]", JSON.stringify({ selectedModelId: model.id, provider: model.provider, providerModel: runtime.model, stage: "request", attempt, codeMode, fastMode, maxTokens: runtime.maxTokens, estimatedInputTokens, timeoutMs: runtime.timeoutMs }))
       let response: Response
       try {
@@ -1042,10 +1052,10 @@ export async function runStrictMalikModel(input: {
               }),
         }, runtime.timeoutMs)
       } catch (error) {
+        input.signal?.throwIfAborted()
         lastError = error
         recordProviderFailure(model)
-        console.warn("[MALIK_MODEL_ROUTE] request failed", model.id, attempt, input.signal?.aborted ? "cancelled" : "network")
-        if (input.signal?.aborted) throw error
+        console.warn("[MALIK_MODEL_ROUTE] request failed", model.id, attempt, "network")
         if (attempt < maxAttempts) {
           await sleep(codeMode ? 700 * attempt : 350 * attempt)
           continue
@@ -1054,6 +1064,10 @@ export async function runStrictMalikModel(input: {
         throw error
       }
 
+      if (input.signal?.aborted) {
+        void response.body?.cancel().catch(() => {})
+        input.signal.throwIfAborted()
+      }
       lastStatus = response.status
       if (!response.ok) {
         recordProviderFailure(model)
@@ -1101,6 +1115,7 @@ export async function runStrictMalikModel(input: {
         throw error
       }
 
+      input.signal?.throwIfAborted()
       const providerQuotaText = /accounts that have not been recharged|increase the free quota|console\.aihubmix\.com\/topup|payment required to access|quota exceeded|insufficient (?:balance|credits?)/i.test(parsed.content || "")
       if (providerQuotaText) {
         recordProviderFailure(model)

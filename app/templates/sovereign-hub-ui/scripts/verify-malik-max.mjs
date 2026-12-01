@@ -842,6 +842,45 @@ await check('expert receipts close on fallback and cancellation without publishi
   assert.equal(skipped.snapshot().steps.length,0,'no phantom review stage when the panel is not run')
 })
 
+await check("conflicting provider completion IDs cannot silently finalize a mixed answer", async () => {
+  const chunk = (id, text, finish = null) => "data: " + JSON.stringify({ object: "chat.completion.chunk", id, choices: [{ index: 0, delta: { content: text }, finish_reason: finish }] })
+  const original = "Original answer prefix."
+  const upstream = pendingProviderStream([
+    chunk("chatcmpl-first", original),
+    chunk("chatcmpl-first", "", "stop"),
+    chunk("chatcmpl-second", "Foreign answer"),
+    "data: [DONE]",
+  ])
+  let visible = ""
+  const result = await engine.raceLanes({
+    lanes: [lane("conflicting-completion")], call, onToken: chunk => { visible += chunk }, minFlush: 2,
+    fetcher: async () => upstream.response, ...raceTiming,
+  })
+  assert.equal(visible, original)
+  assert.equal(result.content, original)
+  assert.equal(result.interrupted, true)
+  assert.equal(upstream.wasCancelled(), true)
+})
+
+await check("pre-cancelled MAX never starts a provider", async () => {
+  const controller = new AbortController()
+  controller.abort(new DOMException("Cancelled", "AbortError"))
+  let calls = 0
+  await assert.rejects(engine.runMalikMax({ prompt: "hello", systemPrompt: "Be helpful", signal: controller.signal }, {
+    lanes: [lane("cancel-before-start")], fetcher: async () => { calls++; throw new Error("unexpected call") },
+  }), { name: "AbortError" })
+  assert.equal(calls, 0)
+})
+
+await check("malformed context limits revert to bounded defaults", async () => {
+  const { boundedHistorySetting } = await import("../lib/server/malik-model-router.ts")
+  assert.equal(boundedHistorySetting("invalid", 64, 12, 128), 64)
+  assert.equal(boundedHistorySetting("Infinity", 64, 12, 128), 64)
+  assert.equal(boundedHistorySetting("1", 64, 12, 128), 12)
+  assert.equal(boundedHistorySetting("999", 64, 12, 128), 128)
+  assert.equal(boundedHistorySetting("42.9", 64, 12, 128), 42)
+})
+
 console.log(`\n${count - failures}/${count} checks passed`)
 if (failures) process.exit(1)
 

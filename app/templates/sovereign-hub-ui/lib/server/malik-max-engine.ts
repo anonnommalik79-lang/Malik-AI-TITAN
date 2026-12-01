@@ -1,4 +1,4 @@
-import { ChatSseDecoder, providerTextDelta, sseFrameData, ThinkFilter } from "@/lib/ai/chat-stream-contract"
+import { ChatSseDecoder, MAX_CHAT_SSE_FRAME_CHARS, providerTextDelta, sseFrameData, ThinkFilter } from "@/lib/ai/chat-stream-contract"
 import { primaryProviderChoice, providerCompletionId } from "@/lib/ai/provider-choice"
 import Anthropic from "@anthropic-ai/sdk"
 import { claudePremiumAllowed, claudePremiumModel, runClaudePremium } from "./claude-premium"
@@ -1248,7 +1248,7 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
           const event = parseStreamLine(lane.protocol, line)
           if (!event) return false
           if (event.error) throw new Error(event.error)
-          if (event.completionId && completionId && event.completionId !== completionId) return false
+          if (event.completionId && completionId && event.completionId !== completionId) throw new Error("Provider completion identity mismatch")
           completionId ||= event.completionId
           if (event.finishReason) attempt.finishReason = event.finishReason
           if (event.usage) attempt.usage = event.usage
@@ -1265,6 +1265,9 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
             pending += decoder.decode(value, { stream: !done })
             lines = pending.split(/\r?\n/)
             pending = lines.pop() || ""
+            if (pending.length > MAX_CHAT_SSE_FRAME_CHARS || lines.some(line => line.length > MAX_CHAT_SSE_FRAME_CHARS)) {
+              throw new Error("Provider stream frame exceeds the safe size limit")
+            }
             if (done && pending.trim()) lines.push(pending)
           }
           const terminal = lines.some(consume)
@@ -1278,7 +1281,9 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
       } catch (error) {
         if (attempt.done) return
         if (winner === attempt) {
-          end(!attempt.finishReason)
+          // A parsing/identity failure is not a successful terminal event,
+          // even when a finish reason was observed on an earlier frame.
+          end(true)
           void attempt.reader?.cancel().catch(() => undefined)
           return
         }
@@ -1561,6 +1566,7 @@ export type MaxInput = {
 }
 
 export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetch; lanes?: MaxLane[]; claude?: typeof runClaudePremium } = {}): Promise<StrictMalikResult> {
+  input.signal?.throwIfAborted()
   const started = Date.now()
   const taskPrompt = input.taskPrompt || input.prompt
   const resumed = String(input.resumeFrom || "")
@@ -1572,6 +1578,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
   const quickPath = microCode || (fastMode && !wantsFullShape(taskPrompt))
   const needsVision = (input.attachments || []).some((item) => item?.kind === "image" || String(item?.mime || "").startsWith("image/"))
   const lanes = deps.lanes || await buildMaxLanes({ prompt: input.prompt, attachments: input.attachments, codeMode, fastMode, needsVision })
+  input.signal?.throwIfAborted()
   // For short direct replies, responsive pools race immediately. The
   // strongest-first gate remains intact for full comparisons and complex jobs.
   const responsiveLanes = quickPath
@@ -1628,7 +1635,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
 
   let content = ""
   const emit = (chunk: string) => {
-    if (!chunk) return
+    if (!chunk || input.signal?.aborted) return
     content += chunk
     input.onToken?.(chunk)
   }
@@ -1794,6 +1801,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
     }
   }
 
+  input.signal?.throwIfAborted()
   if (!visibleFinalText(content)) {
     throw new MalikModelRouteError("MAX_EMPTY", "MalikLLM MAX не получила ответ. Повторите запрос.", 503, "malik-max")
   }

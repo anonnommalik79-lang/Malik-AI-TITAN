@@ -230,7 +230,30 @@ async function readCloud(turnId: string) {
   }
 }
 
-async function save(turn: BackgroundChatTurn) {
+/** Reconcile a proposed write against the latest durable or local state.
+ * A stale observer is not entitled to expire a renewed lease. Checkpoints
+ * are monotone prefixes; only a confirmed final response may replace text.
+ */
+function reconcileTurn(existing: BackgroundChatTurn | null | undefined, incoming: BackgroundChatTurn, expireBefore?: number): BackgroundChatTurn {
+  if (!existing) return incoming
+  if (existing.ownerId !== incoming.ownerId) throw new BackgroundStorageError()
+  if (existing.status !== "pending") return existing
+  if (expireBefore !== undefined && Date.parse(existing.leaseExpiresAt || "") >= expireBefore) return existing
+  if (incoming.status === "complete") return incoming
+  const oldText = existing.content || ""
+  const nextText = incoming.content || ""
+  if (incoming.status === "pending" && oldText && nextText && !oldText.startsWith(nextText) && !nextText.startsWith(oldText)) {
+    throw new BackgroundStorageError()
+  }
+  // A heartbeat/failure can have read an older prefix before a checkpoint won.
+  const content = nextText.startsWith(oldText) ? incoming.content : existing.content
+  if (incoming.status === "failed") return { ...incoming, content }
+  const latestLease = Date.parse(existing.leaseExpiresAt || "") > Date.parse(incoming.leaseExpiresAt || "") ? existing.leaseExpiresAt : incoming.leaseExpiresAt
+  const stale = Date.parse(existing.updatedAt || "") > Date.parse(incoming.updatedAt || "")
+  return { ...incoming, content, leaseExpiresAt: latestLease, updatedAt: stale ? existing.updatedAt : incoming.updatedAt, execution: stale ? existing.execution ?? incoming.execution : incoming.execution ?? existing.execution }
+}
+
+async function save(turn: BackgroundChatTurn, expireBefore?: number) {
   if (durableStore()) {
     // CAS prevents a late failure/checkpoint from replacing a completed result,
     // and makes cancellation visible to another process without duplicate work.
@@ -241,15 +264,22 @@ async function save(turn: BackgroundChatTurn) {
       catch { throw new BackgroundStorageError() }
       const existing = row.value ? decryptTurn(JSON.stringify(row.value), privateSecret()) : null
       if (row.value && !existing) throw new BackgroundStorageError()
-      if (existing && existing.ownerId !== turn.ownerId) throw new BackgroundStorageError()
-      if (existing && existing.status !== "pending") return cacheTurn(existing)
-      if (existing && turn.status === "pending" && (existing.content?.length || 0) > (turn.content?.length || 0)) turn = { ...turn, content: existing.content }
-      const result = await writePrivateJsonConditional(objectKey(turn.turnId), encryptTurn(turn, privateSecret()), row.etag)
-      if (result.stored) { stored = true; break }
+      const candidate = reconcileTurn(existing, turn, expireBefore)
+      if (candidate === existing) return cacheTurn(existing)
+      const result = await writePrivateJsonConditional(objectKey(turn.turnId), encryptTurn(candidate, privateSecret()), row.etag)
+      if (result.stored) { turn = candidate; stored = true; break }
       if (!result.conflict) throw new BackgroundStorageError()
     }
     if (!stored) throw new BackgroundStorageError()
-  } else if (storageConfig() && !await writeCloud(turn)) throw new BackgroundStorageError()
+  } else {
+    const current = memoryStore().get(turn.turnId)
+    turn = reconcileTurn(current, turn, expireBefore)
+    if (turn === current && current.status !== "pending") return current
+    if (storageConfig() && !await writeCloud(turn)) throw new BackgroundStorageError()
+    // Legacy cloud writes are not CAS-backed; do not regress a newer local terminal state.
+    const latest = memoryStore().get(turn.turnId)
+    turn = reconcileTurn(latest, turn, expireBefore)
+  }
   return cacheTurn(turn)
 }
 
@@ -391,8 +421,9 @@ export async function readBackgroundChatTurn(turnId: string) {
     // expiration sweeps. Enforce the byte/count cap on reads as well as writes.
     pruneFinishedTurnCache(cache, normalized)
   }
-  if (turn.status === "pending" && turn.leaseExpiresAt && Date.parse(turn.leaseExpiresAt) < Date.now()) {
-    return save({ ...turn, status: "failed", completedAt: new Date().toISOString(), error: "Исполнение прервано. Сохранён частичный результат; повторный запуск автоматически не выполнялся." })
+  const observedAt = Date.now()
+  if (turn.status === "pending" && turn.leaseExpiresAt && Date.parse(turn.leaseExpiresAt) < observedAt) {
+    return save({ ...turn, status: "failed", completedAt: new Date(observedAt).toISOString(), error: "Исполнение прервано. Сохранён частичный результат; повторный запуск автоматически не выполнялся." }, observedAt)
   }
   return turn
 }

@@ -35,7 +35,7 @@ assert.match(router, /Math\.min\(configured, commonTokens\)/, "Nemotron must res
 
 assert.match(stream, /getDailyTextTokenQuota/)
 assert.match(stream, /multimodal-router/, "long-code fixes must preserve unified attachment routing")
-assert.match(stream, /prepareMalikAgentRuntime\(executionBody\)/, "agent runtime must receive attachment-enriched context")
+assert.match(stream, /prepareMalikAgentRuntime\(executionBody,\s*signal\)/, "agent runtime must receive attachment-enriched context")
 assert.match(stream, /maxTokens: maxOutputTokens/)
 // The call may pass more arguments after the token budget (e.g. the entitlement).
 assert.match(stream, /runSelectedAnswer\(routedBody, selection, undefined, maxOutputTokens[,)]/)
