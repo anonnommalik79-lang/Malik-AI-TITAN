@@ -42,3 +42,25 @@ test("attachment MIME and code classification are preserved", () => {
   assert.equal(CODE_UPLOAD_EXTENSIONS.has("ts"), true)
   assert.equal(CODE_UPLOAD_EXTENSIONS.has("pdf"), false)
 })
+
+import { protectChatCodeFences, createStreamingFenceProtector, textResponse, identitySseResponse } from "../lib/server/stream-runtime/response-transport.ts"
+
+test("stream fence transport remains identical at every chunk boundary", () => {
+  const input = "Text\n```ts\nconst value = 1\n```\nEnd"
+  const expected = protectChatCodeFences(input)
+  for (let split = 0; split <= input.length; split++) {
+    const protect = createStreamingFenceProtector()
+    assert.equal(protect(input.slice(0, split)) + protect(input.slice(split)) + protect("", true), expected)
+  }
+})
+test("response transport preserves status, headers and SSE events", async () => {
+  const plain = textResponse("Hello")
+  assert.equal(plain.headers.get("cache-control"), "no-store")
+  assert.equal(await plain.text(), "Hello")
+  const sse = identitySseResponse("Hello", "model-test")
+  assert.match(sse.headers.get("content-type"), /text\/event-stream/)
+  const output = await sse.text()
+  assert.match(output, /event: content/)
+  assert.match(output, /event: done/)
+  assert.match(output, /model-test/)
+})

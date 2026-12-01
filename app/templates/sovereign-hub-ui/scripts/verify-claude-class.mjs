@@ -98,7 +98,7 @@ assert.match(scheduleIntent, /kind: "interval"/)
 assert.match(scheduleIntent, /kind: "daily"/)
 assert.match(scheduleIntent, /kind: "weekly"/)
 assert.match(streamRoute, /scheduledCommandAnswer/)
-assert.match(streamRoute, /detectScheduleIntent/)
+assert.match(fs.readFileSync("lib/server/stream-runtime/scheduled-command.ts", "utf8"), /detectScheduleIntent/)
 assert.match(streamRoute, /MALIK_MAX_TEXT_CONTEXT_CHARS/)
 
 assert.match(chat, /MAX_CHAT_ATTACHMENTS = 12/)

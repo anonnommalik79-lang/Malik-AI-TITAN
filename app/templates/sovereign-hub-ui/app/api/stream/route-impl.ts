@@ -1,3 +1,5 @@
+import { protectChatCodeFences, createStreamingFenceProtector, textResponse, identitySseResponse } from "@/lib/server/stream-runtime/response-transport"
+import { scheduledCommandAnswer } from "@/lib/server/stream-runtime/scheduled-command"
 import { validateSentenceProse } from "@/lib/ai/sentence-format"
 import { enterPremiumAccess } from "@/lib/server/claude-premium"
 import { asPlainText, malikGodAnswer, malikRescueAnswer, gatherSourcesForPrompt, sourceContext, type PreparedLiveEvidence } from "@/lib/malik-god-router"
@@ -77,9 +79,6 @@ import { buildOilGasSkillInstruction } from "@/lib/ai/oil-gas-skill"
 import { resolveWorkspaceMode, workModeInstruction } from "@/lib/ai/work-mode"
 import { analyzeMalikBrainV1, buildMalikBrainSystemInstruction } from "@/lib/ai/brain-v1"
 import { buildMalikSuperpowerSystemPrompt, detectMalikSuperpowers } from "@/lib/ai/superpowers"
-import { detectScheduleIntent } from "@/lib/ai/schedule-intent"
-import { detectWorkScheduleIntent } from "@/lib/work/intent"
-import { createScheduledTask, scheduledTasksStatus } from "@/lib/server/scheduled-tasks"
 import { createExecutionReporter, type ExecutionReporter } from "@/lib/ai/chat-execution"
 import {conversationIntentInstruction,requiresChatDelivery,resolveConversationIntent} from "@/lib/ai/conversation-intent"
 import { conversationHistory, conversationHistorySource } from "@/lib/ai/conversation-history"
@@ -132,101 +131,6 @@ function requiresImageEditPipeline(body: any) {
     || "",
   ).trim()
   return isExplicitImageEditRequest(prompt, true)
-}
-
-/**
- * dashboard.tsx still contains a legacy artifact extractor that recognizes only
- * LF-terminated ``` fences and removes them from normal chat/code replies after
- * the answer finishes. The chat renderer already normalizes CR back to LF before
- * parsing Markdown, so using CR on fence lines is a lossless transport guard:
- * the dashboard leaves the code alone and MalikMarkdown renders the same block.
- */
-function protectChatCodeFences(content: string) {
-  const text = content || "MALIK AI: empty response prevented."
-  return text.replace(/```([a-zA-Z0-9_+-]*)[ \t]*\n/g, "```$1\r")
-}
-
-function createStreamingFenceProtector() {
-  let pending = ""
-  return (chunk = "", flush = false) => {
-    pending += chunk
-    let out = ""
-    while (pending) {
-      const fence = pending.indexOf("```")
-      if (fence < 0) {
-        if (flush) {
-          out += pending
-          pending = ""
-        } else {
-          const keep = Math.min(2, pending.length)
-          out += pending.slice(0, pending.length - keep)
-          pending = pending.slice(pending.length - keep)
-        }
-        break
-      }
-      if (fence > 0) {
-        out += pending.slice(0, fence)
-        pending = pending.slice(fence)
-      }
-      const newline = pending.indexOf("\n")
-      if (newline < 0) {
-        if (flush) {
-          out += pending
-          pending = ""
-        }
-        break
-      }
-      const header = pending.slice(0, newline)
-      if (/^```[a-zA-Z0-9_+-]*[ \t]*$/.test(header)) {
-        out += header.replace(/[ \t]+$/, "") + "\r"
-      } else {
-        out += pending.slice(0, newline + 1)
-      }
-      pending = pending.slice(newline + 1)
-    }
-    return out
-  }
-}
-
-function textResponse(content: string) {
-  return new Response(protectChatCodeFences(content), {
-    headers: {
-      "content-type": "text/plain; charset=utf-8",
-      "cache-control": "no-store",
-      "x-malik-router": "malik-max-router",
-    },
-  })
-}
-
-function identitySseResponse(content: string, selectedModelId?: string, provider = "malik-identity-core") {
-  const encoder = new TextEncoder()
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      controller.enqueue(encoder.encode(`event: content\ndata: ${JSON.stringify({ type: "content", content, at: Date.now() })}\n\n`))
-      controller.enqueue(encoder.encode(`event: done\ndata: ${JSON.stringify({
-        type: "done",
-        provider,
-        model: "verified-brand-profile",
-        selectedModelId,
-        usedWeb: false,
-        sources: [],
-        webSourceCount: 0,
-        tookMs: 0,
-        at: Date.now(),
-      })}\n\n`))
-      controller.close()
-    },
-  })
-
-  return new Response(stream, {
-    headers: {
-      "content-type": "text/event-stream; charset=utf-8",
-      "cache-control": "no-cache, no-transform",
-      connection: "keep-alive",
-      "x-accel-buffering": "no",
-      "x-malik-router": provider === "malik-identity-core" ? "verified-founder-identity" : provider,
-    },
-  })
 }
 
 function textualContextSize(body: any) {
@@ -385,56 +289,6 @@ async function malikAdminCommandAnswer(request: Request, body: any, ownerMode: b
 
   lines.push("", "Credentials и похожие на секреты значения автоматически маскируются в этой выдаче.")
   return lines.join("\n")
-}
-
-async function scheduledCommandAnswer(body: any, entitlement: RequestEntitlement) {
-  const prompt = coderPrompt(body)
-  if (body?.modelId === "malik-oil-1tb" || body?.model === "malik-oil-1tb" || routePetroleum(prompt, body?.selectedSkillId).engine === "petroleum") return null
-  const timeZone = String(body?.metadata?.timeZone || "UTC").trim() || "UTC"
-  const intent = resolveWorkspaceMode(body?.workspaceMode) === "work"
-    ? detectWorkScheduleIntent(prompt, timeZone)
-    : detectScheduleIntent(prompt, timeZone)
-  if (!intent) return null
-
-  if (!entitlement.authenticated) {
-    return "Чтобы сохранить облачную задачу между устройствами, войдите в аккаунт Malik AI."
-  }
-
-  const runtime = scheduledTasksStatus()
-  if (!runtime.configured) {
-    return "Планировщик распознал задачу, но durable-хранилище автоматизаций сейчас не подключено. Задача не была создана."
-  }
-
-  try {
-    const task = await createScheduledTask({
-      userId: entitlement.userId,
-      title: intent.title,
-      prompt,
-      schedule: intent.schedule,
-      mode: intent.mode,
-    })
-    const next = task.nextRunAt
-      ? new Intl.DateTimeFormat("ru-RU", {
-          timeZone,
-          year: "numeric",
-          month: "2-digit",
-          day: "2-digit",
-          hour: "2-digit",
-          minute: "2-digit",
-        }).format(new Date(task.nextRunAt))
-      : "не назначено"
-    const kind = intent.mode === "condition" ? "Мониторинг" : "Задача"
-    return [
-      "✅ " + kind + " создан.",
-      "",
-      "**Следующий запуск:** " + next + " (" + timeZone + ")",
-      "**Task ID:** " + task.id,
-      task.schedule.kind === "once" ? "**Повтор:** один раз" : "**Повтор:** " + task.schedule.kind,
-    ].join("\n")
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    return "Не удалось создать задачу: " + message.slice(0, 700)
-  }
 }
 
 function shouldRunMalikCoder(selection: Awaited<ReturnType<typeof resolveStrictMalikSelection>>) {
@@ -1669,7 +1523,7 @@ async function handlePOST(request: Request, json = false) {
       return json ? Response.json({ ok: true, content: identity, provider: "malik-identity-core" }) : textResponse(identity)
     }
 
-    const scheduled = selection?.modelId === "malik-flash" ? null : await scheduledCommandAnswer(body, entitlement)
+    const scheduled = selection?.modelId === "malik-flash" ? null : await scheduledCommandAnswer(body, entitlement, coderPrompt(body))
     if (scheduled !== null) {
       if (!json && wantsSse(request, body)) return identitySseResponse(scheduled, "malik-scheduler", "malik-scheduler")
       return json ? Response.json({ ok: true, content: scheduled, provider: "malik-scheduler" }) : textResponse(scheduled)

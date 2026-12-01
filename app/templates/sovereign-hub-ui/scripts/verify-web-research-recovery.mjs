@@ -153,7 +153,8 @@ try {
     args[4]("Confirmed answer.")
     return { content: "Confirmed answer.", sources: [], usedWeb: true, provider: "test", model: "test", selectedModelId: "malik-max" }
   }
-  const { liveSseResponse } = functionsFrom("app/api/stream/route-impl.ts", ["coderPrompt", "protectChatCodeFences", "createStreamingFenceProtector", "flashNativeTurn", "liveSseResponse"], {
+  const { liveSseResponse } = functionsFrom("app/api/stream/route-impl.ts", ["coderPrompt", "flashNativeTurn", "liveSseResponse"], {
+    ...load("lib/server/stream-runtime/response-transport.ts"),
     selectsMalikFlash: load("lib/ai/malik-models.ts").selectsMalikFlash, MALIK_FLASH_BROWSER_ENABLED: false,
     flashSearchTurn: () => false, FLASH_GOOGLE_SEARCH_PROVIDER: "google-gemini-search", FlashSearchUnavailable: class extends Error {},
     after: (callback) => callbacks.push(callback), createExecutionReporter, DEFAULT_MALIK_MODEL_ID: "malik-max",
