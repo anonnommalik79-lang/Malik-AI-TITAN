@@ -8,10 +8,10 @@ function id(type: QueueJobType) {
 
 export function queueStatus() {
   return {
-    configured: Boolean(process.env.REDIS_URL?.trim()),
-    mode: process.env.REDIS_URL ? "redis-ready" : "memory-dev",
+    configured: false,
+    mode: "memory-dev",
     size: queue.size,
-    message: process.env.REDIS_URL ? "REDIS_URL configured. BullMQ can be enabled later." : "REDIS_URL missing. Using in-memory dev queue.",
+    message: "Development-only in-memory queue. No durable Redis worker is active.",
   }
 }
 
