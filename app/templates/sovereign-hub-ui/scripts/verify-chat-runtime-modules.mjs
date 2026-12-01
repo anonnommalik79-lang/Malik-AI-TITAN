@@ -29,3 +29,16 @@ test("extracted media helpers preserve response parsing", () => {
   assert.equal(getInlineProvider("video"), "veo")
   assert.match(buildInlineMediaAssistantText({id:"x", kind:"image", status:"ready", prompt:"x"}), /Фото готово/)
 })
+
+import { inferUploadMime, uploadExtension, CODE_UPLOAD_EXTENSIONS } from "../components/sovereign/chat-runtime/attachment-mime.ts"
+
+test("attachment MIME and code classification are preserved", () => {
+  assert.equal(uploadExtension("README.MD"), "md")
+  assert.equal(inferUploadMime(new File([""], "sample.pdf")), "application/pdf")
+  assert.equal(inferUploadMime(new File([""], "video.MOV")), "video/quicktime")
+  assert.equal(inferUploadMime(new File([""], "code.ts")), "text/plain")
+  assert.equal(inferUploadMime(new File([""], "unknown.bin")), "application/octet-stream")
+  assert.equal(inferUploadMime(new File([""], "sample.bin", {type:"image/png"})), "image/png")
+  assert.equal(CODE_UPLOAD_EXTENSIONS.has("ts"), true)
+  assert.equal(CODE_UPLOAD_EXTENSIONS.has("pdf"), false)
+})

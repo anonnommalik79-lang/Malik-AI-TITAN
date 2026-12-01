@@ -6,6 +6,8 @@ const router = fs.readFileSync("lib/server/multimodal-router.ts", "utf8")
 const gemini = fs.readFileSync("lib/server/hidden-gemini-multimodal.ts", "utf8")
 const quota = fs.readFileSync("lib/server/daily-multimodal-quota.ts", "utf8")
 const chat = fs.readFileSync("components/sovereign/chat-view.tsx", "utf8")
+const attachmentConversion = fs.readFileSync("components/sovereign/chat-runtime/attachment-conversion.ts", "utf8")
+const attachmentMime = fs.readFileSync("components/sovereign/chat-runtime/attachment-mime.ts", "utf8")
 const modelRouter = fs.readFileSync("lib/server/malik-model-router.ts", "utf8")
 const env = fs.readFileSync(".env.example", "utf8")
 
@@ -26,8 +28,8 @@ assert.match(gemini, /gemini-3\.5-flash/, "Gemini Flash fallback must exist")
 assert.match(gemini, /application\/pdf/, "Gemini route must accept PDF")
 
 assert.match(quota, /MALIK_MULTIMODAL_DAILY_TOKENS \|\| 30_000/, "Default multimodal allowance must be 30K/day")
-assert.match(chat, /MAX_INLINE_TEXT_CHARS/, "Text/code uploads should travel as text instead of wasteful base64")
-assert.match(chat, /CODE_UPLOAD_EXTENSIONS/, "Code uploads should be classified separately")
+assert.match(attachmentConversion, /MAX_INLINE_TEXT_CHARS/, "Text/code uploads should travel as text instead of wasteful base64")
+assert.match(attachmentMime, /CODE_UPLOAD_EXTENSIONS/, "Code uploads should be classified separately")
 assert.match(modelRouter, /CLOUDFLARE_AUTH_TOKEN/, "Render Cloudflare token alias must be accepted")
 
 for (const key of [
