@@ -90,11 +90,19 @@ export function buildPassport(input: {
   now?: Date
 }): ProofPassport {
   const now = (input.now || new Date()).toISOString()
-  const checks = input.checks.slice(0, 40).map((check) => ({
+  // A storage/display bound must never silently discard a required failure.
+  // Retain a conservative summary of omitted checks inside the bounded list.
+  const omitted = input.checks.length > 40 ? input.checks.slice(39) : []
+  const selected: PassportCheck[] = omitted.length ? [...input.checks.slice(0, 39), {
+    id: "verification-overflow", kind: "review", label: "Additional checks omitted by receipt limit", required: true,
+    status: omitted.some(check => check.required && check.status === "fail") ? "fail" : "not_run",
+    details: [`${omitted.length} additional checks cannot be represented individually`],
+  }] : input.checks
+  const checks = selected.map((check) => ({
     ...check,
     label: clip(check.label, 120),
     details: (check.details || []).map((line) => clip(line, 400)).filter(Boolean).slice(0, 12),
-    ...(check.status === "not_run" ? { ranAt: undefined, durationMs: undefined } : { ranAt: check.ranAt || now }),
+    ...(check.status === "not_run" ? { ranAt: undefined, durationMs: undefined, command: undefined } : { ranAt: check.ranAt || now }),
   }))
   const ran = checks.filter((check) => check.status !== "not_run")
   const testedAt = ran.length ? ran.map((check) => check.ranAt as string).sort()[0] : null

@@ -428,3 +428,20 @@ test("real experience repair fixes a dead action and cannot erase missing-media 
   assert.equal(job.checks.experience.status, "pass"); assert.equal(job.checks.media.status, "fail")
 })
 console.log("Website Engine tests: source/queue/compiler/API are real; auth/storage/model/media/executor transports are labelled fixtures. No production sandbox or live model is claimed.")
+
+
+test("polling an executor rejects a different job ID even for identical sources", async () => {
+  const saved = { url: process.env.WEBSITE_EXECUTOR_URL, token: process.env.WEBSITE_EXECUTOR_TOKEN, fetch: globalThis.fetch }
+  process.env.WEBSITE_EXECUTOR_URL = "https://executor.example.test"
+  process.env.WEBSITE_EXECUTOR_TOKEN = "fixture-worker-token-not-real-".repeat(2)
+  try {
+    const job = await drive(await create())
+    const receipt = { id: "other-run", sourceHash: sourceHash(job.files), status: "completed", isolation: "microvm", dependencies: { passed: true, details: [] }, build: { passed: true, details: [] }, browser: { passed: true, details: [] } }
+    globalThis.fetch = async () => Response.json(receipt)
+    await assert.rejects(executeProject({ ...job, execution: { ...receipt, id: "original-run" } }, AbortSignal.timeout(2000)), /INVALID_EXECUTOR_RECEIPT/)
+  } finally {
+    if (saved.url === undefined) delete process.env.WEBSITE_EXECUTOR_URL; else process.env.WEBSITE_EXECUTOR_URL = saved.url
+    if (saved.token === undefined) delete process.env.WEBSITE_EXECUTOR_TOKEN; else process.env.WEBSITE_EXECUTOR_TOKEN = saved.token
+    globalThis.fetch = saved.fetch
+  }
+})

@@ -50,3 +50,10 @@ The Phase 2 CI reported 49 of 57 release suites passed. The local Stop endpoint 
 - Deployment-wide MCP credentials are now owner-only (verified entitlement); ordinary account-scoped plugins are unchanged. Public MCP needs per-user authorization before being exposed. Calls retain explicit confirmation, bounded body/rate limits, parent cancellation, bounded response streams and matching JSON-RPC IDs. MCP tool errors no longer look successful; raw upstream errors are not exposed.
 - Execution receipts retain terminal outcomes and omit failed/unconfirmed sources. Skills validate finite integer budgets, reject cancelled starts, and avoid automatic same-run publication retries.
 - Five isolated tests cover MCP wire parsing and tool outcomes. Updated the existing MAX foreign-completion fixture to assert interrupted primary output instead of silent success after a protocol conflict. Full CI, live MCP interoperability and distributed side-effect idempotency remain unverified.
+
+## Phase 6: isolated executor and verification integrity
+
+- Website and Node test receipt adapters share a bounded, cancellation-aware UTF-8/JSON reader. Website fetch and body have an additional finite deadline; polling validates the exact remote job ID as well as source hash and isolation type. Invalid Node executor configuration remains not_run rather than a fake pass.
+- Proof passports cannot silently discard a required failure at the 40-check boundary. Excess checks are represented conservatively; omitted checks cannot establish full PASS. Non-run commands do not appear as observed operations.
+- Workspace and exported artifacts reject Unicode/case aliases and file-directory path collisions, including the reserved proof-document export path. No execution on the web host was added.
+- Added five offline OMEGA tests and a website executor adapter regression. A real external worker and its isolation have not been provisioned or tested by this change. Production CI still has unrelated failures and remains a release gate. No Render deploy requested.

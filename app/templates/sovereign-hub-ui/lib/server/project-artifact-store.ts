@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import { assertNoProjectPathConflicts } from "@/lib/ai/project-path-conflicts"
 
 import type { ProjectBuilderResult } from "@/lib/ai/project-builder"
 import { projectPassport } from "@/lib/proof/project"
@@ -58,6 +59,9 @@ function validateFiles(files: ProjectBuilderResult["files"]) {
     bytes += Buffer.byteLength(file.content)
     if (bytes > MAX_SOURCE_BYTES) throw new Error("PROJECT_ARTIFACT_TOO_LARGE")
   }
+  // The generated proof document is added during export. A directory with
+  // that name (or a file colliding with a directory) cannot be extracted safely.
+  assertNoProjectPathConflicts([...files.filter(file => file.path.toUpperCase() !== "PROOF_PASSPORT.JSON").map(file => file.path), "PROOF_PASSPORT.json"])
 }
 
 function recordChecksum(artifact: StoredProjectArtifact) {

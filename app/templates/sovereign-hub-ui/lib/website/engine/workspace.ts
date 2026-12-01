@@ -1,4 +1,5 @@
 import "server-only"
+import { assertNoProjectPathConflicts } from "@/lib/ai/project-path-conflicts"
 import { createHash } from "node:crypto"
 import ts from "typescript"
 import { isIgnoredPath, isSecretPath, isTextPath, normalizeProjectFiles, safeProjectPath, type ProjectFile } from "@/lib/work/code/files"
@@ -15,6 +16,7 @@ export function projectFiles(input: ProjectFile[]) {
   const result = normalizeProjectFiles(input, { stripRoot: false })
   if (result.rejected.length) throw new Error(`WORKSPACE_REJECTED:${result.rejected[0].code}:${result.rejected[0].path}`)
   if (result.totalChars > 2_000_000) throw new Error("WORKSPACE_SIZE_LIMIT")
+  assertNoProjectPathConflicts(result.files.map(file => file.path))
   const seen = new Set<string>()
   for (const file of result.files) {
     if (/(?:^|\/)MALIK-(?:VERIFICATION|ASSETS)\.md$/i.test(file.path)) throw new Error("RESERVED_RECEIPT_PATH")
