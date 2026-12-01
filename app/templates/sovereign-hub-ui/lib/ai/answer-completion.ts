@@ -215,8 +215,9 @@ export function resumableAnswer(messages: unknown): { answer: string; request: s
  */
 export function resumeText(answer: string) {
   const text = String(answer || "").replace(/\r(?!\n)/gu, "\n")
-  // stripIncompleteNote already removes the display-only closing fence once.
-  return stripIncompleteNote(text)
+  // A raw engine checkpoint is already exact, including a partial code line
+  // or trailing indentation. Only strip a real persisted status note.
+  return trailingAnswerNote(text) ? stripIncompleteNote(text) : text
 }
 
 const squash = (value: string) => String(value || "").replace(/\s+/gu, " ").trim()

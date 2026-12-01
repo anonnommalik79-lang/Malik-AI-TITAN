@@ -387,6 +387,21 @@ await check("an answer that never gets past its length limit is marked incomplet
   assert.equal(text.split("Stuck answer fragment").length - 1, 1, "identical re-sends are dropped, not appended")
 })
 
+await check("a replay-only STOP cannot mark a cut-off answer complete", async () => {
+  const previous = "An unfinished report section with significant evidence. "
+  let calls = 0
+  const fetcher = async (_url, init) => {
+    calls++
+    return new Response(sse([openaiChunk(previous), openaiChunk("", "stop")], { signal: init.signal }), { headers: { "content-type": "text/event-stream" } })
+  }
+  let streamed = ""
+  const result = await engine.runMalikMax({ prompt: "Напиши длинный подробный отчёт", systemPrompt: "Finish.", maxTokens: 4000, resumeFrom: previous, emitResumedPrefix: false, onToken: chunk => { streamed += chunk } }, { fetcher, lanes: [lane("replay-stop")] })
+  assert.equal(result.content, previous)
+  assert.equal(streamed, "", "automatic resume never re-emits the saved prefix")
+  assert.equal(result.incomplete?.reason, "stalled")
+  assert.equal(calls, 2, "bounded no-progress attempts")
+})
+
 await check("a failed continuation is reported, not passed off as a finished answer", async () => {
   const result = await engine.runMalikMax(
     { prompt: "Напиши очень длинный подробный рассказ о космосе", systemPrompt: "Be helpful.", maxTokens: 6_000, onToken: () => {} },

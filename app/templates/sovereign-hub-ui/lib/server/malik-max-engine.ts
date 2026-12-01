@@ -1558,6 +1558,8 @@ export type MaxInput = {
    * Only the new part counts against the budget.
    */
   resumeFrom?: string
+  /** Internal automatic resume: the caller already delivered this prefix. */
+  emitResumedPrefix?: boolean
   /**
    * The chat's answer of last resort: no expert panel, and the whole call,
    * continuations included, fits this many milliseconds.
@@ -1633,7 +1635,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
     }
   }
 
-  let content = ""
+  let content = resumed
   const emit = (chunk: string) => {
     if (!chunk || input.signal?.aborted) return
     content += chunk
@@ -1659,7 +1661,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
 
   // A resumed answer is already written: it goes out first, and the loop
   // below treats it as one the provider cut off.
-  if (resumed) emit(resumed)
+  if (resumed && input.emitResumedPrefix !== false) input.onToken?.(resumed)
   // Small talk remains quick. Substantive requests consult 2-3 strong models
   // independently, then one strong model synthesizes their assessments.
   // Injected/single-model lanes keep their existing deterministic behavior.
@@ -1750,7 +1752,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
     const before = content
     const missingBefore = missingBriefItems(taskPrompt, before).length
     // Whatever the continuation re-sends from the answer is dropped as it streams.
-    const repeats = codeMode ? createCodeContinuationFilter(content, emit, { window: 200_000 }) : createContinuationFilter(content, emit)
+    const repeats = codeMode ? createCodeContinuationFilter(content, emit) : createContinuationFilter(content, emit)
     // Preserve main's handling of a short lead-in before a reopened wrapper.
     const reopened = createReopenedFenceFilter(hasOpenFence(content), repeats.push)
     const continuationCall = input.activity?.start("Дописываю незавершённый ответ", "model", "malik.continue", { round: round + 1 })
@@ -1781,7 +1783,11 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
       repeats.end()
       consumed += generatedOutputTokens(result.usage, result.content)
       if (!codeMode && answerContainsCode(content)) { codeMode = true; fastMode = false }
-      input.activity?.finish(continuationCall, { addedCharacters: content.length - before.length }, result.interrupted ? "interrupted" : "completed")
+      const added = content.slice(before.length)
+      const replayOnly = !added.trim() && (repeats.dropped > 0 || reopened.dropped > 0 || !result.content.trim())
+      // STOP after replaying old material is not a successful continuation.
+      if (replayOnly) result = { ...result, interrupted: true }
+      input.activity?.finish(continuationCall, { addedCharacters: added.length, replayOnly }, result.interrupted ? "interrupted" : "completed")
       if (repeats.dropped || reopened.dropped) console.info("[MALIK_MAX] continuation repeats dropped", repeats.dropped + reopened.dropped)
       used.push(result.lane.id)
       usage = { previous: usage, continuation: result.usage }
@@ -1790,7 +1796,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
         || codeMode && codeAnswerNeedsMore(before, taskPrompt) && !codeAnswerNeedsMore(content, taskPrompt)
       // Prevent five expensive STOP → tiny fragment → STOP loops.
       lowProgressRounds = newText.length < 96 && !requirementsImproved ? lowProgressRounds + 1 : 0
-      if (lowProgressRounds >= 2 && !result.interrupted) { stopReason = "stalled"; break }
+      if (lowProgressRounds >= 2 && (replayOnly || !result.interrupted)) { stopReason = "stalled"; break }
     } catch (error) {
       reopened.end()
       repeats.end()

@@ -71,3 +71,9 @@ The Phase 2 CI reported 49 of 57 release suites passed. The local Stop endpoint 
 - Explicit named diagrams now take precedence over generic drawing intent. Updated stale test wiring for the chat build compact-turn condition, actual freshness arguments for research tests and the voice loader's real question-shape dependency.
 - CI report upload explicitly includes the hidden report path and fails if the report is missing. ESLint excludes only two pinned third-party React production bundles; first-party lint remains mandatory. Remaining first-party diagnostics and other failed suites are not waived.
 - Release checklist: all OMEGA tests, all release groups, typecheck, lint, production build, then owner-authorized deployment and live smoke. No deployment was initiated. Runtime sandbox and live model quality still need independent validation.
+
+## Long-answer continuation hardening
+
+- Exact continuation seam matching uses bounded full-answer history and linear suffix matching rather than prematurely accepting a shorter repeated heading. Candidate tracking is incremental and capped; repetitive prefixes use geometric probe expansion. No global fuzzy deletion of legitimate repeated text.
+- Automatic resume initializes the canonical previous text without replaying it to the wire; raw continuation checkpoints retain trailing whitespace. A provider STOP with only repeated material cannot turn an incomplete answer into a successful one. Two no-progress replay rounds stop the loop, and the outer route does not restart a stalled or exhausted-budget answer.
+- Added seven pure regression tests and a MAX provider fixture covering replay-only STOP and the no-replay resume contract. Live long-answer completion must still be verified after deployment. No file removed without evidence of being unused.

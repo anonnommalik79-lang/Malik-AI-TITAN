@@ -527,6 +527,7 @@ async function continueUnfinished(answer: { content: string; incomplete: AnswerI
   let spentTokens = Math.ceil(answer.content.length / 3.5)
   const ru = /[а-яё]/iu.test(input.prompt)
   for (let round = 1; round <= AUTO_CONTINUE_ROUNDS && current.incomplete; round += 1) {
+    if (current.incomplete.reason === "budget" || current.incomplete.reason === "stalled") break
     const left = limit - (Date.now() - input.startedAt)
     const allowance = input.maxOutputTokens ? input.maxOutputTokens - spentTokens : 32_000
     if (left < 45_000 || allowance < 800) break
@@ -535,8 +536,7 @@ async function continueUnfinished(answer: { content: string; incomplete: AnswerI
     try {
       const { runMalikMax } = await import("@/lib/server/malik-max-engine")
       const prefix = resumeText(current.content)
-      // The engine replays the resumed text first; the chat already shows it.
-      let replayed = false
+      // Keep one canonical prefix; automatic resumes emit only new text.
       const result = await runMalikMax({
         prompt: input.prompt,
         taskPrompt: input.prompt,
@@ -544,7 +544,8 @@ async function continueUnfinished(answer: { content: string; incomplete: AnswerI
         maxTokens: Math.min(allowance, 32_000),
         resumeFrom: prefix,
         allowCatalog: input.allowCatalog,
-        onToken: input.onToken ? (chunk) => { if (!replayed && chunk === prefix) { replayed = true; return } input.onToken!(chunk) } : undefined,
+        emitResumedPrefix: false,
+        onToken: input.onToken,
         activity: input.activity,
         signal: input.signal,
         wallMs: Math.min(300_000, left - 30_000),

@@ -1,30 +1,35 @@
-/**
- * A continuation call is asked to pick up where an answer stopped. Models do
- * not always obey: some restart at the last sentence, some a paragraph or a
- * whole section earlier. Whatever a continuation re-sends that is already in
- * the answer is dropped here, while the rest streams through unchanged.
- *
- * How: the start of the continuation is looked up in the end of the answer.
- * While the incoming text keeps matching the answer from one of those places,
- * it is held back. When it has re-sent everything up to the answer's end, only
- * what follows is passed on. If it stops matching first, it was new text after
- * all and is passed on whole. Pure and synchronous: easy to test and cheap.
+/** Continuations may replay a suffix or restart a long answer. Match exact
+ * text at the seam only; never globally deduplicate intentional repetitions.
+ * Keep ambiguous shorter matches pending until longer candidates are resolved.
  */
 
-/** The longest end of `previous` that `next` starts with (at least 12 chars, at most 240). */
+// The answer transport already has a finite result limit. Match within that
+// bound, including a restart from the beginning of a long previous answer.
+const MAX_REPLAY_WINDOW = 1_500_000
+const MAX_CANDIDATES = 128
+
+/** Exact longest suffix/prefix match in linear time (KMP). */
 export function trimSuffixPrefix(previous: string, next: string) {
-  const limit = Math.min(240, previous.length, next.length)
-  for (let size = limit; size >= 12; size -= 1) {
-    if (previous.endsWith(next.slice(0, size))) return next.slice(size)
+  const length = Math.min(previous.length, next.length, MAX_REPLAY_WINDOW)
+  if (length < 12) return next
+  const pattern = next.slice(0, length)
+  const prefix = new Uint32Array(length)
+  for (let i = 1, j = 0; i < length; i++) {
+    while (j && pattern[i] !== pattern[j]) j = prefix[j - 1]
+    if (pattern[i] === pattern[j]) j++
+    prefix[i] = j
   }
-  return next
+  let matched = 0
+  for (let i = previous.length - length; i < previous.length; i++) {
+    while (matched && (matched === length || previous[i] !== pattern[matched])) matched = prefix[matched - 1]
+    if (previous[i] === pattern[matched]) matched++
+  }
+  return matched >= 12 ? next.slice(matched) : next
 }
 
 export type ContinuationFilter = {
   push: (chunk: string) => void
-  /** The stream ended: release or drop whatever is still held. */
   end: () => void
-  /** Characters dropped as repeats, for logs and tests. */
   readonly dropped: number
 }
 
@@ -33,13 +38,17 @@ export function createContinuationFilter(
   emit: (chunk: string) => void,
   options: { window?: number; probe?: number } = {},
 ): ContinuationFilter {
-  const windowSize = Math.max(256, options.window ?? 12_000)
-  const probe = Math.max(8, options.probe ?? 24)
+  const bound = (value: number | undefined, fallback: number, min: number, max: number) =>
+    Number.isFinite(value) ? Math.max(min, Math.min(max, Math.floor(value!))) : fallback
+  const windowSize = bound(options.window, MAX_REPLAY_WINDOW, 256, MAX_REPLAY_WINDOW)
+  const probe = bound(options.probe, 24, 12, 256)
   const tail = String(previous || "").slice(-windowSize)
   let pending = ""
   let decided = false
   let dropped = 0
   let candidates: number[] | null = null
+  let compared = 0
+  let nextProbe = probe
 
   const release = (output: string, repeated: number) => {
     decided = true
@@ -48,42 +57,47 @@ export function createContinuationFilter(
     candidates = null
     if (output) emit(output)
   }
+  const releaseAtSeam = () => {
+    const trimmed = trimSuffixPrefix(tail, pending)
+    release(trimmed, pending.length - trimmed.length)
+  }
 
   const evaluate = (final: boolean) => {
     if (decided) return
     if (!tail) { release(pending, 0); return }
     if (candidates === null) {
-      if (pending.length < probe && !final) return
-      const head = pending.slice(0, Math.min(probe, pending.length))
-      if (head.trim().length < 8) {
-        const trimmed = trimSuffixPrefix(tail, pending)
-        release(trimmed, pending.length - trimmed.length)
+      if (pending.length < nextProbe && !final) return
+      // A short code line or punctuation alone is not enough to prove a replay.
+      if (pending.length < probe || pending.slice(0, probe).trim().length < 8) {
+        releaseAtSeam()
         return
       }
-      candidates = []
-      for (let at = tail.indexOf(head); at >= 0; at = tail.indexOf(head, at + 1)) candidates.push(at)
+      const matches: number[] = []
+      for (let at = tail.indexOf(pending); at >= 0; at = tail.indexOf(pending, at + 1)) {
+        if (at + pending.length < tail.length) matches.push(at)
+        if (matches.length > MAX_CANDIDATES) {
+          // Highly periodic text: grow the probe geometrically instead of
+          // maintaining thousands of positions on each individual token.
+          if (final) { release("", pending.length); return }
+          nextProbe = Math.min(tail.length + 1, Math.max(pending.length + 1, pending.length * 2))
+          return
+        }
+      }
+      candidates = matches
+      compared = pending.length
+    } else {
+      // Compare only newly arrived text. A suffix that ended early must not
+      // win while a longer matching replay remains possible.
+      const extra = pending.slice(compared)
+      candidates = candidates.filter(at => {
+        const left = tail.length - at - compared
+        return left > extra.length && tail.startsWith(extra, at + compared)
+      })
+      compared = pending.length
     }
-    // Keep the places where the answer and the incoming text still agree.
-    candidates = candidates.filter((start) => {
-      const rest = tail.slice(start)
-      const length = Math.min(rest.length, pending.length)
-      return rest.slice(0, length) === pending.slice(0, length)
-    })
-    // One of them has been re-sent up to the answer's end: what follows is new.
-    const covered = candidates.filter((start) => pending.length >= tail.length - start)
-    if (covered.length) {
-      const start = Math.min(...covered)
-      const repeated = tail.length - start
-      release(pending.slice(repeated), repeated)
-      return
-    }
-    if (!candidates.length) {
-      // It diverged: new text, except for a short exact overlap at the seam.
-      const trimmed = trimSuffixPrefix(tail, pending)
-      release(trimmed, pending.length - trimmed.length)
-      return
-    }
-    // The stream ended while still repeating the answer: nothing new came.
+    if (!candidates.length) { releaseAtSeam(); return }
+    // An entire continuation that only repeated an interior portion made no
+    // progress. The engine retains its incomplete status and can try another lane.
     if (final) release("", pending.length)
   }
 
@@ -95,9 +109,7 @@ export function createContinuationFilter(
       evaluate(false)
     },
     end() {
-      if (decided) return
-      evaluate(true)
-      if (!decided) release(pending, 0)
+      if (!decided) evaluate(true)
     },
     get dropped() { return dropped },
   }
