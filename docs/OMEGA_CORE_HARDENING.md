@@ -36,3 +36,11 @@ No additional paid service is required for this patch. Live provider behavior, d
 ### Phase 3 follow-up: stop and release discipline
 
 The Phase 2 CI reported 49 of 57 release suites passed. The local Stop endpoint previously raced the persistence reader by storing an empty terminal failure before the reader could preserve its latest prefix. Local Stop now aborts the registered controller and leaves finalization to the reader; a remote Stop still writes cancellation for the owning process to observe. The existing TITAN Stop regression checks actual retained text. The long-code source assertion now explicitly requires propagation of the cancellation signal into the attachment-enriched agent runtime, and the completion identity fixture now uses the actual standardized provider envelope. Distributed cancellation enrichment, the other failed release suites, lint and full build remain unverified. Main commits use [skip render] until the owner requests a deployment.
+
+## Phase 4: scoped context and memory
+
+- Account history merge requires a surviving active chat; stale/deleted chat mirrors cannot be joined into a different conversation. Divergent partial answers and changed message roles cannot overwrite existing records.
+- Invalid stored envelopes fail as an outage instead of being returned as empty history.
+- Client context parses only the suffix after the original question and treats browser-supplied memory as untrusted context, not authenticated receipts. Clipping respects the exact configured bound.
+- Flash lexical retrieval samples the head and tail of long messages and centers relevant excerpts around the matching term; malformed transcript entries are ignored. Attachment metadata is shape-checked before reading it.
+- Five offline tests added to OMEGA CI. No data migrations, new dependencies, or live deployments. Lexical retrieval is still not a vector database; full cross-device and live provider validation remains required.

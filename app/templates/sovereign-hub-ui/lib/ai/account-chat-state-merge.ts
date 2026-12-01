@@ -23,13 +23,15 @@ function uniqueMessages(remote: JsonRecord[], incoming: JsonRecord[]): JsonRecor
     const id = item.id
     const prior = byId.get(id)
     if (!prior) { order.push(id); byId.set(id,item); continue }
+    // An ID identifies a message, not permission to change its author.
+    if ((prior.role === "user" || prior.role === "assistant") && (item.role === "user" || item.role === "assistant") && prior.role !== item.role) continue
     const oldContent = typeof prior.content === "string" ? prior.content : ""
     const nextContent = typeof item.content === "string" ? item.content : ""
     const oldDone = prior.isStreaming !== true
     const nextDone = item.isStreaming !== true
     if (oldDone && !nextDone) continue
     if (!oldDone && nextDone && oldContent.length > nextContent.length) continue
-    if (!oldDone && !nextDone && oldContent.length > nextContent.length && oldContent.startsWith(nextContent)) continue
+    if (!oldDone && !nextDone && oldContent && !nextContent.startsWith(oldContent)) continue
     // Keep the server's complete Flash result when an older browser snapshot
     // arrives during reload, stop/retry, or a cross-device merge.
     if (prior.flashServerSaved === true && item.flashServerSaved !== true) continue
@@ -83,11 +85,16 @@ export function mergeAccountChatStates(remoteInput: unknown, incomingInput: unkn
     else byId.set(id,mergeChat(chat,prior))
   }
   const chats=order.map(id=>byId.get(id)!).filter(Boolean)
-  const activeChatId=validId(incoming.activeChatId) && !gone.has(incoming.activeChatId)
-    ? incoming.activeChatId
-    : validId(remote.activeChatId) && !gone.has(remote.activeChatId) ? remote.activeChatId : null
+  const activeExists = (id: unknown): id is string => validId(id) && chats.some(chat => chat.id === id)
+  const activeChatId = activeExists(incoming.activeChatId) ? incoming.activeChatId
+    : activeExists(remote.activeChatId) ? remote.activeChatId : null
   const activeChat=chats.find(chat=>chat.id===activeChatId)
-  const messages=activeChat ? rows(activeChat.messages) : uniqueMessages(rows(remote.messages),rows(incoming.messages))
+  // Top-level messages are a mirror of the active conversation, not a global
+  // transcript. Never union mirrors from two missing/deleted chat IDs.
+  const hasScopedHistory = rows(remote.chats).length > 0 || rows(incoming.chats).length > 0 ||
+    validId(remote.activeChatId) || validId(incoming.activeChatId) || deleted.length > 0
+  const messages = activeChat ? rows(activeChat.messages)
+    : hasScopedHistory ? [] : uniqueMessages(rows(remote.messages), rows(incoming.messages))
   return { ...remote, ...incoming, chats, deletedChatIds:deleted, activeChatId, messages }
 }
 function rowsDeleted(value: unknown): string[] {

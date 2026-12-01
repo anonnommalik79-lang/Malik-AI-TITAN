@@ -18,25 +18,43 @@ function terms(value: string) {
 }
 
 export function flashTranscript(messages: readonly FlashTranscriptMessage[]) {
-  return messages.filter(message => message.isStreaming !== true &&
+  return messages.filter(message => message && typeof message === "object" && message.isStreaming !== true &&
     (message.role === "assistant" || message.role === "user") &&
     typeof message.content === "string" && Boolean(message.content.trim()))
 }
 
 export function retrieveFlashMessages(messages: readonly FlashTranscriptMessage[], query: string, limit = 4) {
-  const queryTerms = terms(query.slice(0, 6000))
-  if (!queryTerms.length) return []
+  const queryTerms = terms(query.slice(0, 6000)).slice(0, 128)
+  if (!queryTerms.length || !Number.isFinite(limit) || limit <= 0) return []
   return flashTranscript(messages).flatMap((message, index) => {
-    const words = new Set(terms(message.content!.slice(0, 24_000)))
+    const content = message.content!
+    // Long answers often contain the requested decision near the end.
+    const sample = content.length > 48_000 ? content.slice(0, 24_000) + " " + content.slice(-24_000) : content
+    const words = new Set(terms(sample))
     const score = queryTerms.reduce((hits, term) => hits + Number(words.has(term)), 0)
     return score ? [{ message, index, score }] : []
-  }).sort((a, b) => b.score - a.score || b.index - a.index).slice(0, limit)
+  }).sort((a, b) => b.score - a.score || b.index - a.index).slice(0, Math.min(20, Math.floor(limit)))
     .sort((a, b) => a.index - b.index).map(result => result.message)
 }
 
-function excerpt(message: FlashTranscriptMessage, limit: number) {
+function excerpt(message: FlashTranscriptMessage, limit: number, query = "") {
   const text = message.content!.replace(/\s+/gu, " ").trim()
-  return { id: message.id?.slice(0, 64), role: message.role, text: text.length > limit ? text.slice(0, limit - 1) + "…" : text }
+  let snippet = text
+  if (text.length > limit) {
+    const wanted = new Set(terms(query).slice(0, 128))
+    let matchAt = -1
+    // Keep a relevant passage rather than an unrelated opening paragraph.
+    if (wanted.size) {
+      for (const match of text.matchAll(/[\p{L}\p{N}][\p{L}\p{N}_-]{2,}/gu)) {
+        const normalized = terms(match[0])[0]
+        if (normalized && wanted.has(normalized)) { matchAt = match.index ?? 0; break }
+      }
+    }
+    const start = Math.max(0, Math.min(text.length - limit + 2, matchAt - Math.floor(limit / 3)))
+    const end = Math.min(text.length, start + limit - 2)
+    snippet = (start ? "…" : "") + text.slice(start, end) + (end < text.length ? "…" : "")
+  }
+  return { id: typeof message.id === "string" ? message.id.slice(0, 64) : undefined, role: message.role, text: snippet }
 }
 
 export function buildFlashContext(messages: readonly FlashTranscriptMessage[], question: string) {
@@ -49,7 +67,7 @@ export function buildFlashContext(messages: readonly FlashTranscriptMessage[], q
   if (!transcript.length) return undefined
   const context = {
     decisionsAndCorrections: decisions.map(message => excerpt(message, 180)),
-    relevantEarlierExcerpts: relevant.map(message => excerpt(message, 220)),
+    relevantEarlierExcerpts: relevant.map(message => excerpt(message, 220, question)),
     recentExcerpts: recent.map(message => excerpt(message, 210)),
   }
   let encoded = JSON.stringify(context)

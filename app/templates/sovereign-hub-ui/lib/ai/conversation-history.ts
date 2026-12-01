@@ -43,8 +43,8 @@ export function conversationTransportBudget(input: {
   configuredMessages: number
   configuredChars: number
 }): { maxMessages: number; maxChars: number } {
-  const messages = Math.max(1, Math.floor(input.configuredMessages))
-  const chars = Math.max(1, Math.floor(input.configuredChars))
+  const messages = Number.isFinite(input.configuredMessages) ? Math.max(1, Math.floor(input.configuredMessages)) : 64
+  const chars = Number.isFinite(input.configuredChars) ? Math.max(1, Math.floor(input.configuredChars)) : 180_000
   const adaptiveChars = input.promptLength >= 240_000
     ? 24_000
     : input.promptLength >= 120_000
@@ -62,6 +62,9 @@ export function conversationTransportBudget(input: {
 
 export function boundedConversationHistory<T extends { role: string; content: string }>(history: T[], maxMessages: number, maxChars: number): T[] {
   const kept: T[] = []
+  if (!Number.isFinite(maxMessages) || !Number.isFinite(maxChars) || maxMessages < 1 || maxChars < 1) return kept
+  maxMessages = Math.floor(maxMessages)
+  maxChars = Math.floor(maxChars)
   let remaining = maxChars
   // A huge last assistant answer must not crowd out the user's preceding task.
   const perMessage = Math.max(1, Math.floor(maxChars * .7))

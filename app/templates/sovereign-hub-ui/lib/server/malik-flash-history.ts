@@ -59,8 +59,8 @@ export async function loadFlashHistory(userId: string, input: FlashTurnInput, qu
   const latestLocalImageId = messages.flatMap(message => {
     const media = message.generatedMedia
     return [
-      ...(message.attachments || []).flatMap(attachment => {
-        const id = attachment.url?.split("/").at(-1)
+      ...(Array.isArray(message.attachments) ? message.attachments : []).flatMap(attachment => {
+        const id = typeof attachment?.url === "string" ? attachment.url.split("/").at(-1) : undefined
         return id && verifiedAssets.includes(id) ? [id] : []
       }),
       ...(media?.kind === "image" && media.status === "ready" && media.id && verifiedAssets.includes(media.id) ? [media.id] : []),

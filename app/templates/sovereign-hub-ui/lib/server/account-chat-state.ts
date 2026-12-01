@@ -33,8 +33,13 @@ export async function readAccountChatState(userId: string) {
   }
 
   const envelope = await readPrivateJson<AccountChatStateEnvelope>(storageKey(id), { throwOnReadError: true })
-  if (!envelope || envelope.version !== 1 || !envelope.state || typeof envelope.state !== "object" || Array.isArray(envelope.state)) {
+  if (envelope === null) {
     return { configured: true, savedAt: "", state: null as Record<string, unknown> | null }
+  }
+  if (envelope.version !== 1 || !envelope.state || typeof envelope.state !== "object" || Array.isArray(envelope.state)) {
+    // A corrupted record is not an empty account. Fail closed rather than
+    // letting an empty browser snapshot replace the existing history.
+    throw new Error("INVALID_REMOTE_CHAT_STATE")
   }
 
   return {
