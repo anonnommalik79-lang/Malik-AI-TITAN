@@ -4,6 +4,7 @@ import ts from "typescript"
 import { execFileSync } from "node:child_process"
 import { createRequire } from "node:module"
 import { performance } from "node:perf_hooks"
+import { benchmarkCorpus } from "./omega-evaluation.mjs"
 const require = createRequire(import.meta.url), baseline = "c3e504b8"
 const rootPrefix = "app/templates/sovereign-hub-ui/"
 function loader(ref) {
@@ -23,15 +24,17 @@ const source = fs.readFileSync("scripts/verify-live-intelligence.mjs", "utf8")
 const ast = ts.createSourceFile("fixtures.mjs", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.JS)
 const prompts = {}
 for (const node of ast.statements) if (ts.isVariableStatement(node)) for (const declaration of node.declarationList.declarations) if (["staticPrompts", "dynamicPrompts"].includes(declaration.name.getText(ast))) prompts[declaration.name.getText(ast)] = new Function("return " + declaration.initializer.getText(ast))()
+const corpus = benchmarkCorpus(prompts.staticPrompts, prompts.dynamicPrompts)
 const rows = []
 for (const [name, choose] of [["before", loader(baseline)("lib/ai/web-search-policy.ts").shouldUseWeb], ["after", loader()("lib/ai/web-search-policy.ts").shouldUseWeb]]) {
-  const times = [], errors = []
-  for (let n = 0; n < 30; n++) for (const [list, expected] of [[prompts.staticPrompts, false], [prompts.dynamicPrompts, true]]) for (const prompt of list) {
+  const times = [], errors = new Map()
+  for (let n = 0; n < 30; n++) for (const { prompt, expected } of corpus) {
     const started = performance.now(), actual = choose(prompt); times.push(performance.now() - started)
-    if (!n && actual !== expected) errors.push({ prompt, expected, actual })
+    if (actual !== expected && !errors.has(prompt)) errors.set(prompt, { prompt, expected, actual })
   }
+  const failures = [...errors.values()]
   times.sort((a, b) => a - b)
-  rows.push({ name, corpus: 75, correct: 75 - errors.length, falsePositiveSearches: errors.filter((e) => !e.expected).length, missedDynamicSearches: errors.filter((e) => e.expected).length, p50Ms: times[Math.floor(times.length * .5)], p95Ms: times[Math.floor(times.length * .95)], errors })
+  rows.push({ name, corpus: corpus.length, correct: corpus.length - failures.length, falsePositiveSearches: failures.filter((e) => !e.expected).length, missedDynamicSearches: failures.filter((e) => e.expected).length, p50Ms: times[Math.floor(times.length * .5)], p95Ms: times[Math.floor(times.length * .95)], errors: failures })
 }
 const { EvidenceSearchCache, ProviderCircuits, runLiveSearch } = loader()("lib/live-intelligence/search-engine.ts")
 const fixed = new Date("2026-10-11T13:00:00Z"), clock = () => fixed.getTime()

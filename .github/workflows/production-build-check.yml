@@ -58,25 +58,16 @@ jobs:
 
       - name: Core release regression suite (collect every failure)
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: |
-          node --input-type=module <<'NODE'
-          import fs from 'node:fs'
-          import { spawnSync } from 'node:child_process'
-          const scripts = JSON.parse(fs.readFileSync('package.json','utf8')).scripts
-          const commands = scripts['test:release-core'].split(' && ')
-          const failures = []
-          for (const command of commands) {
-            const match = /^npm run (test:[a-z0-9-]+)$/.exec(command)
-            if (!match || !scripts[match[1]]) throw new Error('Unknown release test command: ' + command)
-          }
-          for (const command of commands) {
-            const name = command.slice('npm run '.length)
-            const result = spawnSync('npm', ['run',name], {stdio:'inherit', timeout:180000})
-            if (result.status !== 0) failures.push({name,status:result.status,signal:result.signal,error:result.error?.message})
-          }
-          console.log('RELEASE CORE SUMMARY: ' + JSON.stringify({total:commands.length,passed:commands.length-failures.length,failures}))
-          if (failures.length) process.exitCode = 1
-          NODE
+        run: node scripts/run-omega-release-evaluation.mjs
+
+      - name: Preserve offline release evaluation
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: omega-release-evaluation
+          path: app/templates/sovereign-hub-ui/.omega-eval/release-report.json
+          if-no-files-found: warn
+          retention-days: 14
 
       - name: Verify attachment UX
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}

@@ -57,3 +57,9 @@ The Phase 2 CI reported 49 of 57 release suites passed. The local Stop endpoint 
 - Proof passports cannot silently discard a required failure at the 40-check boundary. Excess checks are represented conservatively; omitted checks cannot establish full PASS. Non-run commands do not appear as observed operations.
 - Workspace and exported artifacts reject Unicode/case aliases and file-directory path collisions, including the reserved proof-document export path. No execution on the web host was added.
 - Added five offline OMEGA tests and a website executor adapter regression. A real external worker and its isolation have not been provisioned or tested by this change. Production CI still has unrelated failures and remains a release gate. No Render deploy requested.
+
+## Phase 7: evaluation and release evidence
+
+- The release regression gate now emits a versioned JSON report with the exact commit, per-suite outcomes/durations and explicit fail/timeout/interruption/not_run states. GitHub CI publishes the report even when a suite fails; the gate still fails on any unsuccessful suite. Suite totals are not individual test counts or model benchmark scores.
+- Existing deterministic intent benchmark derives the denominator from the actual corpus, rejects duplicate/empty prompts, and records failures observed in any repetition instead of only the first iteration.
+- Four offline tests protect evaluation accounting and corpus integrity. No live API calls, paid dependencies, deployment or claims of independent model-quality measurements. Baseline full CI remains red; the final integration phase must address actual failed suites rather than lowering release standards.
