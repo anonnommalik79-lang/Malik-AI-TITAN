@@ -1490,7 +1490,7 @@ export async function malikGodAnswer(
       prompt: strictPrompt,
       // Speed and code lanes follow what is really being asked: «а третий?»
       // after an overview question is another overview, not small talk.
-      taskPrompt: focus.shapeText,
+      taskPrompt: extractedDocument ? `${requestPrompt}\nRead the supplied document carefully and solve its requested tasks completely. Preserve exact inputs and check the result.` : focus.shapeText,
       systemPrompt: compactSimpleChat
         ? [...routineInstructions, mathEngineInstruction(math)].filter(Boolean).join("\n\n")
         : leanEvidenceChat
@@ -1701,7 +1701,7 @@ export async function malikRescueAnswer(
     reasoningEffort: "low",
     allowCatalog: selection.allowCatalog === true,
     // Do not stream unverified person/date claims before the evidence gate.
-    onToken: format || attribution || freshness.needsSearch || truthNeedsLiveEvidence(focus.searchText) ? undefined : accuracyTokenGate(focus.searchText, options.onToken),
+    onToken: sources.length || format || attribution || freshness.needsSearch || truthNeedsLiveEvidence(focus.searchText) ? undefined : accuracyTokenGate(focus.searchText, options.onToken),
     signal: options.signal,
     wallMs: options.wallMs,
   }).catch((error) => { options.activity?.finish(step, undefined, "failed", error instanceof Error ? error.message : String(error)); throw error })

@@ -54,3 +54,11 @@ test("offset replay and legitimate repeating text are distinct", () => {
   assert.throws(()=>buffer.apply(delta(0,"other")),/conflicts/)
   assert.throws(()=>buffer.apply(delta(13,"gap")),/gap/)
 })
+
+test("ordered stream cannot fall back to ambiguous unsequenced deltas", () => {
+  const buffer = new ChatTextBuffer()
+  buffer.apply({generationId:"turn-a",contentMode:"delta",offset:0,content:"First"})
+  assert.throws(()=>buffer.apply({contentMode:"delta",content:"Other"}),/lost its identity/)
+  assert.throws(()=>buffer.apply({generationId:"turn-b",contentMode:"delta",offset:5,content:"Other"}),/generation mismatch/)
+  assert.equal(buffer.content,"First")
+})

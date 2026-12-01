@@ -100,6 +100,7 @@ export class ChatTextBuffer {
   content = ""
   private generation = ""
   private finished = false
+  private ordered = false
 
   private identify(payload: Record<string, unknown>) {
     if (payload.generationId === undefined) return
@@ -115,7 +116,10 @@ export class ChatTextBuffer {
     const next = payload.content ?? payload.text
     if (typeof next !== "string" || !next) return false
     const old = this.content
+    if (this.ordered && payload.contentMode !== "snapshot" && (payload.offset === undefined || payload.generationId === undefined)) throw new Error("Chat ordered stream lost its identity or offset")
     if (payload.offset !== undefined) {
+      if (payload.generationId === undefined) throw new Error("Chat ordered stream requires generation identity")
+      this.ordered = true
       const offset = payload.offset
       if (payload.contentMode !== "delta" || typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0) throw new Error("Invalid chat stream offset")
       if (offset < old.length) {

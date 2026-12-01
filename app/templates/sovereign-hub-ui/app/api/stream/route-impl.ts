@@ -529,7 +529,7 @@ async function continueUnfinished(answer: { content: string; incomplete: AnswerI
   for (let round = 1; round <= AUTO_CONTINUE_ROUNDS && current.incomplete; round += 1) {
     if (current.incomplete.reason === "budget" || current.incomplete.reason === "stalled") break
     const left = limit - (Date.now() - input.startedAt)
-    const allowance = input.maxOutputTokens ? input.maxOutputTokens - spentTokens : 32_000
+    const allowance = (input.maxOutputTokens ?? 32_000) - spentTokens
     if (left < 45_000 || allowance < 800) break
     input.onProgress?.({ phase: "model", text: ru ? "Ответ большой — следующая модель продолжает с места остановки" : "A long answer — the next model carries on where it stopped" })
     const step = input.activity?.start("Автопродолжение ответа", "model", "malik.continue", { round, reason: current.incomplete.reason })
@@ -551,6 +551,10 @@ async function continueUnfinished(answer: { content: string; incomplete: AnswerI
         wallMs: Math.min(300_000, left - 30_000),
       })
       // A short tail that finishes the answer counts; a short one that leaves it open is no progress.
+      if (!result.content.startsWith(prefix)) {
+        input.activity?.finish(step, undefined, "failed", "Продолжение не совпадает с сохранённым текстом")
+        break
+      }
       const grew = result.content.length - prefix.length
       const progressed = grew >= 20 || (grew >= 0 && !result.incomplete)
       input.activity?.finish(step, { round, characters: grew, incomplete: result.incomplete?.reason || null }, progressed ? "completed" : "failed", progressed ? undefined : "Продолжение не добавило текста")
@@ -822,7 +826,7 @@ async function runSelectedAnswer(
   // An answer the engine had to stop is carried on in the same message by the
   // next strongest model: never «Нажмите «Продолжить»» while time is left.
   if(!fileFormat&&!validateText&&!holdForEvidence&&"incomplete" in answer&&answer.incomplete){
-    const carried=await continueUnfinished({content:answer.content,incomplete:answer.incomplete},{prompt:originalPrompt,allowCatalog:Boolean(selection&&hasMalikProAccess(selection.entitlement.plan)),maxOutputTokens,onToken:streamedLive?streamToken:undefined,activity,signal,startedAt,onProgress})
+    const carried=await continueUnfinished({content:answer.content,incomplete:answer.incomplete},{prompt:originalPrompt,allowCatalog:Boolean(selection&&hasMalikProAccess(selection.entitlement.plan)),maxOutputTokens,activity,signal,startedAt,onProgress})
     const checked = isComputationalQuestion(originalPrompt) ? finalizeAccuracy(carried.content, originalPrompt, answer.sources) : undefined
     answer={...answer,content:checked?.content ?? carried.content,incomplete:carried.incomplete,...(checked ? { accuracy: checked.report } : {})}
   }

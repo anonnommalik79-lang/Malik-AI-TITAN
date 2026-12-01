@@ -77,3 +77,9 @@ The Phase 2 CI reported 49 of 57 release suites passed. The local Stop endpoint 
 - Exact continuation seam matching uses bounded full-answer history and linear suffix matching rather than prematurely accepting a shorter repeated heading. Candidate tracking is incremental and capped; repetitive prefixes use geometric probe expansion. No global fuzzy deletion of legitimate repeated text.
 - Automatic resume initializes the canonical previous text without replaying it to the wire; raw continuation checkpoints retain trailing whitespace. A provider STOP with only repeated material cannot turn an incomplete answer into a successful one. Two no-progress replay rounds stop the loop, and the outer route does not restart a stalled or exhausted-budget answer.
 - Added seven pure regression tests and a MAX provider fixture covering replay-only STOP and the no-replay resume contract. Live long-answer completion must still be verified after deployment. No file removed without evidence of being unused.
+
+## Cross-layer continuation and evidence publication
+
+- Keep outer automatic continuation tokens off the wire until the authoritative answer is assembled, preserving the live first-pass stream. Reject a resumed result that changes the original prefix. Do not grant a fresh 32k allowance per round.
+- Give extracted document tasks substantive routing rather than a generic short-chat task shape; hold sourced rescue drafts for validation. Invalid upstream stream JSON is a visible interruption, not a silently dropped token. An ordered transport cannot downgrade to unsequenced deltas.
+- Update the liveness fixture to honor explicit emitResumedPrefix=false and preserve significant whitespace; add divergent-resume, exhausted-budget, stalled and ordered-identity regressions. No assertion waived. External provider capacity and live reproduction remain unverified.

@@ -593,7 +593,7 @@ export function parseStreamLine(protocol: Protocol, line: string): StreamEvent |
   if (!raw || raw.startsWith(":") || raw.startsWith("event:")) return null
   if (raw === "[DONE]") return { text: "", activity: false, terminal: true }
   let event: any
-  try { event = JSON.parse(raw) } catch { return null }
+  try { event = JSON.parse(raw) } catch { return { text: "", activity: false, error: "Malformed provider stream data" } }
   if (protocol === "anthropic") {
     if (event?.type === "message_stop") return { text: "", activity: false, terminal: true }
     if (event?.type === "content_block_delta") {
@@ -1348,7 +1348,8 @@ export async function raceStrongFirst(options: RaceOptions): Promise<RaceResult>
     })
   } catch (error) {
     if (options.signal?.aborted || !reserve.length) throw error
-    const remaining = Math.max(1_000, options.totalMs - (Date.now() - startedAt))
+    const remaining = options.totalMs - (Date.now() - startedAt)
+    if (remaining <= 0) throw error
     console.warn("[MALIK_MAX] elite exhausted; activating reserve", JSON.stringify({
       elite: elite.length, reserve: reserve.length, remainingMs: remaining,
     }))
