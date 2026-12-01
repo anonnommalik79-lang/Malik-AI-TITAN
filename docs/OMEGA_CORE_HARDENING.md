@@ -18,3 +18,10 @@ This change modifies the existing runtime rather than creating a second producti
 6. Remove legacy modules only after import/reference audit and regression coverage. No production data deletion in this phase.
 
 No additional paid service is required for this patch. Live provider behavior, database outage recovery and production reliability have not been verified by the isolated tests.
+
+## Phase 2: persistence invariants and cleanup
+
+- Removed the unused process-local queue module (index, worker and type files) and the no-op chat-persistence stub. GitHub code search found only self/internal references; the active background chat store remains in use. The full build must validate the removal.
+- Checkpoint reconciliation preserves the longest compatible prefix, rejects divergent pending content, prevents terminal-state regression, and rechecks an expired lease against the current CAS revision. Final confirmed content can intentionally replace draft text.
+- Private JSON reads prefer bounded streaming rather than allocating a complete S3 object before validating its size.
+- Added three real-store memory regression tests. Durable database race simulation and live recovery remain required. Legacy cloud fallback is not a distributed CAS worker.

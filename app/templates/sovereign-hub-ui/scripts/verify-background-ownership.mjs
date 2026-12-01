@@ -119,6 +119,40 @@ await check("large completed background turns cannot exhaust free Render RAM", a
   assert.equal((await store.readBackgroundChatTurn(pendingId)).status, "pending", "active work is never evicted")
 })
 
+await check("concurrent local checkpoints never truncate a longer prefix", async () => {
+  const turnId = randomUUID()
+  await store.startBackgroundChatTurn(turnId, "omega-test")
+  await Promise.all([
+    store.checkpointBackgroundChatTurn(turnId, { content: "Full prefix with evidence" }),
+    store.checkpointBackgroundChatTurn(turnId, { content: "Full prefix" }),
+  ])
+  assert.equal((await store.readBackgroundChatTurn(turnId)).content, "Full prefix with evidence")
+  await store.failBackgroundChatTurn(turnId, "interrupted", undefined, "Full prefix")
+  assert.equal((await store.readBackgroundChatTurn(turnId)).content, "Full prefix with evidence")
+})
+
+await check("divergent pending checkpoints cannot mix different answers", async () => {
+  const turnId = randomUUID()
+  await store.startBackgroundChatTurn(turnId, "omega-test")
+  await store.checkpointBackgroundChatTurn(turnId, { content: "Answer A" })
+  await assert.rejects(store.checkpointBackgroundChatTurn(turnId, { content: "Answer B" }), /BACKGROUND_STORAGE_UNAVAILABLE/)
+  assert.equal((await store.readBackgroundChatTurn(turnId)).content, "Answer A")
+  await store.completeBackgroundChatTurn(turnId, { content: "Authoritative final answer" })
+  assert.equal((await store.readBackgroundChatTurn(turnId)).content, "Authoritative final answer")
+})
+
+await check("completion cannot be overwritten by a concurrent late checkpoint", async () => {
+  const turnId = randomUUID()
+  await store.startBackgroundChatTurn(turnId, "omega-test")
+  await Promise.all([
+    store.completeBackgroundChatTurn(turnId, { content: "Final answer" }),
+    store.checkpointBackgroundChatTurn(turnId, { content: "Old prefix" }),
+  ])
+  const final = await store.readBackgroundChatTurn(turnId)
+  assert.equal(final.status, "complete")
+  assert.equal(final.content, "Final answer")
+})
+
 await check("cloud recovery reads obey the same memory limits as completed writes", async () => {
   const objects = new Map()
   load("lib/server/shared-private-s3-client.ts").sharedPrivateS3Client = () => ({ send: async (command) => {
