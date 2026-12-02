@@ -708,23 +708,16 @@ function isProcessingStatus(status: InlineMediaGenerationStatus) {
   return status === "queued" || status === "thinking" || status === "generating" || status === "rendering"
 }
 
-function mediaProgress(media: InlineMediaGeneration) {
-  if (media.status === "ready") return 100
-  if (media.status === "failed") return 100
-  if (typeof media.progress === "number") return Math.min(96, Math.max(4, media.progress))
-  if (media.status === "queued") return 8
-  if (media.status === "thinking") return 22
-  if (media.status === "generating") return 52
-  if (media.status === "rendering") return 78
-  return 18
-}
-
 function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) {
   const isVideo = media.kind === "video"
   const [liveMedia, setLiveMedia] = useState(media)
   const [pollHint, setPollHint] = useState<string>("")
   // A finished file the player cannot open is not hidden behind a black box.
   const [playFailed, setPlayFailed] = useState(false)
+  const [metadata, setMetadata] = useState<{ duration: number; height: number } | null>(null)
+  const [linkCopied, setLinkCopied] = useState(false)
+  const [posterFailed, setPosterFailed] = useState(false)
+  useEffect(() => { setMetadata(null); setPlayFailed(false); setLinkCopied(false); setPosterFailed(false) }, [media.id, media.url, media.thumbnailUrl])
 
   useEffect(() => {
     setLiveMedia(media)
@@ -770,7 +763,7 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
           return
         }
 
-        const nextStatus = String(payload?.status || "").toLowerCase(); if (nextStatus === "queued" || nextStatus === "thinking" || nextStatus === "generating" || nextStatus === "rendering") { setLiveMedia((previous) => ({ ...previous, status: nextStatus as InlineMediaGenerationStatus, progress: nextStatus === "queued" ? 8 : nextStatus === "thinking" ? 22 : nextStatus === "generating" ? 52 : 78 })) }; setPollHint("Видео ещё рендерится. Malik AI проверяет статус автоматически.")
+        const nextStatus = String(payload?.status || "").toLowerCase(); if (nextStatus === "queued" || nextStatus === "thinking" || nextStatus === "generating" || nextStatus === "rendering") { setLiveMedia((previous) => ({ ...previous, status: nextStatus as InlineMediaGenerationStatus, progress: undefined, indeterminate: true })) }; setPollHint("Видео ещё рендерится. Malik AI проверяет статус автоматически.")
       } catch {
         if (!cancelled) setPollHint("Статус видео проверяется. Провайдер может отвечать с задержкой.")
       }
@@ -789,10 +782,8 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
 
   const url = liveMedia.url || liveMedia.thumbnailUrl || ""
   const isFailed = liveMedia.status === "failed"
-  const isProcessing = isProcessingStatus(liveMedia.status)
   const realVideo = isVideo && liveMedia.status === "ready" && isRealVideoUrl(url)
   const previewImage = Boolean(url) && !isVideo && (isDataSvgUrl(url) || isImageLikeUrl(url))
-  const progress = isVideo && liveMedia.status === "ready" && !realVideo ? 82 : mediaProgress(liveMedia)
 
   // Photo generation has its own clean, no-glass experience. The moving photo
   // field stays alive until the browser has actually loaded the final image;
@@ -818,138 +809,128 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
     )
   }
 
-  const statusLabel: Record<InlineMediaGenerationStatus, string> = {
-    queued: "Очередь",
-    thinking: "Понимаю идею",
-    generating: isVideo ? "Генерирую видео" : "Генерирую изображение",
-    rendering: isVideo ? "Рендерю видео" : "Собираю финальный кадр",
-    ready: realVideo ? "Готово" : isVideo ? "Рендерю видео" : "Готово",
-    failed: "Ошибка генерации",
+
+  const motion = liveMedia.provider === "Malik Motion"
+  const waiting = liveMedia.status === "queued"
+  const planning = liveMedia.status === "thinking"
+  const generating = liveMedia.status === "generating"
+  const pending = !realVideo && !isFailed
+  const stopped = isFailed && /остановлено пользователем/i.test(liveMedia.error || "")
+  const title = realVideo ? "Видео готово" : stopped ? "Генерация остановлена" : isFailed ? "Не удалось создать видео" : waiting ? "Ожидаю свободный рендер" : planning ? "Подготовка видео" : "Создание видео"
+  // The synchronous Malik Motion API does not expose separate code, scene or
+  // encoding events. Do not invent completion checks or numeric progress.
+  const steps = motion
+    ? ["Запрос принят", "Подготовка сцен и рендер", "Готовый видеофайл"]
+    : ["Запрос принят", "Подготовка видео", "Рендер", "Готовый видеофайл"]
+  const active = realVideo ? steps.length : waiting ? 0 : motion ? 1 : planning || generating ? 1 : 2
+  const poster = !posterFailed && isImageLikeUrl(liveMedia.thumbnailUrl) ? liveMedia.thumbnailUrl : undefined
+  const seconds = metadata && Number.isFinite(metadata.duration) ? Math.floor(metadata.duration) : null
+  const duration = seconds === null ? "" : Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
+  const shareVideo = async () => {
+    try {
+      const absolute = new URL(url, window.location.href).href
+      if (navigator.share) {
+        await navigator.share({ title: "Видео Malik AI", url: absolute })
+      } else {
+        await navigator.clipboard.writeText(absolute)
+        setLinkCopied(true)
+      }
+    } catch { /* User may cancel sharing or deny clipboard permission. */ }
   }
 
-  const headline = isFailed ? "Генерация не завершилась" : liveMedia.provider === "Malik Motion" && liveMedia.status === "queued" ? "Ожидаю свободный рендер" : isVideo
-    ? realVideo
-      ? "Видео готово"
-      : liveMedia.status === "ready"
-        ? "Видео ещё рендерится"
-        : "Видео создаётся"
-    : liveMedia.status === "ready"
-      ? "Изображение готово"
-      : "Изображение создаётся"
-
-  const subline = isFailed
-    ? liveMedia.error || "Провайдер не вернул готовый результат."
-    : realVideo
-      ? "Финальный mp4/webm получен и готов к просмотру."
-      : isVideo && liveMedia.status === "ready"
-        ? "AWS ещё готовит финальный mp4. Карточка автоматически ждёт настоящий videoUrl."
-        : isProcessing
-          ? liveMedia.provider === "Malik Motion" && liveMedia.status === "queued" ? "Движок занят. Автоматически проверяю свободный слот." : pollHint || "Генератор работает внутри чата. Когда видео будет готово, карточка обновится."
-          : "Результат подготовлен внутри чата."
-
   return (
-    <div className="relative w-full max-w-[720px] overflow-hidden rounded-[2rem] border border-white/10 bg-[#050816]/88 p-3 shadow-[0_30px_120px_rgba(0,0,0,.52)] backdrop-blur-2xl">
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_18%_10%,rgba(228, 187, 94,.20),transparent_34%),radial-gradient(circle_at_82%_82%,rgba(217, 174, 69,.22),transparent_40%),linear-gradient(135deg,rgba(255,255,255,.07),transparent_45%)]" />
-      <div className="pointer-events-none absolute inset-0 opacity-[0.09] [background-image:linear-gradient(to_right,rgba(255,255,255,.22)_1px,transparent_1px),linear-gradient(to_bottom,rgba(255,255,255,.22)_1px,transparent_1px)] [background-size:36px_36px]" />
+    <section data-malik-video-motion="1" data-video-state={realVideo ? "ready" : liveMedia.status}
+      aria-label="Генерация видео" aria-busy={pending}
+      className="malik-video-card w-full min-w-0 max-w-[720px] text-white">
+      <div className="mb-3 flex min-w-0 items-center gap-2.5">
+        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/15 bg-[#171717]">
+          {realVideo ? <Check className="h-4 w-4" /> : isFailed ? <X className="h-4 w-4" /> : <Video className="h-4 w-4" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p role="status" className="text-sm font-semibold leading-5">{title}</p>
+          <p className="truncate text-xs text-zinc-400">{liveMedia.provider || "Malik AI"}{motion ? " · Skia / FFmpeg" : ""}</p>
+        </div>
+      </div>
 
-      <div className="relative overflow-hidden rounded-[1.55rem] border border-white/10 bg-black/55">
-        <div className={cn("w-full", isVideo ? "aspect-video" : "aspect-square")}>
-          {realVideo ? (
-            <video
-              key={url}
-              src={url}
-              poster={liveMedia.thumbnailUrl}
-              controls
-              playsInline
-              preload="metadata"
+      {isFailed ? (
+        <div role="alert" className="rounded-2xl border border-white/10 bg-[#111111] px-4 py-3 text-sm leading-6 text-zinc-300">
+          {liveMedia.error || "Генератор не вернул видеофайл."}
+        </div>
+      ) : realVideo ? (
+        <>
+          <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-black">
+            <video key={url} src={url} poster={poster} controls playsInline preload="metadata"
               onError={() => setPlayFailed(true)}
-              onLoadedMetadata={() => setPlayFailed(false)}
-              className="h-full w-full rounded-[1.55rem] bg-black object-contain"
-            />
-          ) : previewImage ? (
-            <img
-              src={url}
-              alt={isVideo ? "Video storyboard preview" : liveMedia.prompt || "Generated media"}
-              className="h-full w-full rounded-[1.55rem] bg-black object-contain"
-            />
+              onLoadedMetadata={(event) => {
+                setPlayFailed(false)
+                setMetadata({ duration: event.currentTarget.duration, height: event.currentTarget.videoHeight })
+              }}
+              className="block max-h-[65dvh] min-h-[110px] w-full bg-black object-contain" />
+            {!playFailed && <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-center gap-1.5 text-[11px] text-white">
+              <span className="rounded-md bg-black/75 px-2 py-1">{/\.mp4(?:[?#]|$)/i.test(url) ? "MP4" : /\.webm(?:[?#]|$)/i.test(url) ? "WEBM" : "Видео"}</span>
+              {!!metadata?.height && <span className="rounded-md bg-black/75 px-2 py-1">{metadata.height}p</span>}
+              {duration && <span className="ml-auto rounded-md bg-black/75 px-2 py-1 tabular-nums">{duration}</span>}
+            </div>}
+          </div>
+          {playFailed && <p role="alert" className="mt-2 text-sm text-zinc-400">Плеер не смог открыть файл. <a href={url} target="_blank" rel="noopener noreferrer" className="underline">Открыть видео отдельно</a>.</p>}
+          <div className="mt-3 flex flex-wrap items-center gap-2">
+            <a href={url} download={motion ? "malik-motion.mp4" : undefined} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-3.5 text-xs font-semibold text-black">
+              <Download className="h-4 w-4" /> Скачать
+            </a>
+            <button type="button" onClick={() => void shareVideo()} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 px-3.5 text-xs font-medium text-zinc-100 hover:bg-white/5">
+              {linkCopied ? <Check className="h-4 w-4" /> : <Share className="h-4 w-4" />} {linkCopied ? "Ссылка скопирована" : "Поделиться"}
+            </button>
+          </div>
+        </>
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#111111]">
+          {poster ? (
+            <img src={poster} alt="Кадр будущего видео" onError={() => setPosterFailed(true)} className="block aspect-video w-full object-cover" />
           ) : (
-            <div className="relative flex h-full w-full items-center justify-center overflow-hidden rounded-[1.55rem] bg-[#050507]">
-              <div className="absolute h-56 w-56 rounded-full bg-cyan-400/18 blur-[70px]" />
-              <div className="absolute h-80 w-80 rounded-full bg-violet-500/16 blur-[90px]" />
-              <div className="absolute inset-8 rounded-[2rem] border border-white/10 bg-white/[0.035]" />
-              <div className="relative z-10 flex max-w-[320px] flex-col items-center px-6 text-center">
-                <div className="grid h-16 w-16 place-items-center rounded-2xl border border-white/15 bg-white/[0.06] shadow-[0_0_45px_rgba(217, 174, 69,.22)] backdrop-blur-xl">
-                  {isFailed ? (
-                    <X className="h-7 w-7 text-red-100" />
-                  ) : isProcessing ? (
-                    <Loader2 className="h-7 w-7 animate-spin text-cyan-100" />
-                  ) : isVideo ? (
-                    <Video className="h-7 w-7 text-cyan-100" />
-                  ) : (
-                    <ImageIcon className="h-7 w-7 text-cyan-100" />
-                  )}
-                </div>
-                <p className="mt-4 text-xs font-black uppercase tracking-[0.22em] text-white/70">
-                  Malik AI {isVideo ? "Video" : "Image"}
-                </p>
-                <p className="mt-2 text-sm leading-6 text-zinc-400">{subline}</p>
+            <div className="malik-video-preview relative flex aspect-[2.5/1] min-h-[94px] items-center justify-center overflow-hidden border-b border-white/10 bg-[#0b0b0b]" aria-hidden="true">
+              <div className="malik-video-orbit" />
+              <div className="relative flex flex-col items-center gap-2 text-zinc-300">
+                <Video className="h-6 w-6" />
+                <span className="text-[10px] font-medium tracking-[0.14em]">MALIK MOTION</span>
               </div>
             </div>
           )}
-        </div>
-
-        {!isFailed && !realVideo && (
-          <div className="absolute inset-x-3 bottom-3 rounded-2xl border border-white/10 bg-black/68 p-3 backdrop-blur-xl">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <p className="truncate text-xs font-black uppercase tracking-[0.18em] text-white">{statusLabel[liveMedia.status]}</p>
-                <p className="mt-1 truncate text-[11px] text-zinc-500">
-                  {liveMedia.provider || (isVideo ? "Bedrock / Runway / Luma" : "Media API")}{!liveMedia.indeterminate && ` · ${Math.round(progress)}%`}
-                </p>
+          <div className="space-y-4 p-3.5 sm:p-4">
+            <div>
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold">{waiting ? "В очереди" : "Генерация видео…"}</span>
+                <Loader2 className="malik-video-spinner h-4 w-4 shrink-0 text-zinc-300" aria-hidden="true" />
               </div>
-              {isProcessing ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-cyan-200" /> : <Sparkles className="h-4 w-4 shrink-0 text-cyan-200" />}
+              <div role="progressbar" aria-label="Видео создаётся, точный процент неизвестен" className="h-1 overflow-hidden rounded-full bg-white/10">
+                <div className="malik-video-indeterminate h-full w-1/3 rounded-full bg-zinc-200" />
+              </div>
             </div>
-            {!liveMedia.indeterminate && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
-              <div className="h-full rounded-full bg-gradient-to-r from-cyan-300 via-violet-300 to-fuchsia-300 transition-all duration-700" style={{ width: `${progress}%` }} />
-            </div>}
+            <div className="flex items-start" aria-label="Этапы создания видео">
+              {steps.map((step, index) => (
+                <div key={step} className="relative flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
+                  {index > 0 && <div className={cn("absolute right-1/2 top-[11px] h-px w-full", index <= active ? "bg-zinc-500" : "bg-white/10")} />}
+                  <span aria-current={index === active ? "step" : undefined} className={cn("relative z-10 grid h-6 w-6 place-items-center rounded-full border text-[10px] tabular-nums", index < active ? "border-zinc-200 bg-zinc-200 text-black" : index === active ? "border-zinc-300 bg-[#171717] text-white" : "border-zinc-700 bg-[#111111] text-zinc-500")}>
+                    {index < active ? <Check className="h-3 w-3" /> : index + 1}
+                  </span>
+                  <span className={cn("px-1 text-[10px] leading-4 sm:text-xs", index <= active ? "text-zinc-200" : "text-zinc-500")}>{step}</span>
+                </div>
+              ))}
+            </div>
+            <div className="rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-xs leading-5 text-zinc-400">
+              {waiting ? "Ожидаю доступный слот рендера." : pollHint || (motion ? "Движок обрабатывает сцены и собирает видео. Результат появится здесь." : "Генератор обрабатывает запрос. Результат появится здесь.")}
+            </div>
           </div>
-        )}
-      </div>
-
-      {realVideo && playFailed ? (
-        <p className="relative mt-3 rounded-2xl border border-amber-300/25 bg-amber-300/[0.07] px-4 py-3 text-sm leading-6 text-amber-50" role="alert">
-          Видео создано, но этот плеер не смог его открыть.{" "}
-          <a href={url} target="_blank" rel="noreferrer noopener" className="font-semibold underline underline-offset-4">Открыть файл</a>
-          {" "}или откройте раздел «Генерация видео».
-        </p>
-      ) : null}
-
-      <div className="relative mt-3 rounded-[1.25rem] border border-white/10 bg-black/35 p-4">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
-          <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.045] px-3 py-1.5 text-[10px] font-black uppercase tracking-[0.18em] text-white/65">
-            {isVideo ? <Video className="h-3.5 w-3.5 text-cyan-200" /> : <ImageIcon className="h-3.5 w-3.5 text-cyan-200" />}
-            {isVideo ? "Video generation" : "Image generation"}
-          </span>
-          <span className={cn(
-            "rounded-full px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.16em]",
-            realVideo ? "bg-emerald-300/12 text-emerald-100" : isFailed ? "bg-red-400/12 text-red-100" : liveMedia.status === "ready" ? "bg-violet-300/12 text-violet-100" : "bg-cyan-300/12 text-cyan-100",
-          )}>
-            {statusLabel[liveMedia.status]}
-          </span>
         </div>
-
-        <p className="text-sm font-bold text-white">{headline}</p>
-        <p className="mt-1 text-xs leading-5 text-zinc-400">{subline}</p>
-        <p className="mt-3 line-clamp-3 text-sm leading-6 text-zinc-300">{liveMedia.prompt}</p>
-
-        {realVideo ? (
-          <div className="mt-3 flex flex-wrap gap-2">
-            <a href={url} target="_blank" rel="noreferrer" className="rounded-xl bg-white px-4 py-2 text-xs font-black text-black transition hover:bg-zinc-200">Открыть результат</a>
-            <button type="button" onClick={() => navigator.clipboard?.writeText(url)} className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-2 text-xs font-black text-zinc-300 transition hover:bg-white/10">Copy link</button>
-          </div>
-        ) : null}
-      </div>
-    </div>
+      )}
+      <style jsx>{`
+        .malik-video-orbit { position: absolute; width: 150px; height: 150px; border: 1px solid #303030; border-radius: 50%; border-top-color: #bcbcbc; border-right-color: #606060; animation: malik-video-spin 3s linear infinite; opacity: .65; }
+        .malik-video-spinner { animation: malik-video-spin 1.3s linear infinite; }
+        .malik-video-indeterminate { animation: malik-video-sweep 2s ease-in-out infinite; }
+        @keyframes malik-video-spin { to { transform: rotate(360deg); } }
+        @keyframes malik-video-sweep { 0% { transform: translateX(-105%); } 100% { transform: translateX(405%); } }
+        @media (prefers-reduced-motion: reduce) { .malik-video-orbit, .malik-video-spinner, .malik-video-indeterminate { animation: none; } }
+      `}</style>
+    </section>
   )
 }
 
