@@ -2,11 +2,11 @@ type Lang = "ru" | "kk" | "en"
 
 const briefs = {
   ton: {
-    kind: "blackhole",
+    kind: "ton",
     titles: {
-      ru: ["TON 618", "Аккреционный диск", "Горизонт событий"],
-      kk: ["TON 618", "Аккрециялық диск", "Оқиғалар көкжиегі"],
-      en: ["TON 618", "Accretion disk", "Event horizon"],
+      ru: ["TON 618", "Аккреционный диск", "Гравитационная линза", "Свет у края тени", "Солнечная система", "Тень TON 618"],
+      kk: ["TON 618", "Аккрециялық диск", "Гравитациялық линза", "Көлеңке шетіндегі жарық", "Күн жүйесі", "TON 618 көлеңкесі"],
+      en: ["TON 618", "Accretion disk", "Gravitational lens", "Light at the edge", "Solar System", "The shadow of TON 618"],
     },
   },
   magnetar: {
@@ -51,6 +51,14 @@ const briefs = {
   },
 } as const
 
+const scaleLabels = {
+  ru: ["Тень TON 618 и орбита Нептуна", "Орбиты показаны с увеличением"],
+  kk: ["TON 618 көлеңкесі және Нептун орбитасы", "Орбиталар үлкейтіліп көрсетілген"],
+  en: ["TON 618's shadow and Neptune's orbit", "Planetary orbits enlarged"],
+} as const
+
+const shotTransitions = ["fade", "fade", "flash", "wipe", "fade", "fade"] as const
+
 export function localMotionProgram(prompt: string) {
   const lang: Lang = /[әғқңөұүһі]|бейне|жаса/iu.test(prompt) ? "kk" : /[а-яё]/iu.test(prompt) ? "ru" : "en"
   const subject = /\bton\s*[-–]?\s*618\b/iu.test(prompt) ? "ton"
@@ -65,7 +73,13 @@ export function localMotionProgram(prompt: string) {
   const product = subject === "ad" ? /[«"“]([^»"”\r\n]{1,36})[»"”]/u.exec(prompt)?.[1] : undefined
   return {
     audio: /без\s+(?:музыки|звука)|\b(?:mute|no (?:music|sound)|silent)\b|дыбыссыз/iu.test(prompt)
-      ? "silent" as const : subject === "ad" ? "bright" as const : subject === "football" ? "pulse" as const : "ambient" as const,
-    scenes: titles[lang].map((caption, shot) => ({ caption: shot === 1 && product ? product : caption, kind, shot })),
+      ? "silent" as const : subject === "ton" ? "cinematic" as const : subject === "ad" ? "bright" as const : subject === "football" ? "pulse" as const : "ambient" as const,
+    scenes: titles[lang].map((caption, shot) => ({
+      caption: shot === 1 && product ? product : caption,
+      kind,
+      shot,
+      ...(subject === "ton" ? { transition: shotTransitions[shot] } : {}),
+      ...(subject === "ton" && shot === 4 ? { labels: scaleLabels[lang] } : {}),
+    })),
   }
 }

@@ -11,40 +11,14 @@ import numpy as np
 import skia
 import imageio_ffmpeg
 
+from motion_draw import FONT, disc, ellipse, glow, line, paint, rect, rgb, ring, text, wrap
+from motion_fx import EFFECTS, ton_frame
+
 W,H=720,1280
 # Free Render has 0.15 vCPU; budget the number and size of drawn frames.
 DRAW_W,DRAW_H=360,640
-MAX_FRAMES=300
+MAX_FRAMES=360
 TAU=math.tau
-FONT=skia.Typeface.MakeFromName("DejaVu Sans",skia.FontStyle.Bold()) or skia.Typeface.MakeDefault()
-def rgb(h):
-    return skia.Color(int(h[0:2],16),int(h[2:4],16),int(h[4:6],16))
-def paint(h,alpha=255,stroke=0):
-    p=skia.Paint(Color=rgb(h),AntiAlias=True);p.setAlpha(int(max(0,min(255,alpha))))
-    if stroke:p.setStyle(skia.Paint.kStroke_Style);p.setStrokeWidth(stroke)
-    return p
-def disc(c,x,y,r,h,a=255):c.drawCircle(x,y,max(0,r),paint(h,a))
-def ring(c,x,y,r,h,a=255,w=2):c.drawCircle(x,y,r,paint(h,a,w))
-def rect(c,x,y,w,h,col,a=255):c.drawRect(skia.Rect.MakeXYWH(x,y,w,h),paint(col,a))
-def line(c,x,y,X,Y,h,a=255,w=2):c.drawLine(x,y,X,Y,paint(h,a,w))
-def ellipse(c,x,y,rx,ry,col,a=255,w=0):
-    c.drawOval(skia.Rect.MakeXYWH(x-rx,y-ry,2*rx,2*ry),paint(col,a,w))
-def glow(c,x,y,r,col,alpha=255):
-    p=skia.Paint(AntiAlias=True)
-    p.setShader(skia.GradientShader.MakeRadial((x,y),r,[rgb(col),skia.ColorTRANSPARENT]));p.setAlpha(alpha)
-    c.drawCircle(x,y,r,p)
-def text(c,s,x,y,size,col="FFFFFF",width=650):
-    font=skia.Font(FONT,size)
-    measured=font.measureText(s)
-    if measured>width:font.setSize(size*width/measured)
-    c.drawString(s,x-font.measureText(s)/2,y,font,paint(col))
-def wrap(s,maxchars=22):
-    out=[]; cur=""
-    for w in s.split():
-        if cur and len(cur)+len(w)+1>maxchars:out.append(cur);cur=w
-        else:cur=(cur+" "+w).strip()
-    if cur:out.append(cur)
-    return out[:4]
 def stars(c,t,seed):
     q=random.Random(seed)
     for i in range(150):
@@ -146,7 +120,7 @@ def scale_around(c, zoom, x, y):
     c.translate(-x, -y)
 
 
-def storyboard(c, scene, u, t, seed):
+def storyboard(c, scene, u, t, seed, art_only):
     c.clear(rgb(scene["background"]))
     ease = u * u * (3 - 2 * u)
     camera = scene.get("camera")
@@ -172,6 +146,9 @@ def storyboard(c, scene, u, t, seed):
         c.translate(x, y)
         c.rotate(obj.get("rotation", 0) + obj.get("spin", 0) * u)
         typ = obj["type"]
+        if typ == "text" and art_only:
+            c.restore()
+            continue
         if typ == "circle":
             disc(c, 0, 0, w / 2, col, alpha)
         elif typ == "ellipse":
@@ -214,10 +191,12 @@ def storyboard(c, scene, u, t, seed):
             c.drawCircle(0, 0, r, p)
         elif typ == "wave":
             wave_trace(c, 0, 0, w, h, col, alpha, t * 3)
+        elif typ in EFFECTS:
+            EFFECTS[typ](c, w, h, col, alpha, t, u, obj.get("count", 24), seed + index)
         c.restore()
 
 
-def frame(surface, scene, idx, t, u, total, transition=0):
+def frame(surface, scene, idx, t, u, transition=0, art_only=False):
     c = surface.getCanvas()
     c.clear(rgb("080E1B"))
     c.save()
@@ -225,7 +204,9 @@ def frame(surface, scene, idx, t, u, total, transition=0):
     kind = scene["kind"]
     shot = scene.get("shot")
     if kind == "storyboard":
-        storyboard(c, scene, u, t, idx + 11)
+        storyboard(c, scene, u, t, idx + 11, art_only)
+    elif kind == "ton":
+        ton_frame(c, shot, t, u, scene["caption"], scene.get("labels", []), art_only)
     elif shot is None:
         if kind == "football":
             football(c, t, u, idx + 11)
@@ -253,7 +234,13 @@ def frame(surface, scene, idx, t, u, total, transition=0):
             c.restore()
         text(c, scene["caption"], W / 2, 1050, 46)
     if transition:
-        rect(c, 0, 0, W, H, "07080D", transition)
+        style = scene.get("transition", "fade")
+        if style == "wipe":
+            rect(c, 0, 0, W * transition / 225, H, "07080D")
+        elif style == "flash":
+            rect(c, 0, 0, W, H, "CECFFF", transition * .55)
+        elif style != "cut":
+            rect(c, 0, 0, W, H, "07080D", transition)
     c.restore()
     return surface.makeImageSnapshot().toarray(colorType=skia.ColorType.kRGBA_8888_ColorType)
 
@@ -262,7 +249,7 @@ def audio(path, seconds, style, cuts):
     rate = 24000
     t = np.arange(int(rate * seconds)) / rate
     fade = np.clip(np.minimum(t / .2, (seconds - t) / .35), 0, 1)
-    roots = {"ambient": 55, "pulse": 65.41, "bright": 130.81}
+    roots = {"ambient": 55, "pulse": 65.41, "bright": 130.81, "cinematic": 55}
     root = roots.get(style, 0)
     pcm = np.zeros_like(t)
     if root:
@@ -272,6 +259,13 @@ def audio(path, seconds, style, cuts):
         for cut in cuts:
             hit = np.maximum(t - cut, 0)
             pcm += .08 * (t >= cut) * np.exp(-hit * 6) * np.sin(TAU * root * 3 * hit)
+    if style == "cinematic":
+        notes = [110, 130.81, 146.83, 164.81, 146.83, 130.81]
+        for idx, (start, stop) in enumerate(zip([0, *cuts], [*cuts, seconds])):
+            phase = np.clip((t - start) / (stop - start), 0, 1)
+            envelope = np.sin(np.pi * phase) ** 2
+            pcm += .055 * envelope * np.sin(TAU * notes[idx % len(notes)] * t)
+            pcm += .025 * envelope * np.sin(TAU * notes[idx % len(notes)] * 1.5 * t)
     with wave.open(str(path), "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
@@ -285,17 +279,26 @@ def event(stage):
 
 def inspect_frames(surface, scenes, times, preview):
     event("executing")
+    previous_art = None
     for idx, scene in enumerate(scenes):
         start, stop = times[idx:idx + 2]
         try:
-            samples = [frame(surface, scene, idx, start + (stop - start) * u, u, len(scenes))[::4, ::4, :3].copy()
+            samples = [frame(surface, scene, idx, start + (stop - start) * u, u, art_only=True)[::4, ::4, :3].copy()
                        for u in (.2, .5, .8)]
         except (ValueError, KeyError, TypeError, RuntimeError) as error:
             raise ValueError(f"MOTION_SCENE: shot {idx + 1}: {error}") from error
         meaningful = any(np.any(sample.std(axis=(0, 1)) > 2.5) for sample in samples)
         if not meaningful:
             raise ValueError(f"MOTION_SCENE: shot {idx + 1} is visually blank")
+        if scene["kind"] in {"storyboard", "ton"}:
+            # Measure the pictures with the captions removed.
+            art = np.stack(samples).astype(np.int16)
+            comparable = previous_art is not None and np.mean(np.abs(previous_art - art)) < 3
+            if comparable:
+                raise ValueError(f"MOTION_SCENE: shot {idx + 1} repeats the previous composition. Change the subject framing or action, not just the caption")
+            previous_art = art
         if idx == 0:
+            frame(surface, scene, idx, (start + stop) / 2, .5)
             surface.makeImageSnapshot().save(str(preview), skia.kPNG)
     event("preview")
 
@@ -319,7 +322,7 @@ def main():
     if not 1 <= len(scenes) <= 8 or not 4 <= duration <= 30:
         raise ValueError("Invalid duration/scenes")
     for scene in scenes:
-        if scene["kind"] not in {"blackhole", "magnetar", "orbit", "football", "graphic", "storyboard", "wave", "ad"}:
+        if scene["kind"] not in {"blackhole", "magnetar", "orbit", "football", "graphic", "storyboard", "wave", "ad", "ton"}:
             raise ValueError("Invalid scene")
         if not 1 <= len(scene["caption"]) <= 100:
             raise ValueError("Invalid caption")
@@ -359,7 +362,7 @@ def main():
             u = (t - start) / (end - start)
             edge = min(t - start if idx else 1, end - t if idx + 1 < len(scenes) else 1)
             transition = int(225 * (1 - min(1, edge * 5)))
-            proc.stdin.write(frame(surface, scenes[idx], idx, t, u, len(scenes), transition).tobytes())
+            proc.stdin.write(frame(surface, scenes[idx], idx, t, u, transition).tobytes())
         proc.stdin.close()
         event("encoding")
         if proc.wait() != 0:

@@ -111,11 +111,33 @@ const artwork = {
       }),
       shape("wave", .5, .79, .88, .06, "E2BAFF"),
       shape("text", .5, .89, .88, .043, "FFEDFF", { text: "Lighthouse in lilac", endOpacity: .7 }),
+      shape("starfield", .5, .5, 1, 1, "DDD1FF", { count: 55, opacity: .45 }),
+      shape("ribbon", .49, .26, .74, .16, "D9AEFF", { opacity: .5 }),
+      shape("spiral", .5, .2, .52, .12, "F2ADFF", { opacity: .6 }),
+      shape("wireframe", .29, .27, .65, .48, "C49CFF", { opacity: .5 }),
+      shape("flare", .72, .24, .59, .16, "E7DEFF", { opacity: .7 }),
+      shape("grid", .5, .56, .84, .75, "78549E", { count: 24, opacity: .33 }),
+      shape("orbits", .54, .47, .42, .23, "C9C7FA", { opacity: .5 }),
+      shape("bars", .51, .73, .25, .14, "CFB8F5", { count: 8, opacity: .55 }),
     ],
   }],
 }
 
 try {
+  const duplicate = join(scratch, "duplicate.json")
+  const title = shape("text", .5, .8, .6, .05, "FFFFFF", { text: "Original title" })
+  const circle = shape("circle", .43, .45, .55, .3, "FFB677")
+  const scene = { kind: "storyboard", background: "120921", caption: "Title", objects: [circle, title] }
+  await writeFile(duplicate, JSON.stringify({
+    duration: 8,
+    scenes: [scene, { ...scene, caption: "Next title", objects: [circle, { ...title, text: "Next title" }] }],
+  }))
+  assert.throws(() => execFileSync(resolve(".malik-motion/bin/python"), [
+    resolve("scripts/procedural-video/render.py"), duplicate, join(scratch, "duplicate.mp4"),
+  ], { stdio: ["ignore", "pipe", "pipe"] }),
+  error => /shot 2 repeats the previous composition/.test(String(error.stderr)))
+  console.log("PASS visual QA rejects an unchanged picture with a different title")
+
   const release = acquireMotionSlot()
   assert.ok(release)
   const waitingResponse = await post("TON 618", 4)
@@ -171,6 +193,21 @@ try {
     await writeFile(file, data)
     const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-of", "json", file]))
     const [video, audio] = probe.streams
+    if (name === "ton-618") {
+      assert.equal(+video.nb_frames, 360)
+      const shotFrames = Array.from({ length: 6 }, (_, shot) => execFileSync("ffmpeg", [
+        "-v", "error", "-ss", String(shot * 5 + 2.5), "-i", file, "-frames:v", "1",
+        "-vf", "crop=iw:ih*0.74:0:0,scale=48:64,format=gray", "-f", "rawvideo", "-",
+      ]))
+      for (let i = 0; i < shotFrames.length; i++) {
+        for (const earlier of shotFrames.slice(0, i)) {
+          const frame = shotFrames[i]
+          const difference = frame.reduce((sum, value, index) => sum + Math.abs(value - earlier[index]), 0) / frame.length
+          assert.ok(difference > 7, `TON 618 shot ${i + 1} is too similar to an earlier shot`)
+        }
+      }
+      console.log("PASS TON 618 has six visibly distinct compositions above the title area")
+    }
     assert.equal(video.codec_name, "h264")
     assert.equal(audio.codec_name, "aac")
     assert.equal(+video.duration, seconds)

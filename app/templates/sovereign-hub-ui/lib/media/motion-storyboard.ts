@@ -8,7 +8,7 @@ const fraction = z.number().finite().min(0).max(1)
 const color = z.string().transform(value => value.replace(/^#/, "")).pipe(z.string().regex(/^[0-9A-Fa-f]{6}$/))
 const angle = z.number().finite().min(-720).max(720)
 const object = z.object({
-  type: z.enum(["circle", "ellipse", "rect", "ring", "line", "glow", "text", "polygon", "particles", "orb", "wave"]),
+  type: z.enum(["circle", "ellipse", "rect", "ring", "line", "glow", "text", "polygon", "particles", "orb", "wave", "grid", "starfield", "ribbon", "spiral", "wireframe", "flare", "orbits", "bars"]),
   x: fraction, y: fraction, w: fraction, h: fraction, color,
   toX: fraction.optional(), toY: fraction.optional(),
   opacity: fraction.optional(), endOpacity: fraction.optional(),
@@ -27,9 +27,10 @@ const schema = z.object({
     background: color,
     weight: z.number().finite().min(1).max(8).optional(),
     camera: z.object({ x: fraction, y: fraction, zoom: z.number().finite().min(1).max(1.5) }).strict().optional(),
+    transition: z.enum(["fade", "cut", "wipe", "flash"]).optional(),
     objects: z.array(object).min(2).max(18),
   }).strict()).min(1).max(8),
-  audio: z.enum(["ambient", "pulse", "bright", "silent"]).optional(),
+  audio: z.enum(["ambient", "pulse", "bright", "cinematic", "silent"]).optional(),
 }).strict()
 
 function withoutTrailingCommas(json: string) {
@@ -59,12 +60,12 @@ export function parseMotionStoryboard(raw: string) {
 }
 
 const SYSTEM = `You direct original vertical 2D / projected 3D motion graphics for Malik Motion.
-Return ONE JSON object, { "scenes": [...], "audio": "ambient" | "pulse" | "bright" | "silent" }.
-Use 2 to 4 distinct shots with 5 to 12 objects each. Draw the actual subjects with motion, using the user's language for brief readable text. Compose at 9:16.
-A scene has caption (1-100 chars), background (six hex digits), objects ordered back to front, optional weight (1-8 proportional duration), and optional camera: {x,y,zoom} with normalized target and zoom 1-1.5.
-Each object has type (circle,ellipse,rect,ring,line,glow,text,polygon,particles,orb,wave), normalized x,y center and positive w,h, and color (six hex digits).
+Return ONE JSON object, { "scenes": [...], "audio": "ambient" | "pulse" | "bright" | "cinematic" | "silent" }.
+Use 3 to 6 visually distinct shots with 4 to 10 objects each for a 15-30s video. Use a wide shot, a detail, then a different angle or a diagram when appropriate. An identical picture with different text fails visual QA. Draw the actual subjects with motion, using the user's language for brief readable text. Compose at 9:16.
+A scene has caption (1-100 chars), background (six hex digits), objects ordered back to front, optional weight (1-8 proportional duration), optional transition ("fade", "cut", "wipe", "flash"), and optional camera: {x,y,zoom} with normalized target and zoom 1-1.5.
+Each object has type (circle,ellipse,rect,ring,line,glow,text,polygon,particles,orb,wave,grid,starfield,ribbon,spiral,wireframe,flare,orbits,bars), normalized x,y center and positive w,h, and color (six hex digits).
 Optional keys: toX,toY for movement; opacity,endOpacity (0-1); endScale (0.1-2); rotation and spin in degrees; orbit (0 to 0.4); count (3-64 for particles); points (3-24 pairs of normalized local coords, required for polygon); text (required for text, max 80 chars: y is baseline, w is max width and h controls font).
-orb produces a shaded sphere with a rim light. wave is an animated sine trace. particles provide moving depth. Use shifts in framing, light and colors to establish progression.
+orb produces a shaded sphere with a rim light. wave is an animated sine trace. particles provide moving depth. Use wireframe for a rotating perspective cube, spiral for rotating particle arms, starfield for a dolly effect, ribbon for flowing light, flare for lens light, grid for a technical overlay, orbits for a moving orbital diagram, and bars for animated columns. Use shifts in framing, light and colors to establish progression.
 Example minimal shot: {"caption":"Orbit","background":"080E1B","objects":[{"type":"orb","x":0.5,"y":0.4,"w":0.25,"h":0.14,"color":"FF9933","toX":0.58},{"type":"text","x":0.5,"y":0.8,"w":0.8,"h":0.04,"color":"FFFFFF","text":"Orbit"}]}.
 Do not add keys outside the schema. Output JSON only.`
 
@@ -88,7 +89,7 @@ async function planMotion(prompt: string, duration: number, userId: string, plan
   }
   const query = `Duration: ${duration} seconds. User video brief:\n${prompt}${repair ? "\nFix this validation failure from the previous animation: " + repair : ""}`
   const request = applyFreeModeRequest({
-    task: "chat", prompt: query, userId, plan, maxTokens: 4600, temperature: 0.25,
+    task: "chat", prompt: query, userId, plan, maxTokens: 5500, temperature: 0.25,
     messages: [{ role: "system", content: SYSTEM }, { role: "user", content: query }],
     metadata: { lane: "malik-motion-storyboard", requestedKind: "video-storyboard", motionJson: true },
   })

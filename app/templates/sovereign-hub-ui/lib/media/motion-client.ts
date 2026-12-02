@@ -71,7 +71,7 @@ export async function requestMotionVideo(options: {
       throw new Error(result?.error || "Malik Motion не принял задачу.")
     }
     jobUrl = ENDPOINT + "?job=" + result.jobId
-    const deadline = Date.now() + 300_000
+    const deadline = Date.now() + 360_000
     let transientErrors = 0
     for (;;) {
       signal?.throwIfAborted()

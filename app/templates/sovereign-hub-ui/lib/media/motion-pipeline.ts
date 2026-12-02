@@ -48,7 +48,7 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
     }
   }
 
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(108_000)])
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(134_000)])
   const dir = await mkdtemp(join(tmpdir(), "malik-motion-"))
   const source = join(dir, "input.json")
   const output = join(dir, "video.mp4")
@@ -61,7 +61,7 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
       await writeFile(source, JSON.stringify({ duration, maxBytes, ...program }), { mode: 0o600 })
       let preview: Promise<void> | undefined
       try {
-        await runMotion(runtime, [source, output], 85_000, undefined, deadline, {
+        await runMotion(runtime, [source, output], 120_000, undefined, deadline, {
           cwd: dir,
           onEvent(line) {
             try {
