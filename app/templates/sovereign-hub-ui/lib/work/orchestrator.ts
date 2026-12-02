@@ -12,6 +12,13 @@ const kazakhAction = /\s+(?:жаса(?:п бер(?:ші)?)?|құр(?:ып бер
 const question = /^(?:что|как|почему|зачем|когда|где|кто|сколько|какой|какая|какие|можно ли|what|how|why|when|where|who|is|are|can|қалай|неге|қашан|қандай|қайда|кім|не үшін)(?![\p{L}\p{N}])|\?\s*$/iu
 const negated = /^(?:(?:пожалуйста|please)[,\s]+)?(?:не|никогда|do not|don['’]t|never)(?![\p{L}\p{N}])/iu
 const priorResult = /(?:\s|^)(?:(?:этот|эту|это|тот|ту|предыдущ\p{L}*|прошл\p{L}*|готов\p{L}*)\s+(?:документ|отч[её]т|файл|текст|ответ|презентаци|таблиц|проект)|(?:из|по)\s+(?:этого|предыдущего|прошлого)\s+ответа|(?:this|that|previous|earlier|above|existing)\s+(?:report|file|document|deck|spreadsheet|answer|text|project)|(?:report|answer|text)\s+above|(?:алдыңғы|осы)\s+(?:жауап|файл|құжат))/iu
+// A project mentioned as the topic is not an artifact being edited. Keep
+// explicit prior-answer sources scoped to chat even when a topic precedes them.
+const topicalBoundary = /\s+(?:о|об|про|для|about|for|regarding|туралы|бойынша)\s+/iu
+const priorArtifactSource = /(?:^|\s)(?:из|по|на\s+основе|from|based\s+on|using)\s+(?:(?:the|a)\s+)?(?:этого|предыдущ\p{L}*|прошл\p{L}*|this|that|previous|prior|earlier|above)\s+(?:ответ\p{L}*|текст\p{L}*|отч[ё]т\p{L}*|документ\p{L}*|файл\p{L}*|response|answer|text|report|document|file)(?!\p{L})/iu
+function usesPriorArtifact(scope: string) {
+  return priorResult.test(scope.split(topicalBoundary, 1)[0]) || priorArtifactSource.test(scope)
+}
 const code = /(?<![\p{L}\p{N}])(?:код|code|python|javascript|typescript|html|css|sql|react|next\.js|питон\p{L}*|node\.js|node|ruby|php|java|rust|golang|go|kotlin|swift|c\+\+|c#)(?![\p{L}\p{N}#])/iu
 const codeProject = /(?<![\p{L}\p{N}])(?:проект\p{L}*|жоба\p{L}*|project|репозитор\p{L}*|repository)(?![\p{L}\p{N}])/iu
 const withCodePackage = /(?<![\p{L}\p{N}])(?:приложени\p{L}*|утилит\p{L}*|бот\p{L}*|игр[ауеы]|бағдарлама\p{L}*|app(?:lication)?|cli|bot|game|(?:rest\s+)?api|source\s+files|исходны[ей]\s+файлы|репозитор\p{L}*|repository)(?![\p{L}\p{N}])/iu
@@ -113,7 +120,7 @@ export function routeWorkRequest(goal: string, options: { mode: WorkspaceMode; s
   const scope = routingScope(text)
   if (question.test(scope)) return chat("question")
   if (negated.test(scope)) return chat("negated")
-  if (priorResult.test(scope)) return chat("artifact-follow-up")
+  if (usesPriorArtifact(scope)) return chat("artifact-follow-up")
   const files = workFiles(scope)
   if (files) {
     const capabilities: Capability[] = Object.keys(files) as WorkFileCapability[]
