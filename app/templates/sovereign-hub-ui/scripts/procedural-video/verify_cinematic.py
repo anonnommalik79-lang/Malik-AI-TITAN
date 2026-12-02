@@ -33,6 +33,19 @@ def run():
             times = np.linspace(0, duration, count + 1)
             inspect_frames(surface, scenes, times, root / "preview.png")
             print("PASS actual artwork QA:", kind, count, "shots", flush=True)
+        # Exercise the exact local program produced by the TypeScript director.
+        node_code = """import { localMotionProgram } from './lib/media/motion-fallback.ts';
+const prompt = 'Создай видео кодом: развитие цивилизации, первобытное поселение, древний город, средневековый замок, промышленная революция, современный мегаполис и футуристический город будущего';
+const program = localMotionProgram(prompt);
+if (!program || program.scenes.length !== 6) throw Error('missing six city scenes');
+console.log(JSON.stringify({...program,duration:30,maxBytes:900000}));"""
+        city = json.loads(subprocess.check_output(["node","--experimental-strip-types","--no-warnings","--input-type=module","-e",node_code],text=True))
+        city_spec = root / "city.json"
+        city_output = root / "city.mp4"
+        city_spec.write_text(json.dumps(city))
+        subprocess.run([sys.executable,str(renderer),str(city_spec),str(city_output)],check=True,timeout=120)
+        assert 1024 < city_output.stat().st_size <= 900000
+        print("PASS real 30s local city evolution MP4 (six composed scenes)",flush=True)
         # Render the production duration, not a mock or a preview-only file.
         spec = root / "ton.json"
         output = root / "ton.mp4"

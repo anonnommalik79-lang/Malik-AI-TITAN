@@ -43,6 +43,7 @@ const cases = [
   ["football", "Create a procedural football animation lasting 8 seconds", 8],
   ["sine-wave", "Синус толқыны туралы 8 секундтық бейне код арқылы жаса", 8],
   ["aurora-ad", "Create a programmatic product promo video for «Aurora» in 8 seconds", 8],
+  ["city-history", "Создай видео кодом про развитие цивилизации: первобытное поселение, древний город, средневековый замок, промышленная революция, современный мегаполис и футуристический город будущего, 30 секунд", 30],
   ["origami-lighthouse", "Create a 9 seconds procedural video of an origami lighthouse rising through lilac clouds", 9],
 ]
 
@@ -248,7 +249,7 @@ try {
     console.log("PASS", results.at(-1))
   }
   assert.equal(new Set(providerCalls).size, 7)
-  assert.equal(new Set(results.map(result => result.sha256)).size, 6)
+  assert.equal(new Set(results.map(result => result.sha256)).size, cases.length)
   await writeFile(join(output, "metrics.json"), JSON.stringify(results, null, 2) + "\n")
 } finally {
   globalThis.fetch = original
