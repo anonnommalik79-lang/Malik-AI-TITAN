@@ -87,7 +87,7 @@ assert.doesNotMatch(imageResultSource, /prefillPrompt\(prompt\)/)
 assert.match(dashboardSource, /const forcedImageEdit = hasRequestImageAttachment && isExplicitImageEditRequest\(cleanContent, true\)/)
 // Oil-specific visual routes now precede the generic image-edit branch.
 // Guard the real invariant, not an outdated assignment order.
-assert.match(dashboardSource, /const requestedInlineMediaKind = flashImage \? "image" : petroleumAnalytic \? null[^\n]* : forcedImageEdit\s*\n\s*\? "image"/)
+assert.match(dashboardSource, /const requestedInlineMediaKind = codeVideo \? "video" : flashImage \? "image" : petroleumAnalytic \? null[^\n]* : forcedImageEdit\s*\n\s*\? "image"/)
 assert.match(dashboardSource, /const editingImage = flashSelected \? flashImage === "edit" : forcedImageEdit \|\|/)
 assert.match(dashboardSource, /promptLikelyEditsRecentImage/)
 assert.match(dashboardSource, /previousUpload/)
