@@ -198,7 +198,7 @@ body,
   }
 
   /* The prompt composer must not look like a transparent blur block. */
-  #malik-root:not(:has(.malik-welcome-earth-shell)) section:not(:where(.malik-md *)):nth-of-type(2) > div:not(:where(.malik-md *)) {
+  #malik-root:not(:has(.malik-welcome-earth-shell)) section:not(:where(.malik-md *, .malik-video-card)):nth-of-type(2) > div:not(:where(.malik-md *)) {
     background: linear-gradient(180deg, rgba(7, 12, 24, 0.94), rgba(2, 6, 23, 0.89)) !important;
     border-color: rgba(255, 255, 255, 0.12) !important;
     box-shadow:

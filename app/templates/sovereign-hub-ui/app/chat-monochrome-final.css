@@ -595,3 +595,30 @@ html body #malik-root#malik-root .mv2[data-view="video-generation-v2"] :is(.mv2m
 #malik-root .malik-photo-motion .malik-image-tools { display:none !important; }
 #malik-root .malik-photo-motion .malik-art-stage[data-malik-openable="1"] { cursor:zoom-in; }
 #malik-root .malik-photo-motion .malik-art-stage[data-malik-openable="1"]::after { content:none !important; display:none !important; }
+
+
+/* Chat video result: keep the status, letterbox and action row on the same OLED
+   black canvas as the chat. Legacy section-child rules must never repaint
+   these surfaces. Scope to the completed card; do not filter video pixels. */
+html body #malik-root#malik-root .malik-video-card[data-video-state="ready"],
+html body #malik-root#malik-root .malik-video-card[data-video-state="ready"] :is(.malik-video-card__heading,.malik-video-card__mark,.malik-video-card__player,.malik-video-card__player > video,.malik-video-card__actions,.malik-video-card__share) {
+  background: #000 !important;
+  background-image: none !important;
+  box-shadow: none !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+html body #malik-root#malik-root .malik-video-card[data-video-state="ready"] :is(.malik-video-card__heading,.malik-video-card__player,.malik-video-card__actions)::before,
+html body #malik-root#malik-root .malik-video-card[data-video-state="ready"] :is(.malik-video-card__heading,.malik-video-card__player,.malik-video-card__actions)::after {
+  content: none !important;
+  display: none !important;
+}
+html body #malik-root#malik-root .malik-video-card[data-video-state="ready"] .malik-video-card__download {
+  background: #fff !important;
+  color: #000 !important;
+  background-image: none !important;
+  box-shadow: none !important;
+}
+html body #malik-root#malik-root .malik-video-card[data-video-state="ready"] .malik-video-card__share {
+  color: #fff !important;
+}

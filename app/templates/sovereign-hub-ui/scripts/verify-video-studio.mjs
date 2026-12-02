@@ -248,5 +248,22 @@ await check("a one-number answer gets no fact-check frame; an unsupported fact k
   assert.equal(worthFactAuditPanel(unchecked, "x".repeat(400)), true, "long answers keep the panel")
 })
 
+await check("completed chat video has pure-black chrome without changing the player", () => {
+  const view = fs.readFileSync("components/sovereign/chat-view.tsx", "utf8")
+  const css = fs.readFileSync("app/chat-monochrome-final.css", "utf8")
+  const mobile = fs.readFileSync("app/mobile-polish.css", "utf8")
+  const rule = css.slice(css.indexOf("/* Chat video result:"))
+  assert.ok(rule.includes('.malik-video-card[data-video-state="ready"]'))
+  for (const part of ["heading", "mark", "player", "actions", "share"]) {
+    assert.ok(view.includes("malik-video-card__" + part))
+    assert.ok(rule.includes(".malik-video-card__" + part))
+  }
+  assert.match(rule, /background: #000 !important;/)
+  assert.match(rule, /background-image: none !important;/)
+  assert.match(rule, /\.malik-video-card__download\s*\{\s*background: #fff !important;\s*color: #000 !important;/)
+  assert.ok(mobile.includes("section:not(:where(.malik-md *, .malik-video-card)):nth-of-type(2)"))
+  assert.match(view, /<video key=\{url\} src=\{url\} poster=\{poster\} controls playsInline preload="metadata"/)
+  assert.match(view, /download=\{motion \? "malik-motion\.mp4" : undefined\}/)
+})
 if (failures) { console.error(`\n${failures} check(s) failed`); process.exit(1) }
 console.log("\nall video studio and fresh-answer checks passed")

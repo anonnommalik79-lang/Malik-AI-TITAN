@@ -851,9 +851,9 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
   return (
     <section data-malik-video-motion="1" data-video-state={realVideo ? "ready" : liveMedia.status}
       aria-label="Генерация видео" aria-busy={pending}
-      className="malik-video-card w-full min-w-0 max-w-[720px] text-white">
-      <div className="mb-3 flex min-w-0 items-center gap-2.5">
-        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/15 bg-[#171717]">
+      className="malik-video-card w-full min-w-0 max-w-[720px] bg-black text-white">
+      <div className="malik-video-card__heading mb-3 flex min-w-0 items-center gap-2.5 bg-black">
+        <span className="malik-video-card__mark grid h-8 w-8 shrink-0 place-items-center rounded-full border border-white/15 bg-black">
           {realVideo ? <Check className="h-4 w-4" /> : isFailed ? <X className="h-4 w-4" /> : <Video className="h-4 w-4" />}
         </span>
         <div className="min-w-0 flex-1">
@@ -868,7 +868,7 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
         </div>
       ) : realVideo ? (
         <>
-          <div className="relative overflow-hidden rounded-2xl border border-white/10 bg-black">
+          <div className="malik-video-card__player relative overflow-hidden rounded-2xl border border-white/10 bg-black">
             <video key={url} src={url} poster={poster} controls playsInline preload="metadata"
               onError={() => setPlayFailed(true)}
               onLoadedMetadata={(event) => {
@@ -883,11 +883,11 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
             </div>}
           </div>
           {playFailed && <p role="alert" className="mt-2 text-sm text-zinc-400">Плеер не смог открыть файл. <a href={url} target="_blank" rel="noopener noreferrer" className="underline">Открыть видео отдельно</a>.</p>}
-          <div className="mt-3 flex flex-wrap items-center gap-2">
-            <a href={url} download={motion ? "malik-motion.mp4" : undefined} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-3.5 text-xs font-semibold text-black">
+          <div className="malik-video-card__actions mt-3 flex flex-wrap items-center gap-2 bg-black">
+            <a href={url} download={motion ? "malik-motion.mp4" : undefined} target="_blank" rel="noopener noreferrer" className="malik-video-card__download inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-3.5 text-xs font-semibold text-black">
               <Download className="h-4 w-4" /> Скачать
             </a>
-            <button type="button" onClick={() => void shareVideo()} className="inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 px-3.5 text-xs font-medium text-zinc-100 hover:bg-white/5">
+            <button type="button" onClick={() => void shareVideo()} className="malik-video-card__share inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-black px-3.5 text-xs font-medium text-zinc-100">
               {linkCopied ? <Check className="h-4 w-4" /> : <Share className="h-4 w-4" />} {linkCopied ? "Ссылка скопирована" : "Поделиться"}
             </button>
           </div>
