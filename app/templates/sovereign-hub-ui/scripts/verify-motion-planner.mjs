@@ -44,6 +44,25 @@ try{
   }}]
   assert.ok(await planMotionStoryboard("Create a new city",15,"test","owner",new AbortController().signal))
   assert.deepEqual(formats,["strict","plain"])
+  globalThis.motionProviders=[{id:"groq",healthCheck:()=>({configured:true}),sendMessage:async request=>{
+    const shotSchema = request.metadata.motionSchema.properties.scenes.items.properties
+    assert.ok(shotSchema.headline && shotSchema.camera && shotSchema.transition && shotSchema.weight)
+    assert.ok(shotSchema.objects.items.properties.type.enum.includes("path"))
+    assert.ok(shotSchema.objects.items.properties.points)
+    return {success:true,output:JSON.stringify({scenes:[{caption:"Pour gently",headline:"From bean to cup",background:"301D29",
+      weight:null,transition:"wipe",camera:{x:.52,y:.55,zoom:1.15},objects:[
+        {...strictShape,type:"path",points:[[.2,0],[.9,.8]],rotation:null,opacity:.8},
+        {...strictShape,type:"arrow",x:.7,rotation:45,points:null,opacity:null}
+      ]}]})}
+  }}]
+  const expressive = (await planMotionStoryboard("Brew coffee",12,"test","owner",new AbortController().signal))[0]
+  assert.equal(expressive.headline,"From bean to cup"); assert.equal(expressive.weight,undefined)
+  assert.equal(expressive.camera.zoom,1.15); assert.equal(expressive.transition,"wipe")
+  assert.equal(expressive.objects[0].points.length,2); assert.equal(expressive.objects[1].points,undefined)
+  assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{caption:"Broken",background:"301D29",objects:[
+    {...shape,type:"polygon",points:[[0,0],[1,1]]},shape]}]})),null)
+  assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{caption:"Broken",background:"301D29",objects:[
+    {...shape,type:"path",points:[[0,0],[1,2]]},shape]}]})),null)
   globalThis.motionAllowed=false;calls=[]
   assert.equal(await planMotionStoryboard("TON 618",15,"test","owner",new AbortController().signal),null)
   assert.deepEqual(calls,[])

@@ -7,8 +7,10 @@ import type { AIPlan, AIRequest, AIResponse } from "@/lib/ai/types"
 const fraction = z.number().finite().min(0).max(1)
 const color = z.string().transform(value => value.replace(/^#/, "")).pipe(z.string().regex(/^[0-9A-Fa-f]{6}$/))
 const angle = z.number().finite().min(-720).max(720)
+const drawableTypes = ["circle", "ellipse", "rect", "ring", "line", "glow", "text", "polygon", "particles", "orb", "wave", "grid", "starfield", "ribbon", "spiral", "wireframe", "flare", "orbits", "bars", "arrow", "path"] as const
+const transitions = ["fade", "cut", "wipe", "flash"] as const
 const object = z.object({
-  type: z.enum(["circle", "ellipse", "rect", "ring", "line", "glow", "text", "polygon", "particles", "orb", "wave", "grid", "starfield", "ribbon", "spiral", "wireframe", "flare", "orbits", "bars"]),
+  type: z.enum(drawableTypes),
   x: fraction, y: fraction, w: fraction, h: fraction, color,
   toX: fraction.optional(), toY: fraction.optional(),
   opacity: fraction.optional(), endOpacity: fraction.optional(),
@@ -16,18 +18,19 @@ const object = z.object({
   rotation: angle.optional(), spin: angle.optional(),
   orbit: z.number().finite().min(0).max(0.4).optional(),
   count: z.number().int().min(3).max(64).optional(),
-  points: z.array(z.tuple([fraction, fraction])).min(3).max(24).optional(),
+  points: z.array(z.tuple([fraction, fraction])).min(2).max(24).optional(),
   text: z.string().max(80).optional(),
 }).strict().refine(shape => shape.w > 0 && shape.h > 0 && (
-  shape.type === "text" ? Boolean(shape.text?.trim()) : shape.type !== "polygon" || Boolean(shape.points)
+  shape.type === "text" ? Boolean(shape.text?.trim()) : shape.type === "polygon" ? (shape.points?.length ?? 0) >= 3 : shape.type !== "path" || Boolean(shape.points)
 ))
 const schema = z.object({
   scenes: z.array(z.object({
     caption: z.string().trim().min(1).max(100),
+    headline: z.string().trim().min(1).max(54).optional(),
     background: color,
     weight: z.number().finite().min(1).max(8).optional(),
     camera: z.object({ x: fraction, y: fraction, zoom: z.number().finite().min(1).max(1.5) }).strict().optional(),
-    transition: z.enum(["fade", "cut", "wipe", "flash"]).optional(),
+    transition: z.enum(transitions).optional(),
     objects: z.array(object).min(2).max(18),
   }).strict()).min(1).max(8),
   audio: z.enum(["ambient", "pulse", "bright", "cinematic", "silent"]).optional(),
@@ -40,24 +43,31 @@ function withoutTrailingCommas(json: string) {
 // A deliberately small constrained wire format for the GPT-OSS planner.
 const wireNumber = { type: "number" }
 const wireString = { type: "string" }
-const nullableNumber = { anyOf: [wireNumber, { type: "null" }] }
-const nullableString = { anyOf: [wireString, { type: "null" }] }
+const nullable = (field: Record<string, unknown>) => ({ anyOf: [field, { type: "null" }] })
+const nullableNumber = nullable(wireNumber)
+const nullableString = nullable(wireString)
 const wireObject = (properties: Record<string, unknown>) => ({
   type: "object", properties, required: Object.keys(properties), additionalProperties: false,
 })
 const motionWireSchema = wireObject({
   audio: { type: "string", enum: ["ambient", "pulse", "bright", "cinematic", "silent"] },
   scenes: { type: "array", items: wireObject({
-    caption: wireString, background: wireString,
+    caption: wireString, background: wireString, headline: nullableString, weight: nullableNumber,
+    camera: nullable(wireObject({ x: wireNumber, y: wireNumber, zoom: wireNumber })),
+    transition: nullable({ type: "string", enum: transitions }),
     objects: { type: "array", items: wireObject({
-      type: { type: "string", enum: ["circle","ellipse","rect","ring","line","glow","text","particles","orb","wave","grid","starfield","ribbon","spiral","wireframe","flare","orbits","bars"] },
+      type: { type: "string", enum: drawableTypes },
       x: wireNumber, y: wireNumber, w: wireNumber, h: wireNumber, color: wireString,
       toX: nullableNumber, toY: nullableNumber, endScale: nullableNumber,
-      spin: nullableNumber, text: nullableString,
+      spin: nullableNumber, text: nullableString, rotation: nullableNumber, opacity: nullableNumber,
+      points: nullable({ type: "array", items: { type: "array", items: wireNumber } }),
     }) },
   }) },
 })
-const nullableWireKeys = new Set(["toX","toY","endScale","spin","text"])
+const nullableWireKeys = new Set(["toX", "toY", "endScale", "spin", "text", "rotation", "opacity", "points"])
+const nullableSceneKeys = new Set(["headline", "weight", "camera", "transition"])
+const stripWireNulls = (input: object, keys: Set<string>) =>
+  Object.fromEntries(Object.entries(input).filter(([key, value]) => value !== null || !keys.has(key)))
 function normalizeWire(document: unknown) {
   if (!document || typeof document !== "object") return document
   const root = document as { scenes?: unknown[] }
@@ -66,9 +76,9 @@ function normalizeWire(document: unknown) {
     if (!scene || typeof scene !== "object") return scene
     const s = scene as {objects?: unknown[]}
     if (!Array.isArray(s.objects)) return scene
-    return { ...s, objects: s.objects.map(shape => {
+    return { ...stripWireNulls(s, nullableSceneKeys), objects: s.objects.map(shape => {
       if (!shape || typeof shape !== "object" || Array.isArray(shape)) return shape
-      return Object.fromEntries(Object.entries(shape).filter(([key,value]) => value !== null || !nullableWireKeys.has(key)))
+      return stripWireNulls(shape, nullableWireKeys)
     }) }
   }) }
 }
@@ -96,12 +106,12 @@ export function parseMotionStoryboard(raw: string) {
 
 const SYSTEM = `You direct original vertical 2D / projected 3D motion graphics for Malik Motion.
 Return ONE JSON object, { "scenes": [...], "audio": "ambient" | "pulse" | "bright" | "cinematic" | "silent" }.
-Use 3 to 6 visually distinct shots with 4 to 10 objects each for a 15-30s video. Use a wide shot, a detail, then a different angle or a diagram when appropriate. An identical picture with different text fails visual QA. At least half the total playback time must have visible motion in the artwork itself, excluding text and transitions. Plan a visible action and a second layer of motion (camera, foreground or background) in each substantial shot, rather than relying on the transition to create movement. Do not use text-only animations. Draw the actual subjects with motion, using the user's language for brief readable text. Compose at 9:16. Keep important text short and in the safe area, with high contrast. Keep key graphics away from the outer 8% of the image. Use fade for connected ideas, wipe when revealing new information, and cut for a deliberate change in viewpoint.
+Use 3 to 6 visually distinct shots with 4 to 10 objects each for a 15-30s video. Use a wide shot, a detail, then a different angle or a diagram when appropriate. An identical picture with different text fails visual QA. At least half the total playback time must have visible motion in the artwork itself, excluding text and transitions. Plan a visible action and a second layer of motion (camera, foreground or background) in each substantial shot, rather than relying on the transition to create movement. Do not use text-only animations. Draw the actual subjects with motion, using the user's language for brief readable text. Compose at 9:16. For a Shorts/Reels/social explainer, build a visual story: hook, show the subject, reveal a cause/contrast, finish with a payoff. Use a short optional headline (max 54 chars) in the opening scene for the top of the frame; each scene caption is a different brief bottom beat. Keep objects and labels away from the headline and bottom safe zone; do not duplicate the caption in a text object. Change staging, not just text or color. Draw the subject with recognizable geometry and use foreground/background overlap when it clarifies the story. Use a vector arrow or path for comparisons, never as a substitute for the actual subject. Do not add watermarks or imitate a reference creator's identity. Keep important text short and in the safe area, with high contrast. Keep key graphics away from the outer 8% of the image. Use fade for connected ideas, wipe when revealing new information, and cut for a deliberate change in viewpoint.
 A scene has caption (1-100 chars), background (six hex digits), objects ordered back to front, optional weight (1-8 proportional duration), optional transition ("fade", "cut", "wipe", "flash"), and optional camera: {x,y,zoom} with normalized target and zoom 1-1.5.
-Each object has type (circle,ellipse,rect,ring,line,glow,text,polygon,particles,orb,wave,grid,starfield,ribbon,spiral,wireframe,flare,orbits,bars), normalized x,y center and positive w,h, and color (six hex digits).
-Optional keys: toX,toY for movement; opacity,endOpacity (0-1); endScale (0.1-2); rotation and spin in degrees; orbit (0 to 0.4); count (3-64 for particles); points (3-24 pairs of normalized local coords, required for polygon); text (required for text, max 80 chars: y is baseline, w is max width and h controls font).
+Each object has type (circle,ellipse,rect,ring,line,glow,text,polygon,particles,orb,wave,grid,starfield,ribbon,spiral,wireframe,flare,orbits,bars,arrow,path), normalized x,y center and positive w,h, and color (six hex digits).
+Optional keys: toX,toY for movement; opacity,endOpacity (0-1); endScale (0.1-2); rotation and spin in degrees; orbit (0 to 0.4); count (3-64 for particles); points (2-24 normalized [x,y] pairs for an open path, at least 3 for a polygon; required for those types); text (required for text, max 80 chars: y is baseline, w is max width and h controls font).
 orb produces a shaded sphere with a rim light. wave is an animated sine trace. particles provide moving depth. Use wireframe for a rotating perspective cube, spiral for rotating particle arms, starfield for a dolly effect, ribbon for flowing light, flare for lens light, grid for a technical overlay, orbits for a moving orbital diagram, and bars for animated columns. Use shifts in framing, light and colors to establish progression.
-Example minimal shot: {"caption":"Orbit","background":"080E1B","objects":[{"type":"orb","x":0.5,"y":0.4,"w":0.25,"h":0.14,"color":"FF9933","toX":0.58},{"type":"text","x":0.5,"y":0.8,"w":0.8,"h":0.04,"color":"FFFFFF","text":"Orbit"}]}.
+arrow points right and follows rotation; it can point to whichever detail the scene actually draws. Example minimal shot: {"caption":"Orbit","background":"080E1B","objects":[{"type":"orb","x":0.5,"y":0.4,"w":0.25,"h":0.14,"color":"FF9933","toX":0.58},{"type":"text","x":0.5,"y":0.8,"w":0.8,"h":0.04,"color":"FFFFFF","text":"Orbit"}]}.
 Do not add keys outside the schema. Output JSON only.`
 
 const PROVIDERS = ["cerebras", "groq", "gemini", "mistral", "aihubmix", "modelscope", "openrouter"]
@@ -143,7 +153,7 @@ async function planMotion(prompt: string, duration: number, userId: string, plan
       const attempt = AbortSignal.any([signal, batch.signal, AbortSignal.timeout(provider.id === "groq" ? 21000 : 9000)])
       const generate = (input: AIRequest, plain = false) => {
         const strict = provider.id === "groq" && !plain
-        const wireInstruction = "\nUse exactly the provided JSON schema. All keys are required; set unused motion and text fields to null. Use 3-6 shots (six if explicitly requested), 4-8 objects per shot. Use only the listed types; draw with overlapping rectangles, circles, lines and ellipses. Keep coordinates normalized. Return the complete program."
+        const wireInstruction = "\nUse exactly the provided JSON schema. All keys are required; set unused motion, geometry and design fields to null. Use 3-6 shots (six if explicitly requested), 4-8 objects per shot. Use polygon silhouettes, paths and arrows as appropriate; do not replace the scene with labels. Keep coordinates normalized. Return the complete program."
         const messages = strict ? input.messages?.map(message => message.role === "system" ? { ...message, content: message.content + wireInstruction } : message) : input.messages
         return boundedCompletion(provider.sendMessage({
           ...input, messages, model: MODELS[provider.id], signal: attempt,

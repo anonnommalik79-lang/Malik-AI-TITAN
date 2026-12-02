@@ -53,6 +53,36 @@ def draw_in_caption(canvas, text, width, height):
                           font, paint("FFFFFF"))
 
 
+def draw_short_headline(canvas, title, width, height):
+    """Top hook with a warm accent, independent of the animated camera."""
+    words = title.upper().split()
+    if not words:
+        return
+    font = skia.Font(FONT, 56)
+    span = width * .77
+    # Choose a balanced split by pixel width, not by count of characters.
+    if len(words) > 1:
+        pairs = [(" ".join(words[:i]), " ".join(words[i:])) for i in range(1, len(words))]
+        lines = min(pairs, key=lambda pair: (max(map(font.measureText, pair)), abs(font.measureText(pair[0]) - font.measureText(pair[1]))))
+    else:
+        lines = (words[0],)
+    size = min(56, max(34, 56 * span / max(font.measureText(row) for row in lines)))
+    font.setSize(size)
+    y = height * .136
+    gap = size * 1.07
+    for index, row in enumerate(lines):
+        if font.measureText(row) > span:
+            row = row.rstrip()
+            while row and font.measureText(row + "…") > span:
+                row = row[:-1]
+            row = row.rstrip() + "…"
+        x = (width - font.measureText(row)) / 2
+        outline = paint("080A12", 230, 9)
+        outline.setStrokeJoin(skia.Paint.kRound_Join)
+        canvas.drawString(row, x, y + index * gap, font, outline)
+        canvas.drawString(row, x, y + index * gap, font, paint("FFD465" if index == len(lines) - 1 else "FFFFFF"))
+
+
 def _ease(value):
     value = max(0., min(1., value))
     return value * value * (3. - 2. * value)

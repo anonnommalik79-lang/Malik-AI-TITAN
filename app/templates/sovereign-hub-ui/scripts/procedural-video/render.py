@@ -14,7 +14,7 @@ import imageio_ffmpeg
 
 from motion_draw import FONT, disc, ellipse, glow, line, paint, rect, rgb, ring, text
 from motion_fx import EFFECTS, ton_frame
-from motion_timeline import draw_in_caption, timeline_frames
+from motion_timeline import draw_in_caption, draw_short_headline, timeline_frames
 from motion_shots import SHOTS
 
 W,H=720,1280
@@ -198,12 +198,25 @@ def storyboard(c, scene, u, t, seed, art_only):
             if measured > max(1, w):
                 font.setSize(font.getSize() * max(1, w) / measured)
             c.drawString(label, -font.measureText(label) / 2, 0, font, paint(col, alpha))
-        elif typ == "polygon":
+        elif typ == "arrow":
+            tail, tip = -w * .5, w * .5
+            head = max(7, min(w * .26, h * .6))
+            stroke = max(3, min(8, h * .14))
+            line(c, tail, 0, tip, 0, col, alpha, stroke)
+            line(c, tip, 0, tip - head, -.55 * head, col, alpha, stroke)
+            line(c, tip, 0, tip - head, .55 * head, col, alpha, stroke)
+        elif typ in ("polygon", "path"):
             path = skia.Path()
             for i, (px, py) in enumerate(obj["points"]):
                 (path.moveTo if i == 0 else path.lineTo)((px - .5) * w, (py - .5) * h)
-            path.close()
-            c.drawPath(path, paint(col, alpha))
+            if typ == "polygon":
+                path.close()
+                c.drawPath(path, paint(col, alpha))
+            else:
+                p = paint(col, alpha, max(2, min(8, h * .06)))
+                p.setStrokeJoin(skia.Paint.kRound_Join)
+                p.setStrokeCap(skia.Paint.kRound_Cap)
+                c.drawPath(path, p)
         elif typ == "particles":
             rng = random.Random(seed * 37 + index)
             for i in range(obj.get("count", 36)):
@@ -237,8 +250,10 @@ def draw_scene(surface, scene, idx, t, u, art_only=False):
         c.save()
         storyboard(c, scene, u, t, idx + 11, art_only)
         c.restore()
-        if not art_only and not any(obj["type"] == "text" and max(
-            obj.get("opacity", 1), obj.get("endOpacity", obj.get("opacity", 1))) >= .25 for obj in scene["objects"]):
+        if not art_only and scene.get("headline"):
+            draw_short_headline(c, scene["headline"], W, H)
+        if not art_only and (scene.get("headline") or not any(obj["type"] == "text" and max(
+            obj.get("opacity", 1), obj.get("endOpacity", obj.get("opacity", 1))) >= .25 for obj in scene["objects"])):
             draw_in_caption(c, scene["caption"], W, H)
     elif kind == "ton":
         ton_frame(c, shot, t, u, scene["caption"], scene.get("labels", []), art_only)

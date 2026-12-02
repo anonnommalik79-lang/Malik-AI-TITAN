@@ -49,6 +49,8 @@ const cases = [
   ["city-history", "Создай видео кодом про развитие цивилизации: первобытное поселение, древний город, средневековый замок, промышленная революция, современный мегаполис и футуристический город будущего, 30 секунд", 30],
   ["native-hd", "Создай видео кодом про чёрную дыру TON 618 в 1080p", 6],
   ["origami-lighthouse", "Create a 9 seconds procedural video of an origami lighthouse rising through lilac clouds", 9],
+  ["coffee-shorts", "Create a 9 seconds procedural Shorts video about brewing a cup of coffee", 9],
+  ["paper-flight", "Create a 9 seconds procedural Shorts video about how a paper airplane glides", 9],
 ]
 
 function post(prompt, duration, requestId = randomUUID(), quality) {
@@ -132,6 +134,43 @@ const artwork = {
   }],
 }
 
+const shot = (caption, background, objects, extra = {}) => ({ caption, background, objects, ...extra })
+const coffee = {audio:"pulse",scenes:[
+  shot("Сначала зерно", "281521", [
+    shape("glow",.52,.48,.84,.5,"CC724F"), shape("ellipse",.35,.49,.32,.28,"C07848",{rotation:-24,toY:.45}),
+    shape("path",.35,.49,.18,.21,"492827",{points:[[.72,.04],[.38,.34],[.62,.59],[.31,.96]],toY:.45}),
+    shape("ellipse",.69,.56,.28,.26,"A66446",{rotation:37,toX:.52}),
+  ], {headline:"ОТ ЗЕРНА ДО ЧАШКИ",transition:"wipe",camera:{x:.47,y:.44,zoom:1.12}}),
+  shot("Вода проходит через кофе", "321D12", [
+    shape("polygon",.5,.48,.67,.36,"B97652",{points:[[0,0],[1,0],[.6,1],[.4,1]]}),
+    shape("ellipse",.5,.325,.62,.095,"4F2923"),
+    shape("path",.49,.275,.32,.16,"FFEAB0",{points:[[.1,0],[.32,.17],[.58,.5],[.63,1]],toX:.55}),
+    shape("arrow",.77,.48,.22,.16,"FFD465",{rotation:87,toY:.59}),
+  ], {transition:"fade"}),
+  shot("Готово: тёплая чашка", "3E2825", [
+    shape("ellipse",.5,.72,.86,.11,"BE8E73"),shape("rect",.49,.604,.49,.23,"EACAA0"),
+    shape("ring",.72,.58,.2,.14,"EACAA0"),shape("ellipse",.49,.487,.49,.095,"4F2923"),
+    shape("path",.48,.35,.21,.24,"FFE1C7",{points:[[.61,1],[.25,.72],[.33,.48],[.8,.24],[.45,.04]],toY:.31,opacity:.64}),
+  ], {camera:{x:.52,y:.53,zoom:1.13}}),
+]}
+const flight = {audio:"bright",scenes:[
+  shot("Сложенный лист становится крылом", "142D4B", [
+    shape("polygon",.52,.48,.64,.31,"E1EEFA",{points:[[0,.06],[1,.45],[.27,1],[.36,.51]],toX:.67,toY:.42}),
+    shape("path",.48,.48,.36,.22,"5A98CD",{points:[[.17,.08],[.47,.46],[.34,1]],toX:.63,toY:.42}),
+    shape("glow",.59,.55,.92,.55,"3783C5"),
+  ], {headline:"ПОЧЕМУ ЛЕТИТ БУМАГА?",transition:"wipe"}),
+  shot("Поток проходит вдоль крыла", "11394C", [
+    shape("polygon",.5,.48,.73,.26,"DBF4FF",{points:[[0,.63],[.61,.13],[1,.49],[.63,.7]],toY:.45}),
+    shape("path",.51,.34,.87,.12,"7FE6FB",{points:[[0,.7],[.21,.65],[.46,.3],[.73,.26],[1,.65]],toY:.30}),
+    shape("arrow",.49,.63,.52,.16,"7FE6FB",{toX:.67}),
+  ], {transition:"fade"}),
+  shot("Плавный спуск без двигателя", "202B56", [
+    shape("orb",.78,.3,.18,.12,"FFBB5C"),
+    shape("polygon",.35,.45,.45,.20,"F1F9FF",{points:[[0,.08],[1,.32],[.3,1],[.32,.5]],toX:.78,toY:.62}),
+    shape("path",.45,.67,.69,.34,"7FA5E2",{points:[[0,.14],[.2,.25],[.43,.46],[.78,.69],[1,.8]],toX:.49}),
+  ], {camera:{x:.63,y:.55,zoom:1.14}}),
+]}
+
 try {
   const duplicate = join(scratch, "duplicate.json")
   const title = shape("text", .5, .8, .6, .05, "FFFFFF", { text: "Original title" })
@@ -204,7 +243,13 @@ try {
     const intent = resolveCodeVideo(prompt)
     assert.ok(intent, prompt)
     assert.equal(intent.duration, seconds)
-    if (name === "origami-lighthouse") {
+    if (name === "coffee-shorts" || name === "paper-flight") {
+      reply = body => {
+        const wire = body.response_format?.json_schema?.schema?.properties?.scenes?.items?.properties
+        assert.ok(wire?.headline && wire?.camera && wire?.objects?.items?.properties?.points)
+        return JSON.stringify(name === "coffee-shorts" ? coffee : flight)
+      }
+    } else if (name === "origami-lighthouse") {
       // First request intentionally produces a valid but invisible composition.
       // Real frame QA fails it. The second response also needs syntax repair.
       reply = body => {
@@ -245,6 +290,24 @@ try {
       width: video.width, height: video.height, fps: Number(video.r_frame_rate.split("/")[0]),
     })
     assert.ok(data.length <= 900_000)
+    if (name === "coffee-shorts" || name === "paper-flight") {
+      function sample(at) {
+        const pixels = execFileSync("ffmpeg", ["-v", "error", "-ss", String(at), "-i", file, "-frames:v", "1",
+          "-vf", "scale=72:128:flags=area,format=rgb24", "-f", "rawvideo", "-"])
+        assert.equal(pixels.length, 72 * 128 * 3)
+        return pixels
+      }
+      const opening = sample(1.4)
+      let gold = 0
+      for (let i = 0; i < 72 * 28 * 3; i += 3) if (opening[i] > 165 && opening[i + 1] > 132 && opening[i + 2] + 54 < opening[i + 1]) gold++
+      assert.ok(gold > 14, `${name}: native gold headline should be visible in the top safe zone`)
+      const art = [1.4, 4.5, 7.5].map(t => sample(t).subarray(72 * 35 * 3, 72 * 91 * 3))
+      for (let i = 1; i < art.length; i++) for (const other of art.slice(0, i)) {
+        const difference = art[i].reduce((total, v, p) => total + Math.abs(v - other[p]), 0) / other.length
+        assert.ok(difference > 15, `${name}: compositions must differ independently of captions`)
+      }
+      console.log("PASS", name, "native opening typography and three distinct encoded scenes")
+    }
     if (name === "native-hd") {
       assert.equal(video.width, 1080)
       assert.equal(video.height, 1920)
