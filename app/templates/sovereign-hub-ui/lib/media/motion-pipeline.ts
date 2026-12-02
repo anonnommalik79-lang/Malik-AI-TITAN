@@ -24,6 +24,25 @@ export function motionQualityIssue(quality: MotionQuality | undefined, duration:
     return { message: "Нативный 1080p сейчас недоступен на этом рендер-сервере.", status: 503 }
   }
 }
+// Linux container headroom, not Node heap size. Ignore reclaimable inactive
+// file cache. Fail open on hosts where the cgroup counters are unavailable.
+async function motionMemoryHeadroom(): Promise<number | undefined> {
+  const layouts = [
+    ["/sys/fs/cgroup/memory.max", "/sys/fs/cgroup/memory.current", "/sys/fs/cgroup/memory.stat", "inactive_file"],
+    ["/sys/fs/cgroup/memory/memory.limit_in_bytes", "/sys/fs/cgroup/memory/memory.usage_in_bytes", "/sys/fs/cgroup/memory/memory.stat", "total_inactive_file"],
+  ]
+  for (const [limitPath, usagePath, statPath, field] of layouts) {
+    try {
+      const [limitText, usageText, stat] = await Promise.all([
+        readFile(limitPath, "utf8"), readFile(usagePath, "utf8"), readFile(statPath, "utf8"),
+      ])
+      const limit = Number(limitText.trim()), usage = Number(usageText.trim())
+      if (!Number.isFinite(limit) || limit <= 0 || limit > 1024 ** 3 || !Number.isFinite(usage) || usage < 0) continue
+      const cache = Number(stat.split("\n").find(line => line.startsWith(field + " "))?.split(/\s+/)[1] ?? 0)
+      return Math.max(0, limit - Math.max(0, usage - (Number.isFinite(cache) ? cache : 0)))
+    } catch { /* Non-Linux or unavailable controller; keep existing safeguards. */ }
+  }
+}
 const workerStages = new Set<MotionStage>(["executing", "rendering", "encoding", "verifying"])
 
 export async function renderMotion(input: MotionInput, owner: MotionOwner, signal: AbortSignal, update: (patch: MotionUpdate) => void, previews: boolean) {
@@ -69,6 +88,14 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
     for (let attempt = 0; ; attempt++) {
       deadline.throwIfAborted()
       update({ stage: "scenes", mode })
+      const headroom = await motionMemoryHeadroom()
+      // Conservative launch budget on small containers. This is admission
+      // control, not a promise that peak RSS cannot exceed the budget.
+      const reserve = (quality === "1080p" ? 220 : 160) * 1024 ** 2
+      if (headroom !== undefined && headroom < reserve) {
+        console.warn("[Malik Motion] insufficient container memory", { headroom, reserve, quality })
+        throw new MotionError("Сервер временно перегружен. Повторите генерацию видео немного позже.")
+      }
       await writeFile(source, JSON.stringify({ duration, maxBytes, quality, ...program }), { mode: 0o600 })
       let preview: Promise<void> | undefined
       try {

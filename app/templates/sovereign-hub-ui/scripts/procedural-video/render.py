@@ -6,6 +6,7 @@ import random
 import re
 import subprocess
 import sys
+import tempfile
 import wave
 from pathlib import Path
 import numpy as np
@@ -277,30 +278,33 @@ def rgba(surface):
 
 def audio(path, seconds, style, cuts):
     rate = 24000
-    t = np.arange(int(rate * seconds)) / rate
-    fade = np.clip(np.minimum(t / .2, (seconds - t) / .35), 0, 1)
-    roots = {"ambient": 55, "pulse": 65.41, "bright": 130.81, "cinematic": 55}
-    root = roots.get(style, 0)
-    pcm = np.zeros_like(t)
-    if root:
-        pcm = .09 * np.sin(TAU * root * t) + .035 * np.sin(TAU * root * 1.5 * t)
-        beat = t % (.75 if style == "ambient" else .5)
-        pcm += .11 * np.exp(-beat * 18) * np.sin(TAU * (54 * beat + 4 * np.sqrt(beat)))
-        for cut in cuts:
-            hit = np.maximum(t - cut, 0)
-            pcm += .08 * (t >= cut) * np.exp(-hit * 6) * np.sin(TAU * root * 3 * hit)
-    if style == "cinematic":
-        notes = [110, 130.81, 146.83, 164.81, 146.83, 130.81]
-        for idx, (start, stop) in enumerate(zip([0, *cuts], [*cuts, seconds])):
-            phase = np.clip((t - start) / (stop - start), 0, 1)
-            envelope = np.sin(np.pi * phase) ** 2
-            pcm += .055 * envelope * np.sin(TAU * notes[idx % len(notes)] * t)
-            pcm += .025 * envelope * np.sin(TAU * notes[idx % len(notes)] * 1.5 * t)
+    # Synthesize bounded one-second blocks using absolute timestamps so the
+    # waveform and fades are unchanged without full-duration NumPy arrays.
     with wave.open(str(path), "wb") as wav:
         wav.setnchannels(1)
         wav.setsampwidth(2)
         wav.setframerate(rate)
-        wav.writeframes((pcm * fade * 32767).astype("<i2").tobytes())
+        for offset in range(0, int(rate * seconds), rate):
+            t = np.arange(offset, min(offset + rate, int(rate * seconds))) / rate
+            fade = np.clip(np.minimum(t / .2, (seconds - t) / .35), 0, 1)
+            roots = {"ambient": 55, "pulse": 65.41, "bright": 130.81, "cinematic": 55}
+            root = roots.get(style, 0)
+            pcm = np.zeros_like(t)
+            if root:
+                pcm = .09 * np.sin(TAU * root * t) + .035 * np.sin(TAU * root * 1.5 * t)
+                beat = t % (.75 if style == "ambient" else .5)
+                pcm += .11 * np.exp(-beat * 18) * np.sin(TAU * (54 * beat + 4 * np.sqrt(beat)))
+                for cut in cuts:
+                    hit = np.maximum(t - cut, 0)
+                    pcm += .08 * (t >= cut) * np.exp(-hit * 6) * np.sin(TAU * root * 3 * hit)
+            if style == "cinematic":
+                notes = [110, 130.81, 146.83, 164.81, 146.83, 130.81]
+                for idx, (start, stop) in enumerate(zip([0, *cuts], [*cuts, seconds])):
+                    phase = np.clip((t - start) / (stop - start), 0, 1)
+                    envelope = np.sin(np.pi * phase) ** 2
+                    pcm += .055 * envelope * np.sin(TAU * notes[idx % len(notes)] * t)
+                    pcm += .025 * envelope * np.sin(TAU * notes[idx % len(notes)] * 1.5 * t)
+            wav.writeframesraw((pcm * fade * 32767).astype("<i2").tobytes())
 
 
 def event(stage, **fields):
@@ -353,25 +357,49 @@ def verify_mp4(ffmpeg, path, expected_frames, width, height, fps, times):
     # Decode every frame at a reduced inspection size, not just sampled
     # previews or the MP4 stream header. Audio must decode too.
     sample_width, sample_height = 48, 80
-    result = subprocess.run(
-        [ffmpeg, "-v", "info", "-nostats", "-xerror", "-threads", "1", "-i", str(path),
-         "-map", "0:v:0", "-filter_threads", "1", "-vf", f"scale={sample_width}:{sample_height}:flags=area,format=gray",
-         "-fps_mode", "passthrough", "-threads:v", "1", "-f", "rawvideo", "pipe:1",
-         "-map", "0:a:0", "-vn", "-f", "null", os.devnull],
-        capture_output=True, check=True,
-    )
-    if len(result.stdout) != expected_frames * sample_width * sample_height:
+    # Keep the decoder's diagnostics off the pipe to avoid a stdout/stderr
+    # deadlock. Inspect bounded blocks instead of capturing all frames in RAM.
+    frame_bytes = sample_width * sample_height
+    first_blank = None
+    count = 0
+    with tempfile.TemporaryFile() as diagnostics:
+        with subprocess.Popen(
+            [ffmpeg, "-v", "info", "-nostats", "-xerror", "-threads", "1", "-i", str(path),
+             "-map", "0:v:0", "-filter_threads", "1", "-vf", f"scale={sample_width}:{sample_height}:flags=area,format=gray",
+             "-fps_mode", "passthrough", "-threads:v", "1", "-f", "rawvideo", "pipe:1",
+             "-map", "0:a:0", "-vn", "-f", "null", os.devnull],
+            stdout=subprocess.PIPE, stderr=diagnostics,
+        ) as decoder:
+            try:
+                while True:
+                    block = decoder.stdout.read(frame_bytes * 16)
+                    if not block:
+                        break
+                    if len(block) % frame_bytes:
+                        raise RuntimeError("MP4 decoded a partial frame")
+                    pixels = np.frombuffer(block, dtype=np.uint8).reshape(-1, frame_bytes)
+                    level = pixels.mean(axis=1)
+                    blank = np.flatnonzero((pixels.std(axis=1) < 1.25) & ((level < 9) | (level > 246)))
+                    if blank.size and first_blank is None:
+                        first_blank = count + int(blank[0])
+                    count += len(pixels)
+                    if count > expected_frames:
+                        raise RuntimeError("MP4 decoded too many frames")
+                if decoder.wait() != 0:
+                    raise RuntimeError("MP4 decode failed")
+            except BaseException:
+                if decoder.poll() is None:
+                    decoder.kill()
+                raise
+        diagnostics.seek(0)
+        source = diagnostics.read(65536).decode(errors="replace").split("Stream mapping:", 1)[0]
+    if count != expected_frames:
         raise RuntimeError("MP4 did not decode the expected number of frames")
-    source = result.stderr.decode(errors="replace").split("Stream mapping:", 1)[0]
     if not re.search(rf"Stream #0:\d+[^\n]*Video:[^\n]*\b{width}x{height}\b", source):
         raise RuntimeError("MP4 did not decode at the expected size")
-    pixels = np.frombuffer(result.stdout, dtype=np.uint8).reshape(expected_frames, -1)
-    level = pixels.mean(axis=1)
-    blank = np.flatnonzero((pixels.std(axis=1) < 1.25) & ((level < 9) | (level > 246)))
-    if blank.size:
-        bad = int(blank[0])
-        shot = min(len(times) - 1, int(np.searchsorted(times, bad / fps, side="right")))
-        raise ValueError(f"MOTION_SCENE: shot {shot}: encoded frame {bad + 1} at {bad / fps:.2f}s is blank")
+    if first_blank is not None:
+        shot = min(len(times) - 1, int(np.searchsorted(times, first_blank / fps, side="right")))
+        raise ValueError(f"MOTION_SCENE: shot {shot}: encoded frame {first_blank + 1} at {first_blank / fps:.2f}s is blank")
 
 
 def main():
@@ -424,7 +452,7 @@ def main():
     event("rendering")
     try:
         for rendered in timeline_frames(surface, scenes, times, fps, frame_count, draw_scene, rgba):
-            proc.stdin.write(rendered.tobytes())
+            proc.stdin.write(memoryview(np.ascontiguousarray(rendered)).cast("B"))
         proc.stdin.close()
         event("encoding")
         if proc.wait() != 0:
