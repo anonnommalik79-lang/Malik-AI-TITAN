@@ -28,6 +28,24 @@ function explicitFormat(text:string):OutputFormat|undefined {
  }
  return format
 }
+/** Recognize an ordered document deliverable, not a format used by the website. */
+export function orderedWebsiteDocumentFormat(text: string): OutputFormat | undefined {
+ const clauses=text.split(/(?<!\p{L})(?:затем|потом|then|сосын)(?!\p{L})/iu)
+ for(const clause of clauses.slice(1)){
+  const task=clause.split(/[;.!?\n]/u,1)[0].trim()
+  if(!task||/(?:не\s+(?:создавай|делай|пиши|готовь|выдавай|нужен|нужна)|без\s+файла|do\s+not|don’t|don't|no\s+file)/iu.test(task))continue
+  // The format must qualify the deliverable itself ("PDF guide", "guide
+  // in PDF") rather than something the guide happens to describe or import.
+  const command=task.replace(/^(?:(?:создай|сделай|составь|подготовь|напиши|выдай|оформи|prepare|create|make|write|export|give\s+me)\s+)?(?:(?:a|an|the)\s+)?/iu,"")
+  const prefixed=/^(pdf|docx|pptx|xlsx|word|ворд|excel|powerpoint)[-\s]+/iu.exec(command)
+  const noun=/^(?:инструкци\p{L}*|руководств\p{L}*|отч[её]т\p{L}*|документ\p{L}*|презентаци\p{L}*|таблиц\p{L}*|файл\p{L}*|manual|guide|report|document|presentation|workbook|spreadsheet|file)(?!\p{L})/iu.exec(command.slice(prefixed?.[0].length??0))
+  if(!noun)continue
+  const tail=command.slice((prefixed?.[0].length??0)+noun[0].length)
+  const boundFormat=/^\s+(pdf|docx|pptx|xlsx|word|ворд|excel|powerpoint)(?!\p{L})|(?<!\p{L})(?:в(?:\s+формате)?|in(?:\s+the\s+format)?|as(?:\s+a)?)\s+(pdf|docx|pptx|xlsx|word|ворд|excel|powerpoint)(?!\p{L})/iu.exec(tail)
+  const format=explicitFormat(prefixed?.[1]??boundFormat?.[1]??boundFormat?.[2]??"")
+  if(format)return format
+ }
+}
 const FILE_REQUEST=/(?:скача|скачи|скачя|файл|документ|экспорт|download|export|as\s+a\s+file|файлға)/iu
 const TRANSFORM=/^(?:(?:нет|неа|бля|блин|теперь|ток|только|а|и|ну|ок|давай|now|no|then|жоқ|енді)[,\s]*)*(?:хочу|передел|перепиш|сократ|сокрот|короче|кратко|подробн|убери|удали|добавь|добав|измени|замени|исправ|верни|восстанов|переведи|перевед|сделай|сделаи|сдела[йе]ш|дай|выдай|оформи|без\s+списк|на\s+(?:русск|казахск|английск)|в\s+(?:pdf|word|docx|excel|xlsx|json|csv)|rewrite|shorten|translate|restore|fix|make|export|give|more|less|remove|add|қысқарт|аудар|өзгерт|қайтар|жаса|қазақша|орысша)/iu
 const REFERENCE=/(?<!\p{L})(?:это|этот|эту|этого|его|её|ее|там|прошл|предыдущ|так\s+же|как\s+было|обратно|same|previous|that|this|it|again|бұны|осыны|алдыңғы)/iu
