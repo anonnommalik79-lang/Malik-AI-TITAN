@@ -43,3 +43,67 @@ assert.match(quota, /IfMatch/)
 assert.match(quota, /IfNoneMatch/)
 assert.match(quota, /authenticated/)
 console.log("PASS Malik Work quotas: rolling windows, tier limits, server admission, conditional storage and UI wiring")
+
+// A stalled storage operation must not leave the composer spinning forever.
+// The fixture signals deadlines immediately; no cloud account or network used.
+const { workTestLoader } = await import("./work-test-loader.mjs")
+class ReadCommand {}
+class WriteCommand {}
+let handle
+class FixtureS3 { send(command, options) { return handle(command, options) } }
+const load = workTestLoader({ "@aws-sdk/client-s3": {
+  S3Client: FixtureS3, GetObjectCommand: ReadCommand, PutObjectCommand: WriteCommand,
+} })
+const { getWorkQuota, reserveWorkQuota, refundWorkQuota } = load("lib/server/work-quota.ts")
+const account = { authenticated: true, userId: "work-fixture@example.invalid", plan: "pro" }
+const savedEvents = [{ id: "reservation", at: Date.now() }]
+const state = () => ({ ETag: '"fixture"', Body: { transformToString: async () => JSON.stringify({ version: 1, events: savedEvents }) } })
+const saveEnv = { ...process.env }
+const originalTimeout = AbortSignal.timeout
+const delays = []
+let deadline
+try {
+  Object.assign(process.env, { WORK_QUOTA_BUCKET: "fixture", PRIVATE_STATE_ACCESS_KEY_ID: "fixture", PRIVATE_STATE_SECRET_ACCESS_KEY: "fixture" })
+  AbortSignal.timeout = (ms) => {
+    delays.push(ms)
+    deadline = new AbortController()
+    return deadline.signal
+  }
+  let observed
+  const pendingForever = () => new Promise(() => {})
+  handle = (_command, options) => { observed = options?.abortSignal; return pendingForever() }
+  const rejectedRead = assert.rejects(getWorkQuota(account), { code: "WORK_QUOTA_STORAGE_UNAVAILABLE" })
+  assert.ok(observed instanceof AbortSignal, "storage reads receive the shared deadline")
+  deadline.abort()
+  await rejectedRead
+
+  let destroyed = false
+  handle = async () => ({ Body: { transformToString: () => { queueMicrotask(() => deadline.abort()); return pendingForever() },
+    destroy() { destroyed = true } } })
+  await assert.rejects(getWorkQuota(account), { code: "WORK_QUOTA_STORAGE_UNAVAILABLE" })
+  assert.equal(destroyed, true, "response body stream is released on expiry")
+
+  let attempts = 0
+  handle = async (command, options) => {
+    if (command instanceof ReadCommand) return state()
+    attempts++
+    assert.equal(options?.abortSignal, deadline.signal)
+    queueMicrotask(() => deadline.abort())
+    return pendingForever()
+  }
+  await assert.rejects(reserveWorkQuota(account), { code: "WORK_QUOTA_STORAGE_UNAVAILABLE" })
+  assert.equal(attempts, 1, "a timed-out write must not replay a possibly committed reservation")
+  await assert.rejects(refundWorkQuota(account.userId, { id: "reservation" }), { code: "WORK_QUOTA_STORAGE_UNAVAILABLE" })
+  assert.equal(attempts, 2)
+  assert.equal(delays.length, 4)
+  assert.ok(delays.every(delay => delay > 0 && delay <= 10_000))
+  handle = async () => state()
+  assert.equal((await getWorkQuota(account)).fiveHour.used, 1, "later healthy reads remain usable")
+} finally {
+  AbortSignal.timeout = originalTimeout
+  for (const key of ["WORK_QUOTA_BUCKET", "PRIVATE_STATE_ACCESS_KEY_ID", "PRIVATE_STATE_SECRET_ACCESS_KEY"]) {
+    if (saveEnv[key] === undefined) delete process.env[key]
+    else process.env[key] = saveEnv[key]
+  }
+}
+console.log("PASS bounded Work quota reads, response bodies, reservations and refunds")

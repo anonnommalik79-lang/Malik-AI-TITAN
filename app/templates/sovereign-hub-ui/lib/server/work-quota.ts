@@ -94,18 +94,45 @@ function objectKey(userId: string) {
   const hash = createHash("sha256").update(userId.trim().toLowerCase()).digest("hex")
   return "private/system/malik-work-quota/v1/" + hash + ".json"
 }
+// One request-wide deadline, including conditional-write retries and the
+// response body, so storage never leaves Work waiting indefinitely.
+const storageDeadline = () => AbortSignal.timeout(8000)
+async function withinDeadline<T>(signal: AbortSignal, work: () => Promise<T>, dispose?: () => void): Promise<T> {
+  const expired = () => {
+    try { dispose?.() } catch { /* preserve the storage timeout */ }
+    return new WorkQuotaError()
+  }
+  if (signal.aborted) throw expired()
+  let onAbort: () => void = () => undefined
+  const deadline = new Promise<never>((_, reject) => {
+    onAbort = () => reject(expired())
+    signal.addEventListener("abort", onAbort, { once: true })
+  })
+  try { return await Promise.race([deadline, work()]) }
+  finally { signal.removeEventListener("abort", onAbort) }
+}
+
 type Persisted = { version: 1; events: WorkUsageEvent[] }
 type ReadState = { events: WorkUsageEvent[]; etag: string | null }
 function codeOf(error: any) { return String(error?.name || error?.Code || error?.code || "") }
 function statusOf(error: any) { return Number(error?.$metadata?.httpStatusCode) }
 function collision(error: unknown) { return statusOf(error) === 412 || statusOf(error) === 409 || ["PreconditionFailed", "ConditionalRequestConflict"].includes(codeOf(error)) }
 
-async function readState(userId: string): Promise<ReadState> {
+async function readState(userId: string, signal: AbortSignal): Promise<ReadState> {
   const { cfg, client } = store()
   try {
-    const result = await client.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: objectKey(userId) }))
-    if (typeof result.ContentLength === "number" && result.ContentLength > 128 * 1024) throw new Error("WORK_QUOTA_STATE_TOO_LARGE")
-    const text = await result.Body?.transformToString("utf-8")
+    const result = await withinDeadline(signal, () => client.send(new GetObjectCommand({ Bucket: cfg.bucket, Key: objectKey(userId) }), { abortSignal: signal }))
+    const body = result.Body
+    const dispose = () => {
+      // Node's GetObject response is a stream; SDK cancellation for the GET
+      // request itself does not reliably cover consumption after headers.
+      (body as { destroy?: () => void } | undefined)?.destroy?.()
+    }
+    if (typeof result.ContentLength === "number" && result.ContentLength > 128 * 1024) {
+      dispose()
+      throw new Error("WORK_QUOTA_STATE_TOO_LARGE")
+    }
+    const text = body ? await withinDeadline(signal, () => body.transformToString("utf-8"), dispose) : undefined
     const parsed = JSON.parse(text || "{}") as Partial<Persisted>
     if (parsed.version !== 1 || !Array.isArray(parsed.events) || parsed.events.length > 10000) throw new Error("INVALID_WORK_QUOTA_STATE")
     return {
@@ -117,16 +144,16 @@ async function readState(userId: string): Promise<ReadState> {
     throw new WorkQuotaError()
   }
 }
-async function compareAndWrite(userId: string, previous: ReadState, events: WorkUsageEvent[]) {
+async function compareAndWrite(userId: string, previous: ReadState, events: WorkUsageEvent[], signal: AbortSignal) {
   const { cfg, client } = store()
-  await client.send(new PutObjectCommand({
+  await withinDeadline(signal, () => client.send(new PutObjectCommand({
     Bucket: cfg.bucket,
     Key: objectKey(userId),
     Body: JSON.stringify({ version: 1, events: events.slice(-10000) } satisfies Persisted),
     ContentType: "application/json",
     CacheControl: "private, no-store",
     ...(previous.etag ? { IfMatch: previous.etag } : { IfNoneMatch: "*" }),
-  }))
+  }), { abortSignal: signal }))
 }
 function freshEvents(events: WorkUsageEvent[], now: number) {
   return events.filter((event) => event.at > now - 7 * 24 * 60 * 60 * 1000 && event.at <= now)
@@ -134,7 +161,7 @@ function freshEvents(events: WorkUsageEvent[], now: number) {
 
 export async function getWorkQuota(entitlement: RequestEntitlement): Promise<WorkQuotaSnapshot> {
   if (tierOf(entitlement) === "owner" || tierOf(entitlement) === "guest") return snapshot(entitlement, [], Date.now())
-  const state = await readState(entitlement.userId)
+  const state = await readState(entitlement.userId, storageDeadline())
   return snapshot(entitlement, freshEvents(state.events, Date.now()), Date.now())
 }
 
@@ -144,8 +171,9 @@ export async function reserveWorkQuota(entitlement: RequestEntitlement): Promise
     return { ok: false, status: 401, code: "WORK_SIGN_IN_REQUIRED", message: "Войдите в аккаунт, чтобы использовать Malik Work.", quota: snapshot(entitlement, [], Date.now()) }
   }
   if (entitlement.plan === "owner") return { ok: true, quota: snapshot(entitlement, [], Date.now()), receipt: null }
+  const signal = storageDeadline()
   for (let attempt = 0; attempt < 8; attempt++) {
-    const previous = await readState(entitlement.userId)
+    const previous = await readState(entitlement.userId, signal)
     const now = Date.now()
     const events = freshEvents(previous.events, now)
     const quota = snapshot(entitlement, events, now)
@@ -160,7 +188,7 @@ export async function reserveWorkQuota(entitlement: RequestEntitlement): Promise
     const receipt = { id: randomUUID() }
     const updated = [...events, { id: receipt.id, at: now }]
     try {
-      await compareAndWrite(entitlement.userId, previous, updated)
+      await compareAndWrite(entitlement.userId, previous, updated, signal)
       return { ok: true, receipt, quota: snapshot(entitlement, updated, now) }
     } catch (error) {
       if (collision(error)) continue
@@ -173,12 +201,13 @@ export async function reserveWorkQuota(entitlement: RequestEntitlement): Promise
 /** Refund only a failed execution. Never delete other concurrent reservations. */
 export async function refundWorkQuota(userId: string, receipt: WorkQuotaReceipt | null) {
   if (!receipt) return
+  const signal = storageDeadline()
   for (let attempt = 0; attempt < 8; attempt++) {
-    const previous = await readState(userId)
+    const previous = await readState(userId, signal)
     if (!previous.events.some((event) => event.id === receipt.id)) return
     const updated = previous.events.filter((event) => event.id !== receipt.id)
     try {
-      await compareAndWrite(userId, previous, updated)
+      await compareAndWrite(userId, previous, updated, signal)
       return
     } catch (error) {
       if (collision(error)) continue
