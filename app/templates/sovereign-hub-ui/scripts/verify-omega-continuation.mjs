@@ -1,7 +1,8 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
 import { createContinuationFilter, trimSuffixPrefix } from "../lib/ai/continuation-overlap.ts"
-import { resumeText } from "../lib/ai/answer-completion.ts"
+import "./ts-resolve.mjs"
+const { resumeText } = await import("../lib/ai/answer-completion.ts")
 import { ChatTextBuffer } from "../lib/ai/chat-stream-contract.ts"
 
 function run(previous, continuation, size = 1) {
