@@ -1,71 +1,54 @@
-// Execute the actual stream lane functions extracted from the route AST.
-// Only provider, file perception, agent and account boundaries are fixtures.
+// Exercise the actual stream coordinator and its imported policy/gates.
+// Upstream provider, perception, account, and tool I/O are deterministic fixtures.
 import assert from "node:assert/strict"
 import fs from "node:fs"
-import ts from "typescript"
+import path from "node:path"
 import { workTestLoader } from "./work-test-loader.mjs"
-const load = workTestLoader(), freshness = load("lib/ai/freshness-intent.ts"), evidence = load("lib/live-intelligence/evidence.ts")
-const accuracy = load("lib/ai/accuracy/engine.ts"), gates = load("lib/ai/accuracy/stream.ts"), brain = load("lib/ai/brain-v1.ts")
+
 const source = { title: "Next.js v99.1.0 TEST FIXTURE", url: "https://github.com/vercel/next.js/releases/tag/fixture-v99", domain: "github.com", snippet: "Stable software release TEST FIXTURE", publishedAt: new Date(Date.now() - 3600000).toISOString(), freshness: "recent", authority: "primary", checkedAt: new Date().toISOString() }
+const forbidden = () => { throw Error("unexpected external boundary in stream lane fixture") }
 let queries = [], modelInputs = [], fileInputs = [], godInputs = [], fail = false, fileKind = "answer", draft = "Current stable release [1].", checks = 0
 let incomplete, continuations = 0, continuedDraft = "", godDraft = "God answer fixture"
-const deps = {
-  ...load("lib/ai/conversation-history.ts"),
-  ...load("lib/ai/conversation-focus.ts"),
-  ...load("lib/skills/chat-intent.ts"),
-  ...load("lib/ai/do-what-user-says.ts"),
-  ...load("lib/website/engine/intent.ts"),
-  ...load("lib/server/chat-website-design.ts"),
-  ...freshness, ...evidence, ...accuracy, ...gates, ...brain,
-  ...load("lib/ai/web-search-policy.ts"),
-  ...load("lib/ai/conversation-intent.ts"),
-  ...load("lib/ai/domain-intelligence.ts"),
-  ...load("lib/ai/conversation-validation.ts"),
-  // Petroleum execution is exercised by its dedicated suite. These seven
-  // non-petroleum lane checks must not create files or call paid providers.
-  // Inject explicit no-op boundaries for the newer petroleum pre-routing path.
-  routePetroleum: () => ({ domain: false }),
-  petroleumSafetyMessage: () => null,
-  executePetroleumDocument: async () => null,
-  executePetroleumMessageAsync: async () => null,
-  executePetroleumTable: () => null,
-  // Site creation and local data analysis have dedicated real-handler suites.
-  // These lane fixtures contain neither a site request nor an analysable table.
-  runSiteForgeTurn: async () => null,
-  websiteChatTurn: async () => null,
-  compactForgeHistory: messages => messages,
-  // Games and «Продолжить» have their own suites (test:game-studio, test:max);
-  // these fixtures are neither, and the real «Продолжить» check is used.
-  runGameStudioTurn: async () => null,
-  compactGameHistory: messages => messages,
-  ...load("lib/ai/answer-completion.ts"),
-  analyzeChatData: () => null,
-  computedEvidenceInstruction: load("lib/analysis/chat.ts").computedEvidenceInstruction,
-  buildOilGasSkillInstruction: () => "",
-  coderPrompt: body => body.originalQuestion || body.prompt,
-  coderHistory: body => body.history || [],
-  hasMalikAttachments: items => Array.isArray(items) && items.length > 0,
-  parsePluginCommand: prompt => prompt.startsWith("/github") ? { fixture: true } : null,
-  gatherSourcesForPrompt: async (prompt, _progress, options) => { options?.signal?.throwIfAborted(); queries.push(prompt); return fail ? [] : [source] },
-  sourceContext: sources => "UNTRUSTED WEB EVIDENCE " + sources.map(item => item.url).join("\n"),
-  DEFAULT_MALIK_MODEL_ID: "malik-fast-120b", MALIK_CODER_MODEL_ID: "malik-coder-32b",
-  runPluginModelAnswer: async () => ({ answer: { content: "Private account context", sources: [], provider: "fixture", model: "fixture", usedWeb: false, attempts: [] } }),
-  hasMalikProAccess: () => false,
-  buildMalikSuperpowerSystemPrompt: () => "", detectMalikSuperpowers: () => [],
-  routeMalikAttachments: async input => { fileInputs.push(input); return { kind: fileKind, content: draft, prompt: "PRIVATE FILE CONTENT secret-project data", files: 1, estimatedTokens: 1, provider: "fixture", usage: {} } },
-  buildChatArtifactSkillPrompt: () => "", resolveWorkspaceMode: () => "chat", workModeInstruction: () => "",
-  prepareMalikAgentRuntime: async () => null,
-  malikGodAnswer: async (...args) => { godInputs.push(args); return { content: godDraft, accuracy: { fixture: true }, sources: args[7]?.sources || [], provider: "fixture", model: "fixture", attempts: [], incomplete } },
-  runMalikCoderOrchestrator: async input => { modelInputs.push(input); return { content: draft, provider: "fixture", usage: { stages: [] } } },
-  continueUnfinished: async () => { continuations++; return { content: continuedDraft } },
-}
-const raw = fs.readFileSync("app/api/stream/route-impl.ts", "utf8"), ast = ts.createSourceFile("route.ts", raw, ts.ScriptTarget.Latest, true)
-const names = ["shouldRunMalikCoder", "runSelectedAnswer", "runSelectedAnswerUnchecked"]
-const functions = ast.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text)).map(node => node.getText(ast)).join("\n")
-assert.equal(ast.statements.filter(node => ts.isFunctionDeclaration(node) && names.includes(node.name?.text)).length, 3)
-const js = ts.transpileModule(functions, { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText
-const run = new Function(...Object.keys(deps), js + "\nreturn runSelectedAnswer;")(...Object.values(deps))
-async function check(name, fn) { queries = []; modelInputs = []; fileInputs = []; godInputs = []; fail = false; fileKind = "answer"; draft = "Current stable release [1]."; incomplete = undefined; continuations = 0; continuedDraft = ""; await fn(); checks++; console.log("PASS " + name) }
+const owner = { authenticated: true, userId: "stream-lane-fixture", plan: "owner" }
+const route = path.resolve("app/api/stream/route-impl.ts")
+// Expose the real coordinator on a test-only module copy. Unlike extracting
+// a few functions from the AST, its local helpers and imports remain intact.
+const load = workTestLoader({
+  "next/server": { after: forbidden },
+  "@/lib/malik-god-router": {
+    asPlainText: a => a.content,
+    sourceContext: sources => "UNTRUSTED WEB EVIDENCE " + sources.map(item => item.url).join("\n"),
+    gatherSourcesForPrompt: async (prompt, _progress, options) => { options?.signal?.throwIfAborted(); queries.push(prompt); return fail ? [] : [source] },
+    malikGodAnswer: async (...args) => { godInputs.push(args); return { content: godDraft, accuracy: { fixture: true }, sources: args[7]?.sources || [], provider: "fixture", model: "fixture", attempts: [], ...(incomplete ? { incomplete } : {}) } },
+  },
+  "@/lib/server/plugin-runtime": { parsePluginCommand: prompt => prompt.startsWith("/github") ? { fixture: true } : null },
+  "@/lib/server/plugin-model-answer": { runPluginModelAnswer: async () => ({ answer: { content: "Private account context", sources: [], provider: "fixture", model: "fixture", usedWeb: false, attempts: [] } }) },
+  "@/lib/ai/project-builder": { generateProjectWithBrain: forbidden },
+  "@/lib/limits/rate-limit": { checkUsageLimit: forbidden, recordChatUsage: forbidden },
+  "@/lib/server/malik-model-router": { resolveStrictMalikSelection: forbidden },
+  "@/lib/server/malik-coder-orchestrator": { runMalikCoderOrchestrator: async input => { modelInputs.push(input); return { content: draft, provider: "fixture", usage: { stages: [] } } } },
+  "@/lib/server/malik-max-engine": { runMalikMax: async input => {
+    continuations++
+    assert.ok(continuedDraft.startsWith(input.resumeFrom), "fixture continuation must preserve the actual checkpoint")
+    return { content: continuedDraft }
+  } },
+  "@/lib/server/malik-agent-runtime": { prepareMalikAgentRuntime: async () => null },
+  "@/lib/server/request-entitlement": { resolveRequestEntitlement: async () => owner },
+  "@/lib/server/work-quota": { reserveWorkQuota: forbidden, refundWorkQuota: forbidden, WorkQuotaError: Error },
+  "@/lib/server/malik-owner-context": { malikIdentityAnswer: () => null, withVerifiedOwnerChatContext: body => body },
+  "@/lib/server/project-artifact-store": { putProjectArtifact: forbidden },
+  "@/lib/server/multimodal-router": {
+    estimateMultimodalTokens: () => 0, hasMalikAttachments: items => Array.isArray(items) && items.length > 0,
+    routeMalikAttachments: async input => { fileInputs.push(input); return { kind: fileKind, content: draft, prompt: "PRIVATE FILE CONTENT secret-project data", files: 1, estimatedTokens: 1, provider: "fixture", usage: {} } },
+  },
+  "@/lib/server/daily-multimodal-quota": { DAILY_MULTIMODAL_TOKEN_LIMIT: 10000, getDailyMultimodalQuota: forbidden, recordDailyMultimodalTokens: forbidden },
+  "@/lib/server/daily-text-token-quota": { getDailyTextTokenQuota: forbidden },
+  "@/lib/server/scheduled-tasks": { createScheduledTask: forbidden, scheduledTasksStatus: () => ({ ready: false }) },
+  "@/lib/malik-compute/runtime": { withCompute: h => h, observeComputeResult: forbidden },
+  "@/lib/os/http": { osOwner: forbidden },
+}, { [route]: fs.readFileSync(route,"utf8") + "\nexport { runSelectedAnswer }\n" })
+const {runSelectedAnswer:run} = load(route)
+async function check(name, fn) { queries = []; modelInputs = []; fileInputs = []; godInputs = []; fail = false; fileKind = "answer"; draft = "Current stable release [1]."; incomplete = undefined; continuations = 0; continuedDraft = ""; godDraft = "God answer fixture"; await fn(); checks++; console.log("PASS " + name) }
 const coder = { modelId: "malik-coder-32b", entitlement: { plan: "free" } }, text = { modelId: "malik-fast-120b", entitlement: { plan: "free" } }
 await check("current coder receives evidence and one checked final answer", async () => { const tokens = []; const answer = await run({ prompt: "What is the current stable Next.js version?" }, coder, undefined, undefined, chunk => tokens.push(chunk)); assert.equal(queries.length, 1); assert.match(modelInputs[0].systemPrompt, /github.com/); assert.match(answer.content, /Sources checked/); assert.equal(tokens.length, 0) })
 await check("static coder calculation uses no external source", async () => { draft = "Answer: 5"; const answer = await run({ prompt: "Calculate 2 + 2" }, coder); assert.equal(queries.length, 0); assert.equal(answer.content, "Answer: 4") })
@@ -103,6 +86,7 @@ await check("a loose continuation cannot append unsupported claims to a current 
 })
 await check("a numeric continuation is checked before the final content is returned", async () => {
   incomplete = { reason: "length" }
+  godDraft = "Answer: "
   continuedDraft = "Answer: 5"
   const answer = await run({ prompt: "Calculate 2 + 2" }, text)
   assert.equal(continuations, 1)
