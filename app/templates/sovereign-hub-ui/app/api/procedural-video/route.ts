@@ -13,6 +13,7 @@ let busy=false
 let lastRender=0
 const perUser=new Map<string,number>()
 const json=(message:string,status:number)=>Response.json({ok:false,error:message},{status,headers:{"Cache-Control":"no-store"}})
+const busyResponse=()=>Response.json({ok:false,code:"MOTION_BUSY",error:"Движок занят другим видео."},{status:429,headers:{"Cache-Control":"no-store","Retry-After":"5"}})
 export async function GET(){
   const available=Boolean(await motionRuntime("motion"))
   return Response.json({ok:available,engine:"Malik Motion",runtimeReady:available},{status:available?200:503,headers:{"Cache-Control":"no-store"}})
@@ -34,14 +35,17 @@ export async function POST(req:Request){
   if(scenes.some((s:{kind:string,caption:string})=>!kinds.has(s.kind)||!s.caption||s.caption.length>100))return json("Проверьте типы сцен и подписи (до 100 символов).",400)
   const now=Date.now()
   for(const [key,ts] of perUser)if(now-ts>86400000)perUser.delete(key)
-  if(busy||now-lastRender<15000)return json("Рендер занят. Повторите чуть позже.",429)
+  if(busy||now-lastRender<15000)return busyResponse()
   if(user.plan!=="owner"&&now-(perUser.get(user.userId)||0)<600000)return json("Бесплатный рендер доступен раз в 10 минут.",429)
   const motion=await motionRuntime("motion")
   if(!motion)return json("Skia недоступен на этом сервере. Проверьте CPU runtime Render.",503)
-  if(busy)return json("Рендер занят.",429)
+  if(req.signal.aborted)return json("Запрос остановлен.",499)
+  const admittedAt=Date.now()
+  if(busy||admittedAt-lastRender<15000)return busyResponse()
+  if(user.plan!=="owner"&&admittedAt-(perUser.get(user.userId)||0)<600000)return json("Бесплатный рендер доступен раз в 10 минут.",429)
   const release=acquireMotionSlot()
-  if(!release)return json("Рендер занят.",429)
-  busy=true;lastRender=now;perUser.set(user.userId,now)
+  if(!release)return busyResponse()
+  busy=true;lastRender=admittedAt;perUser.set(user.userId,admittedAt)
   let dir:string|undefined
   try{
     if(prompt){
@@ -53,7 +57,7 @@ export async function POST(req:Request){
     dir=await mkdtemp(join(tmpdir(),"malik-motion-"))
     const input=join(dir,"input.json"),output=join(dir,"video.mp4")
     await writeFile(input,JSON.stringify({duration,scenes}),{mode:0o600})
-    await runMotion(motion,[input,output],90000)
+    await runMotion(motion,[input,output],90000,undefined,req.signal)
     const info=await stat(output)
     if(info.size>32*1024*1024||info.size<1024)throw Error("Invalid output size")
     const data=await readFile(output)

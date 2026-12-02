@@ -3,6 +3,7 @@
 // world are answered from today's web, with photos of the subject.
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import { submitMotionWithRetry } from "@/lib/media/motion-client"
 import { inspectVideoBytes, videoProbeVerdict } from "@/lib/media/video-file-check"
 import { deliverGeneratedVideo, VideoDeliveryError } from "@/lib/media/browser-video-qa"
 import { latinBrandName, normalizeColloquial, withLatinBrand } from "@/lib/ai/colloquial"
@@ -24,6 +25,31 @@ const check = async (name, run) => {
 const bytes = (text, prefix = []) => new Uint8Array([...prefix, ...Buffer.from(text, "latin1")])
 const mp4 = (codec, faststart = true) => bytes(`ftypisom\0\0\0\0isomiso2${faststart ? `moov....trak....stsd....${codec}....` : ""}mdat${"x".repeat(200)}${faststart ? "" : `moov....stsd....${codec}`}`, [0, 0, 0, 32])
 
+await check("Motion waits only for a confirmed busy slot and then delivers", async () => {
+  let calls=0,waiting=0,now=0
+  const out=await submitMotionWithRetry({
+    submit:async()=>++calls<3?Response.json({code:"MOTION_BUSY"},{status:429,headers:{"Retry-After":"5"}}):Response.json({ok:true,videoUrl:"/video.mp4"}),
+    onWaiting:()=>waiting++,onSubmit:()=>{},now:()=>now,pause:async(ms)=>{now+=ms},
+  })
+  assert.equal(calls,3);assert.equal(waiting,2);assert.equal(now,10000);assert.equal(out.result.videoUrl,"/video.mp4")
+})
+await check("Motion never retries quota, network failures or cancellation", async () => {
+  let calls=0
+  const base={onWaiting:()=>assert.fail("must not retry"),onSubmit:()=>{},submit:async()=>{calls++;return Response.json({error:"quota"},{status:429})}}
+  assert.equal((await submitMotionWithRetry(base)).response.status,429);assert.equal(calls,1)
+  await assert.rejects(submitMotionWithRetry({...base,submit:async()=>{throw Error("network")}}),/network/)
+  const controller=new AbortController();controller.abort(Error("cancelled"))
+  await assert.rejects(submitMotionWithRetry({...base,signal:controller.signal}),/cancelled/)
+  assert.equal(calls,1)
+})
+await check("Motion stops retrying at its wait deadline", async () => {
+  let now=0,calls=0
+  await assert.rejects(submitMotionWithRetry({
+    submit:async()=>{calls++;return Response.json({code:"MOTION_BUSY"},{status:429})},
+    onWaiting:()=>{},onSubmit:()=>{},now:()=>now,pause:async(ms)=>{now+=ms},
+  }),/занят/)
+  assert.equal(calls,31);assert.equal(now,150000)
+})
 await check("a real MP4 is recognised with its codec", () => {
   assert.deepEqual(inspectVideoBytes(mp4("avc1")), { container: "mp4", codec: "h264", faststart: true })
   assert.equal(inspectVideoBytes(mp4("hvc1")).codec, "h265")

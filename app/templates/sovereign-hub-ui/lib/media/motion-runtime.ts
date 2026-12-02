@@ -27,18 +27,21 @@ export async function motionRuntime(kind:"legacy"|"motion"):Promise<MotionRuntim
     OPENBLAS_NUM_THREADS:"1",OMP_NUM_THREADS:"1",PYTHONUNBUFFERED:"1",
   }}
 }
-export function runMotion(runtime:MotionRuntime,args:string[],timeout:number,input?:string){
+export function runMotion(runtime:MotionRuntime,args:string[],timeout:number,input?:string,signal?:AbortSignal){
   return new Promise<void>((resolve,reject)=>{
+    if(signal?.aborted){reject(new Error("Render cancelled"));return}
     const child=spawn(runtime.python,[runtime.script,...args],{stdio:["pipe","ignore","pipe"],shell:false,detached:process.platform!=="win32",env:runtime.env})
-    let stderr="",timedOut=false
+    let stderr="",timedOut=false,cancelled=false
     child.stderr.on("data",chunk=>{stderr=(stderr+String(chunk)).slice(-3000)})
     child.stdin.on("error",()=>{})
-    const timer=setTimeout(()=>{
-      timedOut=true
-      try{if(process.platform!=="win32"&&child.pid)process.kill(-child.pid,"SIGKILL");else child.kill("SIGKILL")}catch{child.kill("SIGKILL")}
-    },timeout)
-    child.on("error",error=>{clearTimeout(timer);reject(error)})
-    child.on("close",code=>{clearTimeout(timer);if(code===0&&!timedOut)resolve();else reject(new Error(timedOut?"Render timed out":stderr||"Render failed"))})
+    const kill=()=>{try{if(process.platform!=="win32"&&child.pid)process.kill(-child.pid,"SIGKILL");else child.kill("SIGKILL")}catch{child.kill("SIGKILL")}}
+    const abort=()=>{cancelled=true;kill()}
+    const timer=setTimeout(()=>{timedOut=true;kill()},timeout)
+    const cleanup=()=>{clearTimeout(timer);signal?.removeEventListener("abort",abort)}
+    signal?.addEventListener("abort",abort,{once:true})
+    if(signal?.aborted)abort()
+    child.on("error",error=>{cleanup();reject(error)})
+    child.on("close",code=>{cleanup();if(code===0&&!timedOut&&!cancelled)resolve();else reject(new Error(cancelled?"Render cancelled":timedOut?"Render timed out":stderr||"Render failed"))})
     child.stdin.end(input)
   })
 }

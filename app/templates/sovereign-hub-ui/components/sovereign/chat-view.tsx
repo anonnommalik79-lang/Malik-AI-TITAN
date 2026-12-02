@@ -827,7 +827,7 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
     failed: "Ошибка генерации",
   }
 
-  const headline = isVideo
+  const headline = isFailed ? "Генерация не завершилась" : liveMedia.provider === "Malik Motion" && liveMedia.status === "queued" ? "Ожидаю свободный рендер" : isVideo
     ? realVideo
       ? "Видео готово"
       : liveMedia.status === "ready"
@@ -844,7 +844,7 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
       : isVideo && liveMedia.status === "ready"
         ? "AWS ещё готовит финальный mp4. Карточка автоматически ждёт настоящий videoUrl."
         : isProcessing
-          ? pollHint || "Генератор работает внутри чата. Когда видео будет готово, карточка обновится."
+          ? liveMedia.provider === "Malik Motion" && liveMedia.status === "queued" ? "Движок занят. Автоматически проверяю свободный слот." : pollHint || "Генератор работает внутри чата. Когда видео будет готово, карточка обновится."
           : "Результат подготовлен внутри чата."
 
   return (
@@ -904,14 +904,14 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
               <div className="min-w-0">
                 <p className="truncate text-xs font-black uppercase tracking-[0.18em] text-white">{statusLabel[liveMedia.status]}</p>
                 <p className="mt-1 truncate text-[11px] text-zinc-500">
-                  {liveMedia.provider || (isVideo ? "Bedrock / Runway / Luma" : "Media API")} · {Math.round(progress)}%
+                  {liveMedia.provider || (isVideo ? "Bedrock / Runway / Luma" : "Media API")}{!liveMedia.indeterminate && ` · ${Math.round(progress)}%`}
                 </p>
               </div>
               {isProcessing ? <Loader2 className="h-4 w-4 shrink-0 animate-spin text-cyan-200" /> : <Sparkles className="h-4 w-4 shrink-0 text-cyan-200" />}
             </div>
-            <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
+            {!liveMedia.indeterminate && <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-white/10">
               <div className="h-full rounded-full bg-gradient-to-r from-cyan-300 via-violet-300 to-fuchsia-300 transition-all duration-700" style={{ width: `${progress}%` }} />
-            </div>
+            </div>}
           </div>
         )}
       </div>

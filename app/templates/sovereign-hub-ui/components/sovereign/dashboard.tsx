@@ -197,6 +197,7 @@ import {
 } from "lucide-react"
 import { clientFetchWithTimeout } from "@/lib/api-client"
 import { resolveCodeVideo, isCodeVideoDiscussion } from "@/lib/ai/code-video-intent"
+import { submitMotionWithRetry } from "@/lib/media/motion-client"
 import { isExplicitImageGenerationRequest, isExplicitImageEditRequest, isExplicitVideoGenerationRequest, isReferenceImageRequest, isTextOnlyMediaDiscussion } from "@/lib/ai/image-intent"
 import { isBareMediaOrder, isMusicCreationRequest, mediaHandoffText, resolveMediaTurn, type MediaTurn } from "@/lib/ai/do-what-user-says"
 import {
@@ -916,6 +917,9 @@ function buildInlineMediaAssistantText(media: InlineMediaGeneration): string {
     return `⚠️ Генерация не завершилась: ${media.error || "провайдер не вернул результат."}`
   }
 
+  if (media.provider === "Malik Motion" && media.kind === "video") {
+    return media.status === "queued" ? "Ожидаю свободный CPU-рендер." : "Malik Motion готовит и рендерит анимацию."
+  }
   if (media.kind === "video" && (media.status === "queued" || media.status === "rendering" || media.status === "generating")) {
     return "🎬 Видео запущено через Google Veo. Это long-running job: карточка сама дождётся готового результата."
   }
@@ -6981,14 +6985,17 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     try {
       setIsGeneratingTerminal(false)
       if (codeVideo) {
-        patchInlineMedia({ status: "rendering", provider: "Malik Motion", progress: undefined, indeterminate: true })
-        const response = await clientFetchWithTimeout("/api/procedural-video", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
+        const {response,result} = await submitMotionWithRetry({
           signal: mediaController?.signal,
-          body: JSON.stringify({ prompt: codeVideo.prompt, duration: codeVideo.duration, delivery: "chat" }),
-        }, 180_000)
-        const result = await response.json().catch(() => ({}))
+          onWaiting: () => patchInlineMedia({ status: "queued", provider: "Malik Motion", progress: undefined, indeterminate: true }),
+          onSubmit: () => patchInlineMedia({ status: "rendering", provider: "Malik Motion", progress: undefined, indeterminate: true }),
+          submit: () => clientFetchWithTimeout("/api/procedural-video", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: mediaController?.signal,
+            body: JSON.stringify({ prompt: codeVideo.prompt, duration: codeVideo.duration, delivery: "chat" }),
+          }, 180_000),
+        })
         if (!response.ok || result?.ok !== true || typeof result.videoUrl !== "string" ||
             !/^\/api\/media\/asset\/[a-f0-9-]{36}\?file=motion\.mp4$/i.test(result.videoUrl)) {
           throw new Error(typeof result?.error === "string" ? result.error : "Malik Motion не вернул проверенный MP4.")
