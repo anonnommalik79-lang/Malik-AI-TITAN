@@ -1,0 +1,109 @@
+"""Small Skia compositor for frame transitions and stable, safe-area titles."""
+from bisect import bisect_right
+
+import skia
+
+from motion_draw import FONT, paint
+
+
+def draw_in_caption(canvas, text, width, height):
+    """Measured wrapping, not character counts. Never shrink a title to dust."""
+    words = text.split()
+    if not words:
+        return
+    max_width = width * .77
+    font = skia.Font(FONT, 36)
+    # Use a lower size only for long titles; reserve room for real descenders.
+    if font.measureText(" ".join(words)) > max_width * 2:
+        font.setSize(30)
+    lines, current = [], ""
+    for word in words:
+        proposed = f"{current} {word}" if current else word
+        if font.measureText(proposed) <= max_width:
+            current = proposed
+            continue
+        if current:
+            lines.append(current)
+        current = ""
+        # Split one very wide token by glyph width instead of shrinking the
+        # entire title or pushing text outside the frame.
+        for char in word:
+            if current and font.measureText(current + char) > max_width:
+                lines.append(current)
+                current = ""
+            current += char
+        if len(lines) >= 3:
+            break
+    if current:
+        lines.append(current)
+    if len(lines) > 3:
+        lines = lines[:3]
+        while lines[-1] and font.measureText(lines[-1] + "…") > max_width:
+            lines[-1] = lines[-1][:-1]
+        lines[-1] = lines[-1].rstrip() + "…"
+    pitch = font.getSize() * 1.22
+    last_baseline = height * .846
+    first_baseline = last_baseline - pitch * (len(lines) - 1)
+    panel_width = max(font.measureText(row) for row in lines) + 48
+    bounds = skia.Rect.MakeXYWH((width - panel_width) / 2, first_baseline - font.getSize(),
+                                panel_width, last_baseline - first_baseline + font.getSize() + 19)
+    canvas.drawRoundRect(bounds, 16, 16, paint("090D17", 223))
+    for i, row in enumerate(lines):
+        canvas.drawString(row, (width - font.measureText(row)) / 2, first_baseline + i * pitch,
+                          font, paint("FFFFFF"))
+
+
+def _ease(value):
+    value = max(0., min(1., value))
+    return value * value * (3. - 2. * value)
+
+
+def _blend(primary, incoming, style, value):
+    canvas = primary.getCanvas()
+    width, height = primary.width(), primary.height()
+    snap = incoming.makeImageSnapshot()
+    if style == "wipe":
+        canvas.save()
+        canvas.clipRect(skia.Rect.MakeWH(width * value, height))
+        canvas.drawImage(snap, 0, 0)
+        canvas.restore()
+    else:
+        opacity = skia.Paint(Alphaf=value)
+        canvas.drawImage(snap, 0, 0, skia.SamplingOptions(), opacity)
+        if style == "flash":
+            # An accent, not a solid white strobe.
+            canvas.drawRect(skia.Rect.MakeWH(width, height), paint("EDDCFF", 46 * 4 * value * (1 - value)))
+
+
+def timeline_frames(surface, scenes, times, fps, frame_count, draw_scene, pixels):
+    width, height = surface.width(), surface.height()
+    spare = skia.Surface(width, height) if len(scenes) > 1 else None
+    windows = [
+        min(.22, (times[i] - times[i - 1]) * .22, (times[i + 1] - times[i]) * .22)
+        for i in range(1, len(scenes))
+    ]
+
+    def draw(target, idx, time, decorative=True):
+        start, stop = times[idx:idx + 2]
+        sample = min(stop, max(start, time))
+        draw_scene(target, scenes[idx], idx, sample, (sample - start) / (stop - start), art_only=not decorative)
+
+    for n in range(frame_count):
+        time = n / fps
+        idx = min(len(scenes) - 1, bisect_right(times, time) - 1)
+        boundary_idx = None
+        if idx and time - times[idx] < windows[idx - 1]:
+            boundary_idx = idx
+        elif idx + 1 < len(scenes) and times[idx + 1] - time < windows[idx]:
+            boundary_idx = idx + 1
+        if boundary_idx is None or scenes[boundary_idx - 1].get("transition") == "cut":
+            draw(surface, idx, time)
+        else:
+            midpoint = times[boundary_idx]
+            half = windows[boundary_idx - 1]
+            value = _ease((time - midpoint + half) / (2. * half))
+            # Only the dominant shot owns the text. No title-over-title ghosting.
+            draw(surface, boundary_idx - 1, time, value <= .5)
+            draw(spare, boundary_idx, time, value > .5)
+            _blend(surface, spare, scenes[boundary_idx - 1].get("transition", "fade"), value)
+        yield pixels(surface)

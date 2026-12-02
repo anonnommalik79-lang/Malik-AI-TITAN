@@ -12,8 +12,9 @@ import numpy as np
 import skia
 import imageio_ffmpeg
 
-from motion_draw import FONT, disc, ellipse, glow, line, paint, rect, rgb, ring, text, wrap
+from motion_draw import FONT, disc, ellipse, glow, line, paint, rect, rgb, ring, text
 from motion_fx import EFFECTS, ton_frame
+from motion_timeline import draw_in_caption, timeline_frames
 from motion_shots import SHOTS
 
 W,H=720,1280
@@ -225,7 +226,7 @@ def storyboard(c, scene, u, t, seed, art_only):
         c.restore()
 
 
-def frame(surface, scene, idx, t, u, transition=0, art_only=False):
+def draw_scene(surface, scene, idx, t, u, art_only=False):
     c = surface.getCanvas()
     c.clear(rgb("080E1B"))
     c.save()
@@ -233,7 +234,12 @@ def frame(surface, scene, idx, t, u, transition=0, art_only=False):
     kind = scene["kind"]
     shot = scene.get("shot")
     if kind == "storyboard":
+        c.save()
         storyboard(c, scene, u, t, idx + 11, art_only)
+        c.restore()
+        if not art_only and not any(obj["type"] == "text" and max(
+            obj.get("opacity", 1), obj.get("endOpacity", obj.get("opacity", 1))) >= .25 for obj in scene["objects"]):
+            draw_in_caption(c, scene["caption"], W, H)
     elif kind == "ton":
         ton_frame(c, shot, t, u, scene["caption"], scene.get("labels", []), art_only)
     elif shot is None:
@@ -243,8 +249,8 @@ def frame(surface, scene, idx, t, u, transition=0, art_only=False):
             graphic(c, t, u, idx + 11)
         else:
             space(c, t, u, kind, idx + 11)
-        for j, row in enumerate(wrap(scene["caption"], 24)):
-            text(c, row, W / 2, 1057 + j * 48, 44)
+        if not art_only:
+            draw_in_caption(c, scene["caption"], W, H)
     else:
         if kind in SHOTS:
             SHOTS[kind](c, t, u, shot)
@@ -256,16 +262,16 @@ def frame(surface, scene, idx, t, u, transition=0, art_only=False):
             space(c, t, u, kind, 11)
             c.restore()
         if not art_only:
-            text(c, scene["caption"], W / 2, 1050, 46)
-    if transition:
-        style = scene.get("transition", "fade")
-        if style == "wipe":
-            rect(c, 0, 0, W * transition / 225, H, "07080D")
-        elif style == "flash":
-            rect(c, 0, 0, W, H, "CECFFF", transition * .55)
-        elif style != "cut":
-            rect(c, 0, 0, W, H, "07080D", transition)
+            draw_in_caption(c, scene["caption"], W, H)
     c.restore()
+
+
+def frame(surface, scene, idx, t, u, art_only=False):
+    draw_scene(surface, scene, idx, t, u, art_only=art_only)
+    return rgba(surface)
+
+
+def rgba(surface):
     return surface.makeImageSnapshot().toarray(colorType=skia.ColorType.kRGBA_8888_ColorType)
 
 
@@ -343,18 +349,29 @@ def inspect_frames(surface, scenes, times, preview):
     event("preview")
 
 
-def verify_mp4(ffmpeg, path, expected_frames, width, height):
+def verify_mp4(ffmpeg, path, expected_frames, width, height, fps, times):
+    # Decode every frame at a reduced inspection size, not just sampled
+    # previews or the MP4 stream header. Audio must decode too.
+    sample_width, sample_height = 48, 80
     result = subprocess.run(
         [ffmpeg, "-v", "info", "-nostats", "-xerror", "-threads", "1", "-i", str(path),
-         "-map", "0:v:0", "-map", "0:a:0", "-progress", "pipe:1", "-f", "null", "-"],
-        capture_output=True, text=True, check=True,
+         "-map", "0:v:0", "-filter_threads", "1", "-vf", f"scale={sample_width}:{sample_height}:flags=area,format=gray",
+         "-fps_mode", "passthrough", "-threads:v", "1", "-f", "rawvideo", "pipe:1",
+         "-map", "0:a:0", "-vn", "-f", "null", os.devnull],
+        capture_output=True, check=True,
     )
-    frames = [int(line.split("=")[1]) for line in result.stdout.splitlines() if line.startswith("frame=")]
-    if not frames or frames[-1] != expected_frames:
+    if len(result.stdout) != expected_frames * sample_width * sample_height:
         raise RuntimeError("MP4 did not decode the expected number of frames")
-    source = result.stderr.split("Stream mapping:", 1)[0]
+    source = result.stderr.decode(errors="replace").split("Stream mapping:", 1)[0]
     if not re.search(rf"Stream #0:\d+[^\n]*Video:[^\n]*\b{width}x{height}\b", source):
         raise RuntimeError("MP4 did not decode at the expected size")
+    pixels = np.frombuffer(result.stdout, dtype=np.uint8).reshape(expected_frames, -1)
+    level = pixels.mean(axis=1)
+    blank = np.flatnonzero((pixels.std(axis=1) < 1.25) & ((level < 9) | (level > 246)))
+    if blank.size:
+        bad = int(blank[0])
+        shot = min(len(times) - 1, int(np.searchsorted(times, bad / fps, side="right")))
+        raise ValueError(f"MOTION_SCENE: shot {shot}: encoded frame {bad + 1} at {bad / fps:.2f}s is blank")
 
 
 def main():
@@ -405,17 +422,9 @@ def main():
            "-movflags", "+faststart", "-shortest", str(out)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     event("rendering")
-    idx = 0
     try:
-        for i in range(frame_count):
-            t = i / fps
-            while idx + 1 < len(scenes) and t >= times[idx + 1]:
-                idx += 1
-            start, end = times[idx:idx + 2]
-            u = (t - start) / (end - start)
-            edge = min(t - start if idx else 1, end - t if idx + 1 < len(scenes) else 1)
-            transition = int(225 * (1 - min(1, edge * 5)))
-            proc.stdin.write(frame(surface, scenes[idx], idx, t, u, transition).tobytes())
+        for rendered in timeline_frames(surface, scenes, times, fps, frame_count, draw_scene, rgba):
+            proc.stdin.write(rendered.tobytes())
         proc.stdin.close()
         event("encoding")
         if proc.wait() != 0:
@@ -429,7 +438,7 @@ def main():
     if not out.exists() or not 1024 <= out.stat().st_size <= max_bytes:
         raise RuntimeError("Invalid MP4 size")
     event("verifying")
-    verify_mp4(ffmpeg, out, frame_count, width, height)
+    verify_mp4(ffmpeg, out, frame_count, width, height, fps, times)
     event("verified", quality=quality, width=width, height=height, fps=fps)
 
 

@@ -10,7 +10,8 @@ import imageio_ffmpeg
 import numpy as np
 import skia
 
-from render import DRAW_W, DRAW_H, frame, inspect_frames
+from render import DRAW_W, DRAW_H, frame, inspect_frames, verify_mp4
+from motion_timeline import draw_in_caption
 
 def scenes_for(kind, count):
     return [
@@ -19,11 +20,56 @@ def scenes_for(kind, count):
         for shot in range(count)
     ]
 
+def verify_transition_and_captions(ff, renderer, root):
+    surface = skia.Surface(360, 640)
+    canvas = surface.getCanvas()
+    canvas.scale(.5, .5)
+    canvas.clear(skia.ColorBLACK)
+    draw_in_caption(canvas, "ШИРОКИЙ ЗАГОЛОВОК " * 5, 720, 1280)
+    rgb = surface.makeImageSnapshot().toarray(colorType=skia.ColorType.kRGBA_8888_ColorType)
+    y, x = np.where(rgb[:, :, 0] > 200)
+    assert len(x) > 150 and x.min() > 28 and x.max() < 332 and y.min() > 460 and y.max() < 550, "Title falls outside the readable safe area"
+
+    raw = root / "dissolve.json"
+    artifact = root / "dissolve.mp4"
+    raw.write_text(json.dumps({"duration": 4, "scenes": [
+        {"kind": "storyboard", "caption": "First scene", "background": "2F6088", "transition": "fade",
+         "objects": [{"type": "circle", "x": .23, "toX": .67, "y": .46, "w": .36, "h": .4, "color": "B9E8FF"}]},
+        {"kind": "storyboard", "caption": "Second scene", "background": "BF543E",
+         "objects": [{"type": "rect", "x": .58, "toX": .28, "y": .48, "w": .42, "h": .38, "color": "FFD2AA"}]},
+    ]}))
+    subprocess.run([sys.executable, str(renderer), str(raw), str(artifact)], check=True, timeout=20)
+    decoded = subprocess.check_output([ff, "-v", "error", "-i", str(artifact), "-vf",
+        "scale=48:80:flags=area,format=gray", "-f", "rawvideo", "-"])
+    frames = np.frombuffer(decoded, dtype=np.uint8).reshape(72, -1).astype(np.int16)
+    during = frames[31:42]
+    scene_floor = min(frames[29].mean(), frames[45].mean())
+    assert during.mean(axis=1).min() >= scene_floor - 6, "Transition dipped to dark instead of blending shots"
+    assert np.abs(np.diff(during, axis=0)).mean(axis=1).max() < 13, "Transition has a visible step in luminance"
+
+    # A valid MP4 with the right dimensions, timing and audio can STILL ship a
+    # single blank frame in the middle. Exercise the real production gate.
+    fault = root / "one-black-frame.mp4"
+    source = b"".join(bytes([80, 90, 100]) * (64 * 64) if n != 5 else bytes(64 * 64 * 3) for n in range(10))
+    subprocess.run([ff, "-v", "error", "-f", "rawvideo", "-pixel_format", "rgb24", "-video_size", "64x64",
+        "-framerate", "10", "-i", "pipe:0", "-f", "lavfi", "-i", "anullsrc=r=24000:cl=mono",
+        "-t", "1", "-threads", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac", str(fault)],
+        input=source, check=True, timeout=12)
+    try:
+        verify_mp4(ff, fault, 10, 64, 64, 10, [0, 1])
+    except ValueError as error:
+        assert "encoded frame 6" in str(error), error
+    else:
+        raise AssertionError("Single black encoded frame escaped the release gate")
+    print("PASS decoded dissolve, caption safe area, and rejection of one black encoded frame", flush=True)
+
+
 def run():
     ff = imageio_ffmpeg.get_ffmpeg_exe()
     renderer = Path(__file__).with_name("render.py")
     with tempfile.TemporaryDirectory(prefix="motion-release-") as temp:
         root = Path(temp)
+        verify_transition_and_captions(ff, renderer, root)
         for kind, count, duration in [
             ("ton", 6, 30), ("magnetar", 3, 15), ("football", 3, 8),
             ("orbit", 3, 8), ("wave", 3, 8), ("ad", 3, 8)
