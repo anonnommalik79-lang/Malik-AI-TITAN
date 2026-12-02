@@ -78,6 +78,11 @@ await check('filename metadata on a redundant wrapper does not create a nested c
 function lane(cap=16000){return{id:'completion-fixture-'+(++seq),provider:'fixture',providerModel:'fixture-'+seq,label:'fixture',protocol:'openai',keyIndex:0,key:'fixture',def:{id:'fixture',provider:'openai',providerModel:'fixture',label:'fixture',tier:'free',capabilities:['text']},direct:{url:'https://fixture.invalid/'+seq,outputCap:cap},power:90,vision:false}}
 function provider(respond,log=[]){let calls=0;return async(_url,init)=>{
  const body=JSON.parse(init.body);log.push(body);const item=await respond(calls++,body,init.signal)
+ if(item.anchored){
+  const checkpoint=body.messages.at(-1).content.match(/CONTINUATION CHECKPOINT \(JSON string\): (.+)/)?.[1]
+  assert.ok(checkpoint)
+  item.text=JSON.parse(checkpoint)+item.text
+ }
  if(item.fail)throw new Error('fixture disconnect')
  const payloads=[{choices:[{delta:{content:item.text},finish_reason:null}]},{choices:[{delta:{},finish_reason:item.finish||'stop'}],...(item.usage?{usage:item.usage}:{})}]
  return new Response(payloads.map(p=>'data: '+JSON.stringify(p)+'\n\n').join(''),{headers:{'content-type':'text/event-stream'}})
@@ -89,7 +94,7 @@ await check('450-line HTML/JavaScript output finishes through more than five sma
  assert.ok(chunks.length>6)
  const activity=load('lib/ai/chat-execution.ts').createExecutionReporter(()=>{})
  let streamed=''
- const result=await engine.runMalikMax({prompt:'сгенерируй мне игру',systemPrompt:'Be helpful.',maxTokens:12000,onToken:c=>{streamed+=c},activity},{lanes:[lane(300)],fetcher:provider(i=>({text:chunks[i]||'',finish:i<chunks.length-1?'length':'stop',usage:{completion_tokens:250}}),log)})
+ const result=await engine.runMalikMax({prompt:'сгенерируй мне игру',systemPrompt:'Be helpful.',maxTokens:12000,onToken:c=>{streamed+=c},activity},{lanes:[lane(300)],fetcher:provider(i=>({text:chunks[i]||'',anchored:i>0,finish:i<chunks.length-1?'length':'stop',usage:{completion_tokens:250}}),log)})
  assert.equal(result.incomplete,undefined);assert.equal(result.content,whole);assert.equal(streamed,whole);assert.equal(log.length,chunks.length)
  assert.ok(log[0].max_tokens<=300);assert.doesNotMatch(JSON.stringify(log[0].messages),/FAST CHAT MODE/)
  assert.equal(activity.snapshot().steps.length,chunks.length-1)
@@ -99,13 +104,13 @@ await check('450-line HTML/JavaScript output finishes through more than five sma
 })
 await check('a mislabeled ordinary answer containing real HTML is promoted before continuation',async()=>{
  const log=[],first='```html\n<!doctype html><html><body><script>\nconst score=1;\n'
- const result=await engine.runMalikMax({prompt:'Удиви меня чем-нибудь интересным',systemPrompt:'Helpful.',maxTokens:6000},{lanes:[lane()],fetcher:provider(i=>i===0?{text:first,finish:'length'}:{text:'```html\nfunction play(){return score;}\n</script></body></html>\n```'},log)})
+ const result=await engine.runMalikMax({prompt:'Удиви меня чем-нибудь интересным',systemPrompt:'Helpful.',maxTokens:6000},{lanes:[lane()],fetcher:provider(i=>i===0?{text:first,finish:'length'}:{text:'function play(){return score;}\n</script></body></html>\n```',anchored:true},log)})
  assert.equal(result.incomplete,undefined);assert.equal(log[0].max_tokens,1500);assert.ok(log[1].max_tokens>1500)
  assert.doesNotMatch(JSON.stringify(log[1].messages),/FAST CHAT MODE/);assert.equal(completion.hasOpenFence(result.content),false)
 })
 await check('unadvertised provider caps adapt beyond eight continuation rounds',async()=>{
  const log=[],parts=Array.from({length:12},(_,i)=>(i===0?'```js\n':'')+`const checkpoint_${i}=${i};\n`+'// padding '.repeat(12)+'\n');parts.push('```')
- const result=await engine.runMalikMax({prompt:'Создай игру',systemPrompt:'Helpful.',maxTokens:6000},{lanes:[lane()],fetcher:provider(i=>({text:parts[i],finish:i<parts.length-1?'length':'stop',usage:{completion_tokens:128}}),log)})
+ const result=await engine.runMalikMax({prompt:'Создай игру',systemPrompt:'Helpful.',maxTokens:6000},{lanes:[lane()],fetcher:provider(i=>({text:parts[i],anchored:i>0,finish:i<parts.length-1?'length':'stop',usage:{completion_tokens:128}}),log)})
  assert.equal(result.incomplete,undefined);assert.equal(result.content,parts.join(''));assert.equal(log.length,parts.length)
 })
 await check('actual output, including discarded repetitions, consumes the remaining allowance',async()=>{
@@ -145,7 +150,7 @@ await check('actual chat POST delivers one complete continued answer through the
   // this test covers HTTP/SSE finalization, not live coordinator research.
   '@/lib/malik-god-router':{asPlainText:a=>a.content,sourceContext:()=>'',gatherSourcesForPrompt:forbidden,malikGodAnswer:async(body,selection,_progress,onToken,_research,_activity,signal)=>{
    siteInstruction=apiLoad('lib/server/chat-website-design.ts').chatWebsiteInstruction(body)
-   turns++;const result=await engine.runMalikMax({prompt:body.prompt,taskPrompt:body.originalQuestion,systemPrompt:'Helpful.',history:body.history,maxTokens:body.maxTokens,onToken,signal},{lanes:[lane(300)],fetcher:provider(i=>({text:parts[i],finish:i?'stop':'length'}),log)})
+   turns++;const result=await engine.runMalikMax({prompt:body.prompt,taskPrompt:body.originalQuestion,systemPrompt:'Helpful.',history:body.history,maxTokens:body.maxTokens,onToken,signal},{lanes:[lane(300)],fetcher:provider(i=>({text:parts[i],anchored:i>0,finish:i?'stop':'length'}),log)})
    return{...result,selectedModelId:selection.modelId,usedWeb:false,sources:[],attempts:[]}
   }},
   '@/lib/server/plugin-runtime':{parsePluginCommand:()=>null},'@/lib/server/plugin-model-answer':{runPluginModelAnswer:forbidden},

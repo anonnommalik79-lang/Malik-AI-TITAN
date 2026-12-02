@@ -41,3 +41,22 @@ export function createCodeContinuationFilter(previous: string, emit: (chunk: str
     get dropped() { return wrapperDropped + overlap.dropped },
   }
 }
+
+
+/** A provider must prove the seam before any bytes from a new code generation
+ * are appended. Keep the checkpoint short enough to replay even on small lanes. */
+export function codeContinuationCheckpoint(content: string) {
+  const tail = content.slice(-160).replace(/^[\uDC00-\uDFFF]/u, "")
+  const breaks = [...tail.matchAll(/\r\n|\r|\n/gu)]
+  const boundary = breaks.at(-3)
+  const recent = boundary ? tail.slice(boundary.index! + boundary[0].length) : tail
+  return recent.trim() ? recent : tail
+}
+
+export function checkedCodeContinuation(previous: string, draft: string): string | null {
+  const checkpoint = codeContinuationCheckpoint(previous)
+  if (!checkpoint || !draft.startsWith(checkpoint)) return null
+  const suffix = draft.slice(checkpoint.length)
+  if (!suffix || previous.endsWith(suffix) && suffix.length >= 12) return null
+  return suffix
+}

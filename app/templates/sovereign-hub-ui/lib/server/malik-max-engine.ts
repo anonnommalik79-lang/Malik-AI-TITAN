@@ -5,8 +5,8 @@ import { claudePremiumAllowed, claudePremiumModel, runClaudePremium } from "./cl
 import { missingBriefItems, briefMissingMarker, briefNeedsDeep } from "@/lib/ai/brief-quality"
 import { isModelLeaderboardRequest } from "@/lib/ai/freshness-intent"
 import { assessAnswerCompletion, hasOpenFence, type AnswerIncompleteReason } from "@/lib/ai/answer-completion"
-import { createContinuationFilter, createReopenedFenceFilter } from "@/lib/ai/continuation-overlap"
-import { answerContainsCode, createCodeContinuationFilter } from "@/lib/ai/code-continuation"
+import { createContinuationFilter } from "@/lib/ai/continuation-overlap"
+import { answerContainsCode, checkedCodeContinuation } from "@/lib/ai/code-continuation"
 import type { ExecutionReporter } from "@/lib/ai/chat-execution"
 import { labelledMetricDisagreements } from "@/lib/ai/claim-ledger"
 import {
@@ -1229,7 +1229,7 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
           const primary = primaryProviderChoice(payload?.choices) as any
           attempt.finishReason = primary?.finish_reason ? String(primary.finish_reason) : undefined
           attempt.usage = payload?.usage
-          receive(contentFrom(payload), true)
+          receive(contentFrom(payload, options.call.codeMode), true)
           end(false)
           return
         }
@@ -1578,13 +1578,13 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
   let codeMode = isCodeRequest(taskPrompt) || continuingCode || hasOpenFence(resumed) || answerContainsCode(resumed)
   let fastMode = !resumed && !codeMode && isFastChatRequest(taskPrompt, input.attachments)
   const microCode = !resumed && codeMode && isTinyCodeRequest(taskPrompt, input.attachments)
-  const quickPath = microCode || (fastMode && !wantsFullShape(taskPrompt))
+  const quickPath = () => microCode || (fastMode && !wantsFullShape(taskPrompt))
   const needsVision = (input.attachments || []).some((item) => item?.kind === "image" || String(item?.mime || "").startsWith("image/"))
   const lanes = deps.lanes || await buildMaxLanes({ prompt: input.prompt, attachments: input.attachments, codeMode, fastMode, needsVision })
   input.signal?.throwIfAborted()
   // For short direct replies, responsive pools race immediately. The
   // strongest-first gate remains intact for full comparisons and complex jobs.
-  const responsiveLanes = quickPath
+  const responsiveLanes = quickPath()
     ? [...lanes].sort((a, b) => Number(FAST_PROVIDERS.has(b.provider)) - Number(FAST_PROVIDERS.has(a.provider)))
     : lanes
   if (!lanes.length && !claudePremiumAllowed()) {
@@ -1609,8 +1609,8 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
   // A short overview («Расскажи про Эйфелеву башню») is a fast request with a
   // full answer: at 1 500 tokens a call it was finished in slow continuation
   // rounds (110 s on production). Only one-line replies keep the small cap.
-  const perCall = (spent: number) => Math.max(1, Math.min(microCode ? 1_400 : quickPath ? 1_500 : fastMode ? 4_000 : !codeMode && rankingRequest ? 2_800 : 16_000, budget - spent))
-  const timing = () => quickPath
+  const perCall = (spent: number) => Math.max(1, Math.min(microCode ? 1_400 : quickPath() ? 1_500 : fastMode ? 4_000 : !codeMode && rankingRequest ? 2_800 : 16_000, budget - spent))
+  const timing = () => quickPath()
     ? { hedgeMs: 900, firstTokenMs: 8_000, firstDeadlineMs: 20_000, idleMs: 15_000 }
     : fastMode
       ? { hedgeMs: 1_500, firstTokenMs: 13_000, firstDeadlineMs: 40_000, idleMs: 22_000 }
@@ -1674,7 +1674,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
   const largeCode = codeMode && budget >= 6_000
   // Owner and PRO accounts: Claude answers (lib/server/claude-premium.ts).
   const premium = !resumed && (deps.claude || !deps.lanes) && claudePremiumAllowed()
-    ? await runPremiumAnswer(base, { emit, budget, codeMode, quickPath, timeLeft, signal: input.signal, activity: input.activity, run: deps.claude })
+    ? await runPremiumAnswer(base, { emit, budget, codeMode, quickPath: quickPath(), timeLeft, signal: input.signal, activity: input.activity, run: deps.claude })
     : null
   const panel = !premium && !resumed && !input.wallMs && !deps.lanes && !fastMode && !microCode && !largeCode && budget >= 2_500
     ? await runExpertPanel({
@@ -1688,7 +1688,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
       ? premium
     : panel
       ? (emit(panel.content), panel)
-      : await (deps.lanes || quickPath ? raceLanes : raceStrongFirst)({
+      : await (deps.lanes || quickPath() ? raceLanes : raceStrongFirst)({
       lanes: responsiveLanes,
       call: base,
       onToken: emit,
@@ -1704,6 +1704,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
   const used = [result.lane.id]
   let usage: unknown = result.usage
   let lowProgressRounds = 0
+  let rejectedCodeRounds = 0
   // Why the engine stopped continuing while the answer may still be open.
   let stopReason: AnswerIncompleteReason | undefined = "rounds"
 
@@ -1746,17 +1747,16 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
     // is not always the best model for the next continuation.
     const alternatives = lanes.filter((lane) => lane.id !== result.lane.id)
     const cramped = codeMode && truncatedFinish(result.finishReason) && (result.outputLimit || 16_000) < 1024
-    const order = result.interrupted && alternatives.length
-      ? alternatives
+    const order = (result.interrupted || rejectedCodeRounds) && alternatives.length
+      ? [...alternatives, result.lane]
       : (cramped || round > 0 && result.finishReason?.toLowerCase() === "stop") && alternatives.length
         ? [...alternatives, result.lane]
         : [result.lane, ...alternatives]
     const before = content
     const missingBefore = missingBriefItems(taskPrompt, before).length
-    // Whatever the continuation re-sends from the answer is dropped as it streams.
-    const repeats = codeMode ? createCodeContinuationFilter(content, emit) : createContinuationFilter(content, emit)
-    // Preserve main's handling of a short lead-in before a reopened wrapper.
-    const reopened = createReopenedFenceFilter(hasOpenFence(content), repeats.push)
+    // Code is staged as a separate draft until its checkpoint is confirmed.
+    // Ordinary prose can still stream and drop an exact replay at the seam.
+    const repeats = codeMode ? null : createContinuationFilter(before, emit)
     const continuationCall = input.activity?.start("Дописываю незавершённый ответ", "model", "malik.continue", { round: round + 1 })
     try {
       result = await (deps.lanes ? raceLanes : raceStrongFirst)({
@@ -1771,7 +1771,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
           maxTokens: perCall(spent),
           temperature: Math.min(typeof input.temperature === "number" ? input.temperature : 0.3, 0.3),
         },
-        onToken: reopened.push,
+        onToken: repeats?.push ?? (() => {}),
         ...boundedTiming(),
         // The final missing section or marker can legitimately be very short.
         // Buffering thresholds for full answers must not discard that tail.
@@ -1781,18 +1781,30 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
         fetcher: deps.fetcher,
         signal: input.signal,
       })
-      reopened.end()
-      repeats.end()
+      repeats?.end()
       consumed += generatedOutputTokens(result.usage, result.content)
+      used.push(result.lane.id)
+      usage = { previous: usage, continuation: result.usage }
+      if (codeMode) {
+        const suffix = checkedCodeContinuation(before, result.content)
+        if (suffix === null) {
+          input.activity?.finish(continuationCall, { addedCharacters: 0 }, "failed", "CODE_CONTINUATION_CHECKPOINT_MISMATCH")
+          console.info("[MALIK_MAX] code checkpoint rejected", JSON.stringify({ round: round + 1, lane: result.lane.id }))
+          result = { ...result, interrupted: true }
+          stopReason = "continuation-failed"
+          if (++rejectedCodeRounds >= 2) break
+          continue
+        }
+        rejectedCodeRounds = 0
+        emit(suffix)
+      }
       if (!codeMode && answerContainsCode(content)) { codeMode = true; fastMode = false }
       const added = content.slice(before.length)
-      const replayOnly = !added.trim() && (repeats.dropped > 0 || reopened.dropped > 0 || !result.content.trim())
+      const replayOnly = !added.trim() && (Boolean(repeats?.dropped) || !result.content.trim())
       // STOP after replaying old material is not a successful continuation.
       if (replayOnly) result = { ...result, interrupted: true }
       input.activity?.finish(continuationCall, { addedCharacters: added.length, replayOnly }, result.interrupted ? "interrupted" : "completed")
-      if (repeats.dropped || reopened.dropped) console.info("[MALIK_MAX] continuation repeats dropped", repeats.dropped + reopened.dropped)
-      used.push(result.lane.id)
-      usage = { previous: usage, continuation: result.usage }
+      if (repeats?.dropped) console.info("[MALIK_MAX] continuation repeats dropped", repeats.dropped)
       const newText = content.slice(before.length).trim()
       const requirementsImproved = missingBriefItems(taskPrompt, content).length < missingBefore
         || codeMode && codeAnswerNeedsMore(before, taskPrompt) && !codeAnswerNeedsMore(content, taskPrompt)
@@ -1800,8 +1812,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
       lowProgressRounds = newText.length < 96 && !requirementsImproved ? lowProgressRounds + 1 : 0
       if (lowProgressRounds >= 2 && (replayOnly || !result.interrupted)) { stopReason = "stalled"; break }
     } catch (error) {
-      reopened.end()
-      repeats.end()
+      repeats?.end()
       input.activity?.finish(continuationCall, undefined, input.signal?.aborted ? "cancelled" : "failed", input.signal?.aborted ? "Генерация остановлена пользователем" : "Не удалось дописать ответ")
       if (input.signal?.aborted) throw error
       stopReason = "continuation-failed"

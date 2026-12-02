@@ -1,3 +1,4 @@
+import { checkedCodeContinuation, codeContinuationCheckpoint } from "@/lib/ai/code-continuation"
 import { ChatSseDecoder, providerTextDelta, sseFrameData, ThinkFilter } from "@/lib/ai/chat-stream-contract"
 import { primaryProviderChoice, providerCompletionId } from "@/lib/ai/provider-choice"
 import { briefChecklist, briefMissingMarker, missingBriefItems, preserveBriefEdges } from "@/lib/ai/brief-quality"
@@ -454,13 +455,13 @@ export function contentPart(value: unknown) {
   return value.map((part) => typeof part === "string" ? part : part && typeof part === "object" && "text" in part ? String((part as any).text || "") : "").join("")
 }
 
-export function contentFrom(payload: any) {
+export function contentFrom(payload: any, preserveWhitespace = false) {
   const choice = primaryProviderChoice(payload?.choices) as any
   const primary = contentPart(choice?.message?.content)
-  if (primary.trim()) return primary.trim()
+  if (primary.trim()) return preserveWhitespace ? primary : primary.trim()
   for (const candidate of [payload?.result?.response, payload?.result?.text, payload?.response, payload?.output_text]) {
-    const value = contentPart(candidate).trim()
-    if (value) return value
+    const value = contentPart(candidate)
+    if (value.trim()) return preserveWhitespace ? value : value.trim()
   }
   return ""
 }
@@ -546,7 +547,7 @@ async function readStream(response: Response, onToken?: (chunk: string) => void,
     reader.releaseLock()
   }
   publish(filter.flush())
-  return { content: content.trim(), usage, finishReason, interrupted: interrupted || (!terminal && !finishReason) }
+  return { content, usage, finishReason, interrupted: interrupted || (!terminal && !finishReason) }
 }
 
 export async function upstreamError(response: Response) {
@@ -749,10 +750,13 @@ async function runFallback(input: {
             temperature: Math.min(typeof input.temperature === "number" ? input.temperature : 0.12, 0.12),
             signal: input.signal,
           }, { allowFallback: false })
-          if (visibleFinalText(continuation.content)) {
+          const suffix = checkedCodeContinuation(result.content, continuation.content)
+          if (suffix !== null) {
+            const content = result.content + suffix
             completed = {
               ...result,
-              content: `${result.content.trim()}\n${continuation.content.trim()}`.trim(),
+              content,
+              incomplete: assessAnswerCompletion(content, { interrupted: continuation.incomplete?.reason === "interrupted" || continuation.incomplete?.reason === "length", codeIncomplete: codeAnswerNeedsMore(content, input.prompt) }) || undefined,
               latencyMs: result.latencyMs + continuation.latencyMs,
               usage: { primary: result.usage, continuation: continuation.usage },
             }
@@ -858,9 +862,10 @@ export function continuationPrompt(originalPrompt: string, content: string, task
   const fence = openCodeFence(content)
   return [
     "Continue the coding answer exactly where it stopped.",
-    "Do not restart, repeat, summarize, or explain previous code.",
-    "Return only the missing continuation and finish all open code blocks/files.",
-    fence ? `You are ALREADY INSIDE the ${fence.language || "code"} fenced block (${fence.marker}). Do not emit another opening fence. Continue raw code at the exact last byte, including a partial line/token if needed. Close the original fence only after the implementation is finished.` : "Continue the implementation, not a new explanation or replacement file.",
+    "Start the response with the decoded checkpoint below, reproducing every character exactly, including spaces and newlines. Do not print its JSON quotes or escape sequences. Immediately after it, append only new material.",
+    "Do not restart, summarize, or add an introduction. Finish all open code blocks/files.",
+    fence ? `You are ALREADY INSIDE the ${fence.language || "code"} fenced block (${fence.marker}). Do not emit a new opening fence. Continue the exact line or token at the end of the checkpoint and close the original fence when the code is complete.` : "Continue the implementation from the checkpoint.",
+    `CONTINUATION CHECKPOINT (JSON string): ${JSON.stringify(codeContinuationCheckpoint(content))}`,
     content.length > 12_000 ? `EXISTING ANSWER START (context only; never repeat):\n${content.slice(0, 1800)}` : "",
     "",
     `ORIGINAL REQUEST:\n${preserveBriefEdges(originalPrompt, 10_000)}`,
@@ -1005,7 +1010,7 @@ export async function runStrictMalikModel(input: {
     streamedAny = true
     input.onToken?.(chunk)
   }
-  const codeMode = isCodeRequest(input.prompt)
+  const codeMode = isCodeRequest(input.taskPrompt || input.prompt)
   const fastMode = !codeMode && isFastChatRequest(input.prompt, input.attachments)
   try {
     const cooldownMs = remainingCooldownMs(model)
@@ -1097,7 +1102,7 @@ export async function runStrictMalikModel(input: {
           parsed = await response.json().then((payload: any) => {
             const choice = primaryProviderChoice(payload?.choices) as any
             return {
-              content: contentFrom(payload),
+              content: contentFrom(payload, codeMode),
               usage: payload?.usage,
               finishReason: choice?.finish_reason ? String(choice.finish_reason) : undefined,
             }
@@ -1153,13 +1158,15 @@ export async function runStrictMalikModel(input: {
                 temperature: Math.min(typeof input.temperature === "number" ? input.temperature : 0.15, 0.15),
                 allowCatalog: input.allowCatalog,
                 signal: input.signal,
-              }, { allowFallback: true, continuationDepth: depth + 1 })
-              if (visibleFinalText(continuation.content)) {
-                const combined = `${parsed.content.trim()}\n${continuation.content.trim()}`.trim()
+              }, { allowFallback: false, continuationDepth: depth + 1 })
+              const suffix = checkedCodeContinuation(parsed.content, continuation.content)
+              if (suffix !== null && continuation.incomplete?.reason !== "interrupted" && continuation.incomplete?.reason !== "length") {
+                const combined = parsed.content + suffix
                 if (!codeAnswerNeedsMore(combined, input.prompt)) {
                   return {
                     ...base,
                     content: combined,
+                    incomplete: undefined,
                     latencyMs: Date.now() - started,
                     usage: { primary: parsed.usage, continuation: continuation.usage },
                   }
