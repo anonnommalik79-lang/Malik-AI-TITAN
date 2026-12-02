@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { ChatSseDecoder, ChatTextBuffer, parseChatSseFrame, providerTextDelta } from "../lib/ai/chat-stream-contract.ts"
+import { ChatSseDecoder, ChatTextBuffer, MAX_CHAT_SSE_FRAME_CHARS, parseChatSseFrame, providerTextDelta } from "../lib/ai/chat-stream-contract.ts"
 
 let checks = 0
 function check(name, fn) {
@@ -94,6 +94,42 @@ check("provider snapshots and repeated deltas",()=>{
 check("invalid UTF-8 never silently changes a formula",()=>{
   const d=new ChatSseDecoder()
   assert.throws(()=>d.push(Uint8Array.of(0xff),true))
+})
+
+check("split blank delimiters and unterminated EOF preserve exactly the same frames",()=>{
+  const wire = encoder.encode("event: ping\r\n\r\n\r\ndata: A\r\rdata: B\r")
+  const expected = ["event: ping", "\ndata: A", "data: B\n"]
+  for (let width=1; width<=wire.length; width++) {
+    const d=new ChatSseDecoder(), frames=[]
+    for(let i=0;i<wire.length;i+=width) {
+      frames.push(...d.push(wire.subarray(i,i+width)))
+      frames.push(...d.push(new Uint8Array()))
+    }
+    frames.push(...d.push(undefined,true))
+    assert.deepEqual(frames,expected)
+  }
+})
+check("large single frame survives thousands of tiny byte packets without loss",()=>{
+  const content = "Қ🌍".repeat(250_000)
+  const wire = encoder.encode(frame("done",{finalContent:content},"\r\n"))
+  const d = new ChatSseDecoder(), frames = []
+  for (let i=0;i<wire.length;i+=61) frames.push(...d.push(wire.subarray(i,i+61)))
+  frames.push(...d.push(undefined,true))
+  assert.equal(frames.length,1)
+  assert.equal(parseChatSseFrame(frames[0]).payload.finalContent,content)
+})
+check("framing holds the length guard across packets and within one packet",()=>{
+  const d=new ChatSseDecoder()
+  d.push(encoder.encode("a".repeat(MAX_CHAT_SSE_FRAME_CHARS)))
+  assert.throws(()=>d.push(encoder.encode("x")),/safe size limit/)
+  const exact=new ChatSseDecoder()
+  exact.push(encoder.encode("a".repeat(MAX_CHAT_SSE_FRAME_CHARS)+"\n"))
+  assert.equal(exact.push(encoder.encode("\n"))[0].length,MAX_CHAT_SSE_FRAME_CHARS)
+  const incomplete=new ChatSseDecoder()
+  incomplete.push(encoder.encode("a".repeat(MAX_CHAT_SSE_FRAME_CHARS)+"\n"))
+  assert.throws(()=>incomplete.push(undefined,true),/safe size limit/)
+  const overflow=new ChatSseDecoder()
+  assert.throws(()=>overflow.push(encoder.encode("a".repeat(MAX_CHAT_SSE_FRAME_CHARS+1)+"\n\n")),/safe size limit/)
 })
 
 // Independent reference oracle for the requested physics task. This validates

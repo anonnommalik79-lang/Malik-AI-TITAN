@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
-import { mergeStreamingAssistantCheckpoints, restoreInterruptedAssistant } from "../lib/ai/stream-checkpoint.ts"
+import "./ts-resolve.mjs"
+const { mergeStreamingAssistantCheckpoints, restoreInterruptedAssistant } = await import("../lib/ai/stream-checkpoint.ts")
+const { answerNeedsContinuation, chatAnswerNotice, resumeText, resumableAnswer, stripIncompleteNote } = await import("../lib/ai/answer-completion.ts")
 const chats = [
   {id:"chat1",messages:[
     {id:"q",role:"user",content:"Long prompt"},
@@ -26,6 +28,15 @@ assert.match(partial,/First answer[\s\S]*Перегенерировать/)
 assert.equal(restoreInterruptedAssistant(partial,true),partial,"idempotent recovery notice")
 assert.equal(restoreInterruptedAssistant("Finished",false),"Finished")
 assert.match(restoreInterruptedAssistant("",true),/Ответ был прерван/)
+const unfinished = "```python\nif True:\n    "
+const afterReload = restoreInterruptedAssistant(unfinished,true)
+assert.equal(chatAnswerNotice(afterReload)?.kind,"interrupted")
+assert.equal(answerNeedsContinuation(afterReload),true)
+assert.equal(resumeText(afterReload),unfinished,"keep the partial code indentation exactly")
+assert.equal(stripIncompleteNote(afterReload),unfinished,"the note stays outside the code")
+assert.deepEqual(resumableAnswer([{role:"user",content:"Write code"},{role:"assistant",content:afterReload},{role:"user",content:"Продолжи"}]),{answer:afterReload,request:"Write code"})
+assert.equal(answerNeedsContinuation(restoreInterruptedAssistant("",true)),false)
+assert.match(restoreInterruptedAssistant('Сценарий: «Соединение прервалось».',true),/Перегенерировать/)
 const view=fs.readFileSync("components/sovereign/dashboard.tsx","utf8")
 assert.match(view,/mergeStreamingAssistantCheckpoints\(chats, messages\)/)
 assert.match(view,/restoreInterruptedAssistant\(/)

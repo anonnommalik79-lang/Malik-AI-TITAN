@@ -1,3 +1,5 @@
+import { chatAnswerNotice, RELOAD_INTERRUPTED_NOTICE } from "./answer-completion"
+
 /** Capture the latest streaming assistant text inside its existing history row.
  * Called by the current throttled snapshot, without any new API requests.
  */
@@ -27,8 +29,7 @@ export function mergeStreamingAssistantCheckpoints<
 /** SSE cannot survive a full browser reload; show saved partial plus a retry cue. */
 export function restoreInterruptedAssistant(content: string, wasStreaming: boolean): string {
   const text = String(content || "")
-  if (!wasStreaming) return text
-  if (/Соединение прервалось|Остановлено пользователем|Ответ был прерван/iu.test(text)) return text
-  const notice = "Ответ был прерван при обновлении страницы. Полученный текст сохранён. Нажмите «Перегенерировать», чтобы повторить запрос."
-  return text.trim() ? text + "\n\n_" + notice + "_" : notice
+  if (!wasStreaming || chatAnswerNotice(text)) return text
+  const notice = "_" + RELOAD_INTERRUPTED_NOTICE + "_"
+  return text.trim() ? text + "\n\n" + notice : notice
 }

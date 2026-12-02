@@ -112,6 +112,11 @@ export function withIncompleteNote(content: string, incomplete: AnswerIncomplete
   return `${closed}\n\n${incompleteNote(incomplete)}`
 }
 
+// Keep the legacy persisted notice readable on reload and resumable. Match
+// the exact separator (not preceding whitespace) so a partial code line
+// retains its exact indentation needed for the code-continuation checkpoint.
+export const RELOAD_INTERRUPTED_NOTICE = "Ответ был прерван при обновлении страницы. Полученный текст сохранён. Нажмите «Перегенерировать», чтобы повторить запрос."
+const TRAILING_RELOAD = /(?:^|\r?\n\r?\n)_Ответ был прерван при обновлении страницы\. Полученный текст сохранён\. Нажмите «Перегенерировать», чтобы повторить запрос\._[ \t\r\n]*$/u
 const TRAILING_NOTE = /\n*\s*_(?:Ответ не завершён:|Соединение прервалось — ответ может быть неполным\.)[^\n]*_\s*$/u
 const TRAILING_STOP = /(?:^|\r?\n[ \t]*\r?\n)_(?:Генерация остановлена пользователем|Остановлено пользователем)\._\s*$/u
 const TRAILING_PARTIAL = /(?:^|\r?\n[ \t]*\r?\n)(?:_Ответ может быть неполным\. Нажмите «Перегенерировать», чтобы повторить\._|> Ответ прервался и может быть неполным\.[^\r\n]*)\s*$/u
@@ -121,6 +126,8 @@ export function hasIncompleteNote(text: string) {
 }
 
 function trailingAnswerNote(value: string) {
+  const reload = TRAILING_RELOAD.exec(value)
+  if (reload) return { match: reload, kind: "interrupted" as const, label: "Страница обновилась. Полученный фрагмент сохранён." }
   const stop = TRAILING_STOP.exec(value)
   if (stop) return { match: stop, kind: "stopped" as const, label: "Остановлено пользователем." }
 
@@ -152,6 +159,8 @@ export function answerNeedsContinuation(text: string) {
 /** The answer itself, without the saved turn's status line. */
 export function stripIncompleteNote(text: string) {
   const value = String(text || "")
+  const reload = TRAILING_RELOAD.exec(value)
+  if (reload) return value.slice(0, reload.index)
   const match = trailingAnswerNote(value)?.match
   const note = match?.[0]
   const raw = (match ? value.slice(0, match.index) : value).trimEnd()

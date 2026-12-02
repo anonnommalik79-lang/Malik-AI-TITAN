@@ -54,13 +54,21 @@ const SHORT_ACTIONS: ReadonlyArray<[ShortFollowUp, RegExp]> = [
   ["refine", /^(?:улучши(?: (?:это|код|ответ))?|сильнее|сделай (?:лучше|сильнее)|better|improve(?: it| the code)?|жақсарт)$/iu],
   ["extend", /^(?:ещ[её]|добавь ещ[её]|сделай ещ[её]|дополни|добавь|доделай(?: (?:это|код|ответ))?|finish(?: it)?|add more|more|тағы|толықтыр|аяқта)$/iu],
 ]
+// Closed, whole-input aliases: do not fuzzy-match arbitrary user subjects,
+// identifiers or negated commands, since a retry may re-run an artifact lane.
+const PHONE_ALIASES: ReadonlyMap<string, ShortFollowUp> = new Map([
+  ["доделапй", "extend"], ["доделайй", "extend"], ["продалжай", "extend"],
+  ["пачини", "repair"], ["исправ", "repair"], ["ещераз", "retry"], ["ещёраз", "retry"],
+  ["try agian", "retry"], ["redo itt", "retry"], ["finish itt", "extend"],
+  ["қайта жасa", "retry"], ["жалғастры", "extend"], ["тузет", "repair"],
+])
 /** Narrow commands only: “исправь” is contextual, “исправь формулу площади” has its own object. */
 export function shortFollowUp(prompt: string): ShortFollowUp | undefined {
   const text = String(prompt || "").trim().replace(/[.!…]+$/u, "").replace(/\s+/gu, " ")
-    .replace(/^(?:(?:а|и|ну|давай|теперь|then|now|please|енді)[,\s]+)+/iu, "")
-    .replace(/[,\s]+(?:пожалуйста|please)$/iu, "").trim()
+    .replace(/^(?:(?:а|и|ну|давай|теперь|then|now|please|pls|plz|енді)[,\s]+)+/iu, "")
+    .replace(/[,\s]+(?:пожалуйста|пж|плиз|please|pls|plz|өтінемін)$/iu, "").trim()
   if (!text || text.length > 80) return undefined
-  return SHORT_ACTIONS.find(([, pattern]) => pattern.test(text))?.[0] || (isContinueRequest(prompt) ? "extend" : undefined)
+  return SHORT_ACTIONS.find(([, pattern]) => pattern.test(text))?.[0] || PHONE_ALIASES.get(text.toLowerCase()) || (isContinueRequest(prompt) ? "extend" : undefined)
 }
 
 /** True when the message only makes sense together with the previous turn. */
@@ -162,7 +170,7 @@ export function conversationFocus(prompt: string, history: unknown): Conversatio
   const rank = RANK_FOLLOW_UP.test(normalizeColloquial(rest))
   // «а третий?» / «а Tesla?» swaps one part of the earlier question, so the
   // answer keeps its shape. «почему?» / «подробнее» asks something new about it.
-  const substitution = FOLLOW_START.test(text) && !QUESTION_WORD.test(rest) && !BARE.test(text)
+  const substitution = !shortFollowUp(text) && FOLLOW_START.test(text) && !QUESTION_WORD.test(rest) && !BARE.test(text)
   return {
     followUp: true,
     anchor,

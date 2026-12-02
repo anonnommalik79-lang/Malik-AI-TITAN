@@ -70,17 +70,50 @@ export function chatCompletionError(payload: Record<string, unknown>): string {
 export class ChatSseDecoder {
   private decoder = new TextDecoder("utf-8", { fatal: true })
   private pending = ""
+  private trailingNewline = false
   private cr = false
+
+  private append(chunk: string, delimiterMayFollow = false) {
+    // One trailing newline can still become half a frame delimiter.
+    const bound = MAX_CHAT_SSE_FRAME_CHARS + Number(delimiterMayFollow && chunk.endsWith("\n"))
+    if (this.pending.length + chunk.length > bound) {
+      throw new Error("Chat stream frame exceeds the safe size limit")
+    }
+    this.pending += chunk
+  }
+
   push(bytes?: Uint8Array, done = false): string[] {
     let chunk = (this.cr ? "\r" : "") + this.decoder.decode(bytes, { stream: !done })
     this.cr = !done && chunk.endsWith("\r")
     if (this.cr) chunk = chunk.slice(0, -1)
-    this.pending += chunk.replace(/\r\n?/g, "\n")
-    const frames = this.pending.split("\n\n")
-    this.pending = frames.pop() || ""
-    if (done && this.pending.trim()) { frames.push(this.pending); this.pending = "" }
-    if (this.pending.length > MAX_CHAT_SSE_FRAME_CHARS || frames.some(frame => frame.length > MAX_CHAT_SSE_FRAME_CHARS)) {
-      throw new Error("Chat stream frame exceeds the safe size limit")
+    chunk = chunk.replace(/\r\n?/g, "\n")
+
+    // Scan only newly decoded text. Re-splitting the entire unfinished
+    // frame after every small packet made a single long answer quadratic.
+    const frames: string[] = []
+    let start = 0
+    if (this.trailingNewline && chunk.startsWith("\n")) {
+      frames.push(this.pending.slice(0, -1))
+      this.pending = ""
+      this.trailingNewline = false
+      start = 1
+    }
+    for (let boundary = chunk.indexOf("\n\n", start); boundary >= 0; boundary = chunk.indexOf("\n\n", start)) {
+      this.append(chunk.slice(start, boundary))
+      frames.push(this.pending)
+      this.pending = ""
+      this.trailingNewline = false
+      start = boundary + 2
+    }
+    if (start < chunk.length) {
+      this.append(chunk.slice(start), !done)
+      this.trailingNewline = chunk.endsWith("\n")
+    }
+    if (done) {
+      if (this.pending.length > MAX_CHAT_SSE_FRAME_CHARS) throw new Error("Chat stream frame exceeds the safe size limit")
+      if (this.pending.trim()) frames.push(this.pending)
+      this.pending = ""
+      this.trailingNewline = false
     }
     return frames
   }
