@@ -1,5 +1,7 @@
 import "server-only"
 
+import type { CodeArtifactBundle } from "./code-engine/artifacts"
+
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto"
 import { GetObjectCommand, PutObjectCommand } from "@aws-sdk/client-s3"
 import { sharedPrivateS3Client } from "./shared-private-s3-client"
@@ -21,6 +23,7 @@ export type BackgroundChatTurn = {
   expiresAt: string
   execution?: ExecutionTrace
   responseMetadata?: Record<string, unknown>
+  codeArtifact?: CodeArtifactBundle
   updatedAt?: string
   leaseExpiresAt?: string
   durability?: "private-durable" | "runtime-memory"
@@ -67,7 +70,8 @@ function durableStore() {
 function finishedCacheBytes(turn: BackgroundChatTurn) {
   // V8 strings may consume up to two bytes per code unit; include a small
   // metadata allowance without serializing each large answer repeatedly.
-  return ((turn.content?.length || 0) + (turn.error?.length || 0)) * 2 + 8192
+  const sourceChars = turn.codeArtifact?.files.reduce((total, file) => total + file.source.length, 0) ?? 0
+  return ((turn.content?.length || 0) + (turn.error?.length || 0) + sourceChars) * 2 + 8192
 }
 
 function pruneFinishedTurnCache(store: Map<string, BackgroundChatTurn>, protectedId = "") {
@@ -349,6 +353,7 @@ export async function completeBackgroundChatTurn(turnId: string, input: {
   model?: string
   execution?: ExecutionTrace
   responseMetadata?: Record<string, unknown>
+  codeArtifact?: CodeArtifactBundle
 }) {
   const normalized = normalizeBackgroundTurnId(turnId)
   if (!normalized) return null
@@ -367,6 +372,7 @@ export async function completeBackgroundChatTurn(turnId: string, input: {
     model: String(input.model || "").slice(0, 200) || undefined,
     execution: normalizeExecutionTrace(input.execution, true),
     responseMetadata: input.responseMetadata,
+    codeArtifact: input.codeArtifact,
     createdAt: current?.createdAt || new Date(now).toISOString(),
     completedAt: new Date(now).toISOString(),
     expiresAt: current?.expiresAt || new Date(now + TTL_MS).toISOString(),

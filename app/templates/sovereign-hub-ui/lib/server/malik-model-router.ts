@@ -913,6 +913,7 @@ export async function runStrictMalikModel(input: {
   reasoningEffort?: "low" | "medium" | "high"
   publicModelLabel?: string
   allowCatalog?: boolean
+  fastCode?: boolean
   onToken?: (chunk: string) => void
   activity?: ExecutionReporter
   /** Honoured by the streaming engine (MAX and models picked by name). */
@@ -955,7 +956,7 @@ export async function runStrictMalikModel(input: {
     const result = await engine.runMalikMax({
       prompt: input.prompt, taskPrompt: input.taskPrompt, systemPrompt: input.systemPrompt, history: input.history, attachments: input.attachments,
       maxTokens: input.maxTokens, temperature: input.temperature, reasoningEffort: input.reasoningEffort, allowCatalog: input.allowCatalog,
-      onToken: input.onToken, signal: input.signal, publicLabel: model.label, activity: input.activity,
+      onToken: input.onToken, signal: input.signal, publicLabel: model.label, activity: input.activity, fastCode: input.fastCode,
     })
     return { ...result, selectedModelId: model.id }
   }
@@ -976,6 +977,7 @@ export async function runStrictMalikModel(input: {
       temperature: input.temperature,
       reasoningEffort: input.reasoningEffort,
       allowCatalog: input.allowCatalog,
+      fastCode: input.fastCode,
       onToken: input.onToken,
       activity: input.activity,
       signal: input.signal,

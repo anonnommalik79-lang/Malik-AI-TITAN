@@ -350,14 +350,12 @@ await check("carrying on is bounded: rounds, progress, time, allowance and the p
   assert.equal((await failing(unfinished, { prompt: "игра", allowCatalog: false, startedAt: Date.now() })).content, unfinished.content, "a failed round keeps what was written")
 })
 
-await check("large code streams from the first second; code answers get room to be carried on", async () => {
+await check("code uses one draft and has bounded continuation time", async () => {
   const engine = fs.readFileSync("lib/server/malik-max-engine.ts", "utf8")
-  assert.match(engine, /const largeCode = codeMode && budget >= 6_000/)
-  // A premium (Claude) answer replaces the free-pool panel; the panel rules are unchanged.
-  assert.match(engine, /const panel = (?:!premium && )?!resumed && !input\.wallMs && !deps\.lanes && !fastMode && !microCode && !largeCode && budget >= 2_500/)
-  assert.match(engine, /const quickPath = \(\) => microCode \|\| \(fastMode && !wantsFullShape\(taskPrompt\)\)/, "small replies must bypass the costly expert panel; the predicate is evaluated against current mode")
-  assert.match(engine, /deps\.lanes \|\| quickPath\(\) \? raceLanes : raceStrongFirst/, "the initial race must evaluate the predicate rather than treating the function as truthy")
-  assert.match(engine, /if \(!codeMode && answerContainsCode\(content\)\) \{ codeMode = true; fastMode = false \}/, "a reply detected as code must disable the fast path")
+  assert.match(engine, /const panel = (?:!premium && )?!resumed && !input\.wallMs && !deps\.lanes && !fastMode && !codeMode && budget >= 2_500/)
+  assert.match(engine, /const quickPath = \(\) => flashCode \|\| microCode \|\| \(fastMode && !wantsFullShape\(taskPrompt\)\)/, "the predicate uses the current mode")
+  assert.match(engine, /deps\.lanes \|\| quickPath\(\) \? raceLanes : raceStrongFirst/, "the race evaluates the predicate")
+  assert.match(engine, /if \(!codeMode && answerContainsCode\(content\)\) \{ codeMode = true; fastMode = false \}/, "a reply detected as code disables the prose fast path")
   const code = chatAnswerDeadline({ code: true, deep: false })
   assert.ok(code.hardMs - code.rescueAtMs >= 420_000, "several continuation rounds fit before the hard deadline")
   const route = fs.readFileSync("app/api/stream/route-impl.ts", "utf8")

@@ -1,3 +1,4 @@
+import { languageCapabilities } from "@/lib/server/code-engine/languages"
 import { executeMalikCode, malikCodeExecutionStatus } from "@/lib/server/code-execution-runtime"
 import { resolveRequestEntitlement } from "@/lib/server/request-entitlement"
 
@@ -20,7 +21,7 @@ type Body = {
 export async function GET(request: Request) {
   const entitlement = await resolveRequestEntitlement(request)
   if (!entitlement.authenticated) return Response.json({ ok: false, error: "AUTH_REQUIRED" }, { status: 401 })
-  return Response.json({ ok: true, ...malikCodeExecutionStatus() }, {
+  return Response.json({ ok: true, ...malikCodeExecutionStatus(), capabilities: languageCapabilities() }, {
     headers: { "cache-control": "no-store" },
   })
 }
@@ -56,6 +57,7 @@ export async function POST(request: Request) {
       language: body.language,
       code: String(body.code || ""),
       stdin: body.stdin,
+      signal: request.signal,
     })
     return Response.json(result, { headers: { "cache-control": "no-store" } })
   } catch (error) {

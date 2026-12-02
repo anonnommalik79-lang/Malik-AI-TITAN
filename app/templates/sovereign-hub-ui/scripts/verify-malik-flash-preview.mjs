@@ -45,7 +45,7 @@ function configure(t) {
   })
 }
 
-test("Flash sends software tasks to MAX and keeps explanations, research and image prompts on their own paths", () => {
+test("Flash recognizes software tasks and keeps explanations, research and image prompts on their own paths", () => {
   for (const [prompt, expected] of representative) assert.equal(isFlashCodingRequest(prompt), expected, prompt)
   assert.equal(flashImageOperation("Make it blue", true), "edit")
   assert.equal(flashImageOperation("Make it blue", false), null)
@@ -132,12 +132,12 @@ test("Flash stays usable on the native MALIKII engine while the Google integrati
   const stream = readFileSync("app/api/stream/route-impl.ts", "utf8")
   assert.match(stream, /const flashBrowser = flashRequested && MALIK_FLASH_BROWSER_ENABLED\s+const flashNative = flashRequested && !flashBrowser/u)
   assert.match(stream, /const flashUsesMax = flashBrowser && /u)
-  assert.match(stream, /const selection = \(flashUsesMax \|\| flashNative\) && requestedSelection\s+\? \{ \.\.\.requestedSelection, modelId: "malik-max" \}/u)
+  assert.match(stream, /const selection = \(flashUsesMax \|\| flashNative \|\| flashCode\) && requestedSelection\s+\? \{ \.\.\.requestedSelection, modelId: "malik-max" \}/u)
   assert.match(stream, /selectedModelId: flashNativeTurn\(body\) \? "malik-flash" : answer\.selectedModelId/u)
   // Every native engine entry maps Flash, so a request that names no model works while Flash is the default.
   assert.match(readFileSync("lib/malik-god-router.ts", "utf8"), /if \(selection\) selection = \{ \.\.\.selection, modelId: nativeMalikEngineId\(selection\.modelId\) \}/u)
   assert.equal(readFileSync("lib/malik-god-router.ts", "utf8").includes("FLASH_WORKER_NOT_READY"), false)
-  assert.match(readFileSync("lib/malik-god-router.ts", "utf8"), /\): Promise<GodAnswer> \{\s+selection = \{ \.\.\.selection, modelId: nativeMalikEngineId\(selection\.modelId\) \}\s+const prompt = extractPrompt\(body\)\s+const history/u)
+  assert.match(readFileSync("lib/malik-god-router.ts", "utf8"), /fastCode: selectsMalikFlash\(body\) && intelligence\.code\?\.path === "fast"/u)
   assert.match(readFileSync("lib/server/malik-model-router.ts", "utf8"), /input = \{ \.\.\.input, modelId: nativeMalikEngineId\(input\.modelId\) \}/u)
   // The browser follows the worker flow only under the same flag as the server.
   assert.match(readFileSync("components/sovereign/dashboard.tsx", "utf8"), /const flashSelected = usesMalikFlashBrowser\(selectedModelId\)/u)
@@ -209,7 +209,7 @@ test("normal chat endpoints share the Flash handler and preserve existing MAX en
   const json = readFileSync("app/api/ai/chat/route.ts", "utf8")
   assert.match(stream, /flashUsesMax && requestedSelection && !canUseMalikModel\("malik-max"/)
   assert.match(stream, /\? \{ \.\.\.requestedSelection, modelId: "malik-max" \}/)
-  assert.match(stream, /flashUsesMax = flashBrowser && !flashImageOperation/)
+  assert.match(stream, /flashUsesMax = flashBrowser && !flashCode && !flashImageOperation/)
   assert.match(stream, /const settledAnswer = flash\s*\? runFlashChat\([\s\S]*?: getNativeChatAnswer\(\)/u)
   assert.match(json, /if \(selectsMalikFlash\(requestBody\)\) \{[\s\S]*?if \(MALIK_FLASH_BROWSER_ENABLED[\s\S]*?return handleFlashJsonChat\(request\)/)
 })

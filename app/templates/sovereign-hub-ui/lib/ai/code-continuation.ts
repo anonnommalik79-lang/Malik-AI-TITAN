@@ -57,6 +57,5 @@ export function checkedCodeContinuation(previous: string, draft: string): string
   const checkpoint = codeContinuationCheckpoint(previous)
   if (!checkpoint || !draft.startsWith(checkpoint)) return null
   const suffix = draft.slice(checkpoint.length)
-  if (!suffix || previous.endsWith(suffix) && suffix.length >= 12) return null
-  return suffix
+  return suffix || null
 }

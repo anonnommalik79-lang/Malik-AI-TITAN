@@ -731,25 +731,26 @@ const GAME_TAIL = "}\nfunction draw() { /* frame */ }\n</script>\n</body></html>
 function codeLane(name, continuation) {
   const fetcher = async (url, init) => {
     const body = JSON.parse(init.body)
-    const prompt = JSON.stringify(body.messages)
+    const prompt = body.messages.at(-1).content
     const stream = (lines) => new Response(sse(lines, { signal: init.signal }), { status: 200, headers: { "content-type": "text/event-stream" } })
-    if (/CURRENT ANSWER TAIL/.test(prompt)) return stream([...continuation.match(/[\s\S]{1,17}/g).map((piece) => openaiChunk(piece)), openaiChunk("", "stop")])
+    if (/CURRENT ANSWER TAIL/.test(prompt)) {
+      const checkpoint = JSON.parse(prompt.match(/CONTINUATION CHECKPOINT \(JSON string\): (.+)/u)[1])
+      const value = typeof continuation === "function" ? continuation(checkpoint) : checkpoint + continuation
+      return stream([...value.match(/[\s\S]{1,17}/g).map(piece => openaiChunk(piece)), openaiChunk("", "stop")])
+    }
     return stream([...GAME_HEAD.match(/[\s\S]{1,17}/g).map((piece) => openaiChunk(piece)), openaiChunk("", "length")])
   }
   return { lanes: [lane(name)], fetcher }
 }
 
-await check("a code continuation that re-opens its code block stays one block and closes", async () => {
+await check("a code continuation that starts a new fenced draft is never appended", async () => {
   for (const reopen of ["```html\n", "\n```javascript\n", "Продолжение кода:\n```html filename=index.html\n"]) {
     let text = ""
-    const { lanes, fetcher } = codeLane("reopen-lane", reopen + GAME_TAIL)
-    const result = await engine.runMalikMax({ prompt: "Напиши игру на html и javascript", systemPrompt: "Write code.", maxTokens: 8_000, onToken: (chunk) => { text += chunk } }, { fetcher, lanes })
-    assert.equal(text, result.content, "what streamed is what was saved")
-    assert.equal(result.incomplete, undefined, `the answer is complete (${JSON.stringify(reopen)})`)
-    assert.equal(completion.hasOpenFence(result.content), false)
-    assert.equal(result.content.match(/^```/gmu).length, 2, "exactly one code block")
-    assert.doesNotMatch(result.content, /Продолжение кода/)
-    assert.match(result.content, /S\.score \+= dt;\n}\nfunction draw/)
+    const { lanes, fetcher } = codeLane("reopen-lane", () => reopen + GAME_TAIL)
+    const result = await engine.runMalikMax({ prompt: "Напиши игру на html и javascript", systemPrompt: "Write code.", maxTokens: 8_000, onToken: chunk => { text += chunk } }, { fetcher, lanes })
+    assert.equal(text, GAME_HEAD, "only the first draft appears in the stream")
+    assert.equal(result.content, GAME_HEAD, "only the first draft can be recovered")
+    assert.equal(result.incomplete.reason, "continuation-failed")
   }
 })
 
@@ -786,7 +787,7 @@ await check("«Продолжить» resumes the unfinished answer in place: on
   assert.equal(completion.hasOpenFence(resumeFrom), true, "the closing fence added for the note is taken off again")
   assert.doesNotMatch(resumeFrom, /Ответ не завершён/)
   let text = ""
-  const { lanes, fetcher } = codeLane("resume-lane", "```html\n" + GAME_TAIL)
+  const { lanes, fetcher } = codeLane("resume-lane", GAME_TAIL)
   const result = await engine.runMalikMax({ prompt: resumable.request, taskPrompt: resumable.request, systemPrompt: "Finish.", maxTokens: 400, resumeFrom, onToken: (chunk) => { text += chunk } }, { fetcher, lanes })
   assert.equal(text, result.content)
   assert.ok(result.content.startsWith(GAME_HEAD.trimEnd().slice(0, 40)), "the earlier part is sent again first")

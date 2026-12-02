@@ -321,9 +321,8 @@ await check("the stream route, background store and chat all carry the final wor
   assert.match(dashboard, /fullText = textBuffer\.complete\(payload\)/)
   assert.match(dashboard, /stripIncompleteNote/)
   const engine = fs.readFileSync("lib/server/malik-max-engine.ts", "utf8")
-  assert.match(engine, /createContinuationFilter\(content, emit[,)]/)
-  // A continuation that re-opens its code block inside the open one is filtered first.
-  assert.match(engine, /createReopenedFenceFilter\(hasOpenFence\(content\), repeats\.push\)/)
+  assert.match(engine, /createContinuationFilter\(before, emit\)/)
+  assert.match(engine, /checkedCodeContinuation\(before, result\.content\)/)
   assert.match(engine, /assessAnswerCompletion\(content, \{/)
 })
 

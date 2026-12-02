@@ -46,6 +46,29 @@ await check("owner reads answer; ownerId is not exposed", async () => {
   assert.equal(json.turn.ownerId, undefined)
   assert.equal(response.headers.get("cache-control"), "private, no-store")
 })
+await check("code ZIP preserves bytes and requires owner plus a matching hash", async () => {
+  const turnId = randomUUID()
+  const { extractCodeArtifacts } = load("lib/server/code-engine/artifacts.ts")
+  const { readProjectZip } = load("lib/work/code/zip-read.ts")
+  const source = "print('Қазақша')  "
+  const content = "```python filename=src/main.py\n" + source + "\n```"
+  const { files } = extractCodeArtifacts(content)
+  await store.startBackgroundChatTurn(turnId, "owner-a")
+  await store.completeBackgroundChatTurn(turnId, { content, codeArtifact: { version: 1, files } })
+  const stored = (await (await get(turnId)).json()).turn
+  assert.equal(stored.codeArtifact, undefined, "only the download link is exposed with the turn")
+  const getZip = () => route.GET(new Request("https://test.invalid" + stored.codeArtifactUrl), { params: Promise.resolve({ turnId }) })
+  const response = await getZip()
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get("content-type"), "application/zip")
+  const zip = readProjectZip(Buffer.from(await response.arrayBuffer()))
+  assert.deepEqual(zip.files, [{ path: "src/main.py", content: source }])
+  entitlement = { ...entitlement, userId: "owner-b" }
+  assert.equal((await getZip()).status, 404)
+  entitlement = { ...entitlement, userId: "owner-a" }
+  files[0].source += "\nprint(0)"
+  assert.equal((await getZip()).status, 409)
+})
 await check("other authenticated account gets 404", async () => {
   entitlement = { ...entitlement, userId: "owner-b" }
   assert.equal((await get(id)).status, 404)

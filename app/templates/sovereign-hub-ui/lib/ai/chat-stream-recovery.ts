@@ -1,3 +1,4 @@
+import { requiresCodeDelivery } from "./code-engine/plan"
 import { briefNeedsDeep } from "./brief-quality"
 import { chatAnswerDeadline } from "./chat-deadline"
 import { answerRevises } from "./answer-completion"
@@ -72,7 +73,7 @@ export function canRetryChat(body: unknown): boolean {
   const prompt = String(request.originalQuestion || request.question || request.prompt || "")
   // A generated file/image/site is a charged side effect too. Recover its
   // stable turn; never replay the provider because a connection was lost.
-  if (resolveConversationIntent({ prompt }).target !== "text") return false
+  if (requiresCodeDelivery(prompt) || resolveConversationIntent({ prompt }).target !== "text") return false
   return Boolean(prompt.trim()) && !/^\s*\//u.test(prompt)
     && !/(?:отправь|опубликуй|удали|купи|оплати|забронируй|разверни|deploy|publish|delete|purchase|book\s|send\s)/iu.test(prompt)
 }

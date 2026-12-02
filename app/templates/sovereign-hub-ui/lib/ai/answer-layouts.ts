@@ -1,3 +1,4 @@
+import { codeFenceStart, codeFenceEnd } from "./code-fences"
 /**
  * Answer layouts the chat draws from ordinary Markdown, so a model needs no
  * special syntax and a plain reader still sees clean text:
@@ -13,7 +14,6 @@
  * Everything is pure text in, data out: no HTML is ever taken from the model.
  */
 
-const FENCE = /^\s*(?:```|~~~)/u
 const HEADING = /^\s*(#{1,6})\s+(.+?)\s*#*\s*$/u
 const FAQ_TITLE = /(?:(?<![\p{L}\p{N}])FAQ(?![\p{L}\p{N}])|ч[аa]сто\s+задаваемые|частые\s+вопросы|вопросы\s+и\s+ответы|ответы\s+на\s+вопросы|жиі\s+қойылатын|сұрақтар\s+мен\s+жауаптар|(?<![\p{L}\p{N}])Q\s*&\s*A(?![\p{L}\p{N}])|frequently\s+asked)/iu
 
@@ -47,10 +47,15 @@ function faqQuestion(line: string, sectionLevel: number): { question: string; re
 export function faqToDetails(source: string) {
   const lines = String(source || "").split("\n")
   const inFence: boolean[] = []
-  let fence = false
+  let marker = ""
   for (const line of lines) {
-    if (FENCE.test(line)) { inFence.push(true); fence = !fence; continue }
-    inFence.push(fence)
+    if (marker) {
+      inFence.push(true)
+      if (codeFenceEnd(line, marker)) marker = ""
+      continue
+    }
+    marker = codeFenceStart(line)?.marker || ""
+    inFence.push(Boolean(marker))
   }
   const output: string[] = []
   let index = 0
@@ -80,7 +85,7 @@ export function faqToDetails(source: string) {
     output.push(lines[index])
     for (let at = index + 1; at < questions[0].start; at++) output.push(lines[at])
     for (const item of questions) {
-      const body = lines.slice(item.start + 1, item.end).map((line) => item.continuationIndent ? line.replace(/^\s{2,4}/u, "") : line)
+      const body = lines.slice(item.start + 1, item.end).map((line, index) => item.continuationIndent && !inFence[item.start + 1 + index] ? line.replace(/^[ \t]{2,4}/u, "") : line)
       const answer = [item.first, ...body].join("\n").trim()
       output.push("", "<details>", `<summary>${item.question.replace(/<[^>]*>/gu, "").replace(/[<>]/gu, "")}</summary>`, "", answer || "—", "", "</details>")
     }

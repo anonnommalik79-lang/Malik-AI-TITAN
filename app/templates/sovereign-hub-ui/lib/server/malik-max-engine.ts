@@ -6,6 +6,7 @@ import { missingBriefItems, briefMissingMarker, briefNeedsDeep } from "@/lib/ai/
 import { isModelLeaderboardRequest } from "@/lib/ai/freshness-intent"
 import { assessAnswerCompletion, hasOpenFence, type AnswerIncompleteReason } from "@/lib/ai/answer-completion"
 import { createContinuationFilter } from "@/lib/ai/continuation-overlap"
+import { requiresCodeDelivery } from "@/lib/ai/code-engine/plan"
 import { answerContainsCode, checkedCodeContinuation } from "@/lib/ai/code-continuation"
 import type { ExecutionReporter } from "@/lib/ai/chat-execution"
 import { labelledMetricDisagreements } from "@/lib/ai/claim-ledger"
@@ -1539,6 +1540,7 @@ export function maxResponseWallMs(fastMode: boolean, codeMode: boolean, longBrie
 export type MaxInput = {
   publicLabel?: string
   allowCatalog?: boolean
+  fastCode?: boolean
   prompt: string
   taskPrompt?: string
   systemPrompt: string
@@ -1575,10 +1577,11 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
   const resumed = String(input.resumeFrom || "")
   const continuingCode = !resumed && /^(?:продолж|допиши|continue|finish|жалғастыр)/iu.test(taskPrompt.trim())
     && answerContainsCode(input.history?.filter(message => message.role === "assistant").at(-1)?.content || "")
-  let codeMode = isCodeRequest(taskPrompt) || continuingCode || hasOpenFence(resumed) || answerContainsCode(resumed)
+  let codeMode = isCodeRequest(taskPrompt) || requiresCodeDelivery(taskPrompt) || continuingCode || hasOpenFence(resumed) || answerContainsCode(resumed)
   let fastMode = !resumed && !codeMode && isFastChatRequest(taskPrompt, input.attachments)
   const microCode = !resumed && codeMode && isTinyCodeRequest(taskPrompt, input.attachments)
-  const quickPath = () => microCode || (fastMode && !wantsFullShape(taskPrompt))
+  const flashCode = input.fastCode === true && codeMode && !resumed
+  const quickPath = () => flashCode || microCode || (fastMode && !wantsFullShape(taskPrompt))
   const needsVision = (input.attachments || []).some((item) => item?.kind === "image" || String(item?.mime || "").startsWith("image/"))
   const lanes = deps.lanes || await buildMaxLanes({ prompt: input.prompt, attachments: input.attachments, codeMode, fastMode, needsVision })
   input.signal?.throwIfAborted()
@@ -1609,7 +1612,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
   // A short overview («Расскажи про Эйфелеву башню») is a fast request with a
   // full answer: at 1 500 tokens a call it was finished in slow continuation
   // rounds (110 s on production). Only one-line replies keep the small cap.
-  const perCall = (spent: number) => Math.max(1, Math.min(microCode ? 1_400 : quickPath() ? 1_500 : fastMode ? 4_000 : !codeMode && rankingRequest ? 2_800 : 16_000, budget - spent))
+  const perCall = (spent: number) => Math.max(1, Math.min(flashCode ? 6_000 : microCode ? 1_400 : quickPath() ? 1_500 : fastMode ? 4_000 : !codeMode && rankingRequest ? 2_800 : 16_000, budget - spent))
   const timing = () => quickPath()
     ? { hedgeMs: 900, firstTokenMs: 8_000, firstDeadlineMs: 20_000, idleMs: 15_000 }
     : fastMode
@@ -1617,7 +1620,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
     : codeMode
       ? { hedgeMs: 12_000, firstTokenMs: 120_000, firstDeadlineMs: 180_000, idleMs: 90_000 }
       : { hedgeMs: 8_000, firstTokenMs: 75_000, firstDeadlineMs: 150_000, idleMs: 60_000 }
-  const timeLeft = () => Math.max(0, (input.wallMs ?? maxResponseWallMs(fastMode, codeMode, briefNeedsDeep(taskPrompt))) - (Date.now() - started))
+  const timeLeft = () => Math.max(0, (input.wallMs ?? maxResponseWallMs(fastMode || flashCode, codeMode, briefNeedsDeep(taskPrompt))) - (Date.now() - started))
   // Do not let a stalled *first* answer consume the entire time window.
   // Reserve a recovery window for another provider to finish a partial stream.
   // Follow-up rounds may use the remaining wall time, but never exceed it.
@@ -1667,16 +1670,13 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
   // Small talk remains quick. Substantive requests consult 2-3 strong models
   // independently, then one strong model synthesizes their assessments.
   // Injected/single-model lanes keep their existing deterministic behavior.
-  // A large code deliverable skips the panel: its synthesis is not streamed,
-  // and on a whole game or app it used most of the wall clock before the first
-  // line (59 lines in 237 s, then «по лимиту времени»). It streams from the
-  // strongest lane instead, and unfinished code is carried on automatically.
-  const largeCode = codeMode && budget >= 6_000
+  // Code gets one canonical draft. Review that draft with tools instead of
+  // asking a panel to generate several independent versions of the source.
   // Owner and PRO accounts: Claude answers (lib/server/claude-premium.ts).
-  const premium = !resumed && (deps.claude || !deps.lanes) && claudePremiumAllowed()
+  const premium = !resumed && !flashCode && (deps.claude || !deps.lanes) && claudePremiumAllowed()
     ? await runPremiumAnswer(base, { emit, budget, codeMode, quickPath: quickPath(), timeLeft, signal: input.signal, activity: input.activity, run: deps.claude })
     : null
-  const panel = !premium && !resumed && !input.wallMs && !deps.lanes && !fastMode && !microCode && !largeCode && budget >= 2_500
+  const panel = !premium && !resumed && !input.wallMs && !deps.lanes && !fastMode && !codeMode && budget >= 2_500
     ? await runExpertPanel({
         lanes, call: base, totalMs: Math.max(0, timeLeft() - 17_000),
         codeMode, fetcher: deps.fetcher, signal: input.signal, activity: input.activity,
@@ -1693,8 +1693,8 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
       call: base,
       onToken: emit,
       ...boundedTiming(true),
-      minFlush: fastMode || microCode ? 2 : 24,
-      maxParallel: fastMode || microCode ? 2 : MAX_PARALLEL,
+      minFlush: fastMode || microCode || flashCode ? 2 : 24,
+      maxParallel: flashCode ? 1 : fastMode || microCode ? 2 : MAX_PARALLEL,
       fetcher: deps.fetcher,
       signal: input.signal,
     })
@@ -1713,6 +1713,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
   let continuationAllowance = codeMode ? 8 : MAX_CONTINUATIONS
   const continuationLimit = () => {
     if (!codeMode) return MAX_CONTINUATIONS
+    if (flashCode) return 2
     // Some gateways silently clamp the requested limit. A length stop gives
     // us an observed chunk size as well as the request's declared ceiling.
     const observed = truncatedFinish(result.finishReason)
@@ -1777,7 +1778,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
         // Buffering thresholds for full answers must not discard that tail.
         minFlush: 40,
         allowShortFinal: true,
-        maxParallel: fastMode ? 2 : MAX_PARALLEL,
+        maxParallel: flashCode ? 1 : fastMode ? 2 : MAX_PARALLEL,
         fetcher: deps.fetcher,
         signal: input.signal,
       })

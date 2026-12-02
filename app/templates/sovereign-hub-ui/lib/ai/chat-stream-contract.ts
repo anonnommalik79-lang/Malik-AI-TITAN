@@ -99,15 +99,33 @@ export function sseFrameData(frame: string): string | null {
 export class ChatTextBuffer {
   content = ""
   private generation = ""
+  private stream = ""
+  private lastSequence = 0
   private finished = false
   private ordered = false
 
   private identify(payload: Record<string, unknown>) {
-    if (payload.generationId === undefined) return
-    const id = payload.generationId
-    if (typeof id !== "string" || !id || id.length > 128) throw new Error("Invalid chat generation identity")
-    if (this.generation && id !== this.generation) throw new Error("Chat stream generation mismatch")
-    this.generation = id
+    if (payload.generationId !== undefined) {
+      const id = payload.generationId
+      if (typeof id !== "string" || !id || id.length > 128) throw new Error("Invalid chat generation identity")
+      if (this.generation && id !== this.generation) throw new Error("Chat stream generation mismatch")
+      this.generation = id
+    }
+    if (payload.streamId !== undefined) {
+      const id = payload.streamId
+      if (typeof id !== "string" || !id || id.length > 128 || !payload.generationId) throw new Error("Invalid chat stream identity")
+      if (this.stream && id !== this.stream) throw new Error("Chat stream identity mismatch")
+      this.stream = id
+    }
+  }
+
+  private acceptSequence(payload: Record<string, unknown>) {
+    if (payload.sequence === undefined) return
+    const sequence = payload.sequence
+    if (!payload.streamId || typeof sequence !== "number" || !Number.isSafeInteger(sequence) || sequence <= this.lastSequence) {
+      throw new Error("Invalid chat event sequence")
+    }
+    this.lastSequence = sequence
   }
 
   apply(payload: Record<string, unknown>): boolean {
@@ -128,6 +146,7 @@ export class ChatTextBuffer {
       }
       if (offset !== old.length) throw new Error("Chat stream gap: received text was retained")
     }
+    this.acceptSequence(payload)
     this.content = mergeChatStreamText(old, next, payload.contentMode)
     return this.content !== old
   }
@@ -137,6 +156,7 @@ export class ChatTextBuffer {
     if (this.finished) return this.content
     const error = chatCompletionError(payload)
     if (error) throw new Error(error)
+    this.acceptSequence(payload)
     const final = payload.finalContent
     if (typeof final === "string" && final.trim()) {
       if (final.length > MAX_CHAT_RESULT_CHARS) throw new Error("Chat final answer exceeds the safe size limit")

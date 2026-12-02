@@ -29,6 +29,6 @@ assert.match(restoreInterruptedAssistant("",true),/Ответ был прерв�
 const view=fs.readFileSync("components/sovereign/dashboard.tsx","utf8")
 assert.match(view,/mergeStreamingAssistantCheckpoints\(chats, messages\)/)
 assert.match(view,/restoreInterruptedAssistant\(/)
-assert.match(view,/const receivedBeforeDrop = cleanDashboardAIText\(liveShownText \|\| fullText\)/)
+assert.match(view,/const receivedBeforeDrop = cleanDashboardAIText\(fullText \|\| liveShownText\)/)
 assert.match(view,/finalResearch, connectionCut && !stoppedByUser\)/)
 console.log("PASS: partial persistence, reload indicator, error recovery, status honesty, media isolation")

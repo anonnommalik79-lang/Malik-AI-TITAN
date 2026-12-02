@@ -1,3 +1,5 @@
+import { planIntelligenceTurn, planIntelligenceEvidence } from "@/lib/ai/intelligence-engine"
+import { selectsMalikFlash } from "@/lib/ai/malik-models"
 import { modelComparisonFallback } from "@/lib/ai/model-comparison-fallback"
 import { wantsVisualAnswer } from "@/lib/generative-ui/router"
 import { nativeMalikEngineId, type MalikModelId } from "@/lib/ai/malik-models"
@@ -9,7 +11,7 @@ import { answerCardsToText } from "@/lib/ai/answer-cards"
 import { userContextBlocks } from "@/lib/ai/client-context"
 import {conversationIntentInstruction,resolveConversationIntent} from "@/lib/ai/conversation-intent"
 import { conversationHistory, conversationHistorySource } from "@/lib/ai/conversation-history"
-import { domainPlanInstruction, resolveDomainPlan } from "@/lib/ai/domain-intelligence"
+import { domainPlanInstruction } from "@/lib/ai/domain-intelligence"
 import { refineDomainPlan } from "@/lib/server/domain-planner"
 import {conversationRepairInstruction} from "@/lib/ai/conversation-validation"
 import {executionContractInstruction} from "@/lib/ai/do-what-user-says"
@@ -1248,9 +1250,10 @@ export async function malikGodAnswer(
   // Attachment extraction may augment `prompt` with untrusted document text.
   // Preferences must still come from the original public user question.
   const chatHistory = conversationHistory(body)
-  const universalIntent=resolveConversationIntent({prompt:requestPrompt,messages:conversationHistorySource(body),attachments:body?.attachments})
-  const format = universalIntent.target === "text" && universalIntent.requirements.presentation === "json" ? "json" : undefined
-  let domainPlan = resolveDomainPlan({ prompt: requestPrompt, messages: chatHistory, attachments: body?.attachments, intent: universalIntent })
+  const intelligence = planIntelligenceTurn({ prompt: requestPrompt, messages: conversationHistorySource(body), domainMessages: chatHistory, attachments: body?.attachments, flash: selectsMalikFlash(body) })
+  const universalIntent = intelligence.intent
+  const format = intelligence.json ? "json" : undefined
+  let domainPlan = intelligence.domain
   let universalContract=[conversationIntentInstruction(universalIntent),domainPlanInstruction(domainPlan),conversationRepairInstruction(body?.metadata?.conversationRepair)].filter(Boolean).join("\n\n")
   const turnTime = new Date()
   const requestFreshness = classifyFreshness(requestPrompt, turnTime, body?.metadata?.timeZone)
@@ -1503,6 +1506,7 @@ export async function malikGodAnswer(
       history,
       attachments,
       maxTokens: outputBudget - repairBudget,
+      fastCode: selectsMalikFlash(body) && intelligence.code?.path === "fast",
       temperature: typeof body?.temperature === "number" ? body.temperature : brain.temperature,
       reasoningEffort: compactSimpleChat || leanEvidenceChat || brain.depth === "instant" ? "low" : brain.depth === "balanced" ? "medium" : "high",
       allowCatalog: selection.allowCatalog === true,
@@ -1672,17 +1676,14 @@ export async function malikRescueAnswer(
   selection = { ...selection, modelId: nativeMalikEngineId(selection.modelId) }
   const prompt = extractPrompt(body)
   const history = conversationHistory(body)
-  const intent = resolveConversationIntent({ prompt, messages: history, attachments: body?.attachments })
-  const format = intent.target === "text" && intent.requirements.presentation === "json" ? "json" : undefined
-  const domainPlan = resolveDomainPlan({ prompt, messages: history, attachments: body?.attachments, intent })
-  const focus = domainPlan.context.followUp ? conversationFocus(prompt, history) : { followUp: false, anchor: "", searchText: prompt, shapeText: prompt }
+  const { intent, domain: domainPlan, json } = planIntelligenceTurn({ prompt, messages: history, attachments: body?.attachments })
+  const format = json ? "json" : undefined
+  const { focus, freshness } = planIntelligenceEvidence({ prompt, messages: history, domain: domainPlan, timeZone: body?.metadata?.timeZone })
   const sources = found.slice(0, 12)
   const attribution = attributionKind(focus.searchText)
   if (attribution && !sources.length) {
     return { content: attributionUnavailable(attribution, "missing"), provider: "attribution-evidence-gate", model: "no-evidence", selectedModelId: selection.modelId, usedWeb: false, sources: [], attempts: [] }
   }
-  const freshness = requireEvidence(classifyFreshness(focus.searchText, new Date(), body?.metadata?.timeZone),
-    domainPlan.evidence.safetySensitive && domainPlan.evidence.web === "required")
   if (freshness.needsSearch && freshness.category !== "STATIC" && !currentEvidenceAvailable(sources, freshness)) {
     return { content: unavailableFreshAnswer(freshness, format), provider: "live-evidence-gate", model: "no-current-evidence", selectedModelId: selection.modelId, usedWeb: sources.length > 0, sources, attempts: [] }
   }

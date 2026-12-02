@@ -1,6 +1,15 @@
 import "server-only"
 
-export type MalikExecutionLanguage = "python" | "javascript" | "typescript" | "r"
+const defaultLanguages = ["python", "javascript", "typescript", "r"] as const
+const optionalLanguages = ["c", "cpp", "go", "rust", "java", "bash", "sql"] as const
+export type MalikExecutionLanguage = typeof defaultLanguages[number] | typeof optionalLanguages[number]
+
+function configuredLanguages(): MalikExecutionLanguage[] {
+  const options = process.env.MALIK_CODE_EXECUTION_LANGUAGES
+  if (options === undefined) return [...defaultLanguages]
+  const requested = new Set(options.split(",").map(value => value.trim().toLowerCase()))
+  return [...defaultLanguages, ...optionalLanguages].filter(language => requested.has(language))
+}
 
 export type MalikExecutionResult = {
   ok: boolean
@@ -20,6 +29,7 @@ function runnerUrl() {
   if (!raw) return ""
   try {
     const url = new URL(raw)
+    if (url.username || url.password || url.hash) return ""
     return url.protocol === "https:" || (process.env.NODE_ENV !== "production" && url.protocol === "http:") ? url.toString() : ""
   } catch {
     return ""
@@ -31,16 +41,16 @@ export function malikCodeExecutionStatus() {
     configured: Boolean(runnerUrl()),
     isolated: true,
     localEval: false,
-    languages: ["python", "javascript", "typescript", "r"] as MalikExecutionLanguage[],
+    languages: runnerUrl() ? configuredLanguages() : [],
   }
 }
 
 function normalizeLanguage(value: unknown): MalikExecutionLanguage {
   const language = String(value || "python").trim().toLowerCase()
-  if (language === "js" || language === "node") return "javascript"
-  if (language === "ts") return "typescript"
-  if (language === "python" || language === "javascript" || language === "typescript" || language === "r") return language
-  throw new Error("Unsupported execution language")
+  const canonical = { js: "javascript", node: "javascript", ts: "typescript", py: "python", "c++": "cpp", sqlite: "sql" }[language] ?? language
+  const match = configuredLanguages().find(item => item === canonical)
+  if (!match) throw new Error("Unsupported execution language")
+  return match
 }
 
 function safeArtifacts(value: unknown) {
@@ -67,6 +77,8 @@ export async function executeMalikCode(input: {
   language?: string
   code: string
   stdin?: string
+  timeoutMs?: number
+  signal?: AbortSignal
 }) : Promise<MalikExecutionResult> {
   const url = runnerUrl()
   if (!url) throw new Error("Isolated code execution runtime is not configured")
@@ -76,51 +88,76 @@ export async function executeMalikCode(input: {
   if (code.length > MAX_CODE_CHARS) throw new Error("Code is too large for one execution job")
   const stdin = String(input.stdin || "").slice(0, 200_000)
 
-  const controller = new AbortController()
-  const timeoutMs = Math.max(5_000, Math.min(180_000, Number(process.env.MALIK_CODE_EXECUTION_TIMEOUT_MS || 90_000)))
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const configuredTimeout = Number(process.env.MALIK_CODE_EXECUTION_TIMEOUT_MS || 90_000)
+  const timeoutMs = Math.max(1_000, Math.min(180_000, input.timeoutMs ?? (Number.isFinite(configuredTimeout) ? configuredTimeout : 90_000)))
+  const timeout = AbortSignal.timeout(timeoutMs + 1_000)
+  const signal = input.signal ? AbortSignal.any([input.signal, timeout]) : timeout
+  signal.throwIfAborted()
   const startedAt = Date.now()
-  try {
-    const token = String(process.env.MALIK_CODE_EXECUTION_TOKEN || "").trim()
-    const response = await fetch(url, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        accept: "application/json",
-        ...(token ? { authorization: token.startsWith("Bearer ") ? token : "Bearer " + token } : {}),
-      },
-      body: JSON.stringify({
-        version: 1,
-        language,
-        code,
-        stdin,
-        limits: {
-          wallTimeMs: timeoutMs,
-          network: false,
-          maxOutputChars: MAX_OUTPUT_CHARS,
-        },
-      }),
-      signal: controller.signal,
-      cache: "no-store",
-      redirect: "error",
-    })
-    const payload = await response.json().catch(() => ({})) as any
-    if (!response.ok) throw new Error(String(payload?.error || payload?.message || "Execution runner failed").slice(0, 800))
-
-    const stdout = String(payload?.stdout || "").slice(0, MAX_OUTPUT_CHARS)
-    const stderr = String(payload?.stderr || "").slice(0, MAX_OUTPUT_CHARS)
-    const exitCode = Number.isFinite(Number(payload?.exitCode)) ? Number(payload.exitCode) : null
-
-    return {
-      ok: payload?.ok !== false && (exitCode === null || exitCode === 0),
+  const token = String(process.env.MALIK_CODE_EXECUTION_TOKEN || "").trim()
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      accept: "application/json",
+      ...(token ? { authorization: token.startsWith("Bearer ") ? token : "Bearer " + token } : {}),
+    },
+    body: JSON.stringify({
+      version: 1,
       language,
-      stdout,
-      stderr,
-      exitCode,
-      durationMs: Number(payload?.durationMs) || Date.now() - startedAt,
-      artifacts: safeArtifacts(payload?.artifacts),
+      code,
+      stdin,
+      limits: {
+        wallTimeMs: timeoutMs,
+        network: false,
+        maxOutputChars: MAX_OUTPUT_CHARS,
+      },
+    }),
+    signal,
+    cache: "no-store",
+    redirect: "error",
+  })
+  const payload = await readRunnerResponse(response)
+  if (!response.ok) throw new Error(String(payload.error || payload.message || "Execution runner failed").slice(0, 800))
+  if (typeof payload.ok !== "boolean" || typeof payload.stdout !== "string" || typeof payload.stderr !== "string"
+    || payload.exitCode !== null && (typeof payload.exitCode !== "number" || !Number.isInteger(payload.exitCode))
+    || payload.ok && payload.exitCode !== 0) {
+    throw new Error("Invalid execution receipt")
+  }
+
+  const stdout = String(payload?.stdout || "").slice(0, MAX_OUTPUT_CHARS)
+  const stderr = String(payload?.stderr || "").slice(0, MAX_OUTPUT_CHARS)
+  const exitCode = payload.exitCode as number | null
+
+  return {
+    ok: payload.ok === true && exitCode === 0,
+    language,
+    stdout,
+    stderr,
+    exitCode,
+    durationMs: Number(payload?.durationMs) || Date.now() - startedAt,
+    artifacts: safeArtifacts(payload?.artifacts),
+  }
+}
+
+async function readRunnerResponse(response: Response): Promise<Record<string, unknown>> {
+  const reader = response.body?.getReader()
+  if (!reader) throw new Error("Execution runner returned an empty response")
+  const decoder = new TextDecoder("utf-8", { fatal: true })
+  let body = ""
+  let bytes = 0
+  try {
+    while (true) {
+      const chunk = await reader.read()
+      if (chunk.done) break
+      bytes += chunk.value.byteLength
+      if (bytes > 2_000_000) throw new Error("Execution response exceeds the size limit")
+      body += decoder.decode(chunk.value, { stream: true })
     }
+    const value: unknown = JSON.parse(body + decoder.decode())
+    if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Invalid execution receipt")
+    return value as Record<string, unknown>
   } finally {
-    clearTimeout(timer)
+    void reader.cancel().catch(() => undefined)
   }
 }

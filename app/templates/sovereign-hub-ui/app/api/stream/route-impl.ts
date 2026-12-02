@@ -1,3 +1,6 @@
+import { planIntelligenceTurn, planIntelligenceEvidence } from "@/lib/ai/intelligence-engine"
+import { requiresCodeDelivery } from "@/lib/ai/code-engine/plan"
+import { runChatCodeEngine } from "@/lib/server/code-engine/chat"
 import { validateSentenceProse } from "@/lib/ai/sentence-format"
 import { enterPremiumAccess } from "@/lib/server/claude-premium"
 import { asPlainText, malikGodAnswer, malikRescueAnswer, gatherSourcesForPrompt, sourceContext, type PreparedLiveEvidence } from "@/lib/malik-god-router"
@@ -15,7 +18,7 @@ import { flashGoogleIntent, flashImageOperation, isFlashCodingRequest } from "@/
 import type { MalikWebSource } from "@/lib/ai/web-research-types"
 import { upsertWebSource } from "@/lib/ai/source-evidence"
 import { normalizeProviderTokenUsage } from "@/lib/ai/token-telemetry"
-import { classifyFreshness, freshnessMode, NO_WEB, requireEvidence } from "@/lib/ai/freshness-intent"
+import { classifyFreshness, freshnessMode, NO_WEB } from "@/lib/ai/freshness-intent"
 import { shouldUseWeb } from "@/lib/ai/web-search-policy"
 import { currentEvidenceAvailable, finalizeFreshAnswer, freshnessEvidenceInstruction, unavailableFreshAnswer, verifiedOccurrenceAnswer } from "@/lib/live-intelligence/evidence"
 import { isContinueRequest, resumableAnswer, resumeText, withIncompleteNote, type AnswerIncomplete } from "@/lib/ai/answer-completion"
@@ -83,7 +86,6 @@ import { createScheduledTask, scheduledTasksStatus } from "@/lib/server/schedule
 import { createExecutionReporter, type ExecutionReporter } from "@/lib/ai/chat-execution"
 import {conversationIntentInstruction,requiresChatDelivery,resolveConversationIntent} from "@/lib/ai/conversation-intent"
 import { conversationHistory, conversationHistorySource } from "@/lib/ai/conversation-history"
-import { conversationFocus } from "@/lib/ai/conversation-focus"
 import { domainPlanInstruction, domainRequiresPlainChat, resolveDomainPlan } from "@/lib/ai/domain-intelligence"
 import {conversationRepairInstruction,conversationValidationFailure,validateConversationAnswer,needsActionClaimValidation} from "@/lib/ai/conversation-validation"
 import {assessExecution,createOpeningCheck,executionContractInstruction,mediaHandoffText,needsOpeningCheck,resolveMediaTurn,skipsClaimAudit,type ChatTurn} from "@/lib/ai/do-what-user-says"
@@ -571,6 +573,36 @@ async function continueUnfinished(answer: { content: string; incomplete: AnswerI
 }
 
 async function runSelectedAnswer(
+  ...args: Parameters<typeof runSelectedChatAnswer>
+) {
+  const [body, selection, progress, maxTokens, token, activity, signal, evidence, owner] = args
+  const prompt = coderPrompt(body)
+  if (skillChatRequest(body) || parsePluginCommand(prompt) || routePetroleum(prompt, body?.selectedSkillId).domain) {
+    return runSelectedChatAnswer(...args)
+  }
+  return runChatCodeEngine({
+    prompt, body, maxTokens, signal, activity, authenticated: (owner || selection?.entitlement)?.authenticated,
+    fromSource: content => ({
+      content, provider: "malik-code-input", model: "provided-source", selectedModelId: selection?.modelId || DEFAULT_MALIK_MODEL_ID,
+      usedWeb: false, sources: [], attempts: [],
+    }),
+    allowRepair: !hasMalikAttachments(body?.attachments) && websiteIntent(prompt) !== "create",
+    generate: (budget, hold) => runSelectedChatAnswer(body, selection, progress, budget, hold ? undefined : token, activity, signal, evidence, owner),
+    repair: async ({ budget, prompt: repairPrompt, signal: repairSignal }) => {
+      const { runStrictMalikModel } = await import("@/lib/server/malik-model-router")
+      const repaired = await runStrictMalikModel({
+        modelId: selection?.modelId || DEFAULT_MALIK_MODEL_ID,
+        prompt: repairPrompt, taskPrompt: prompt,
+        systemPrompt: "You fix the provided draft using concrete parser errors. Return the entire corrected answer in the original language.",
+        maxTokens: budget, temperature: 0, allowCatalog: Boolean(selection && hasMalikProAccess(selection.entitlement.plan)),
+        signal: repairSignal,
+      })
+      return { ...repaired, usedWeb: false, sources: [], attempts: [] }
+    },
+  })
+}
+
+async function runSelectedChatAnswer(
   ...args: [...Parameters<typeof runSelectedAnswerUnchecked>,RequestEntitlement?]
 ) {
   const startedAt=Date.now()
@@ -581,13 +613,11 @@ async function runSelectedAnswer(
   let body = initialBody
   const originalPrompt = coderPrompt(body)
   const chatTurns = conversationHistorySource(body) as ChatTurn[]
-  const intent=resolveConversationIntent({prompt:originalPrompt,messages:chatTurns,attachments:body?.attachments})
-  const domainPlan=resolveDomainPlan({prompt:originalPrompt,messages:chatTurns,attachments:body?.attachments,intent})
-  const evidenceQuestion = domainPlan.context.followUp ? conversationFocus(originalPrompt, chatTurns).searchText : originalPrompt
-  const freshness = requireEvidence(classifyFreshness(evidenceQuestion, new Date(), body?.metadata?.timeZone),
-    domainPlan.evidence.safetySensitive && domainPlan.evidence.web === "required")
+  const { intent, domain: domainPlan, json } = planIntelligenceTurn({ prompt: originalPrompt, messages: chatTurns, attachments: body?.attachments })
+  const { focus, freshness } = planIntelligenceEvidence({ prompt: originalPrompt, messages: chatTurns, domain: domainPlan, timeZone: body?.metadata?.timeZone })
+  const evidenceQuestion = focus.searchText
   const holdForEvidence = freshness.needsSearch || domainPlan.evidence.web === "required"
-  const format = intent.target === "text" && intent.requirements.presentation === "json" ? "json" : undefined
+  const format = json ? "json" : undefined
   const owner=serverOwner||selection?.entitlement
   if (skillChatRequest(body)) {
     const { runSkillChat } = await import("@/lib/skills/chat")
@@ -1218,8 +1248,15 @@ async function runProjectAnswer(
  * integration is off. The answer keeps its real provider and model; only the
  * chat's own selection is reported back as Flash.
  */
-function flashNativeTurn(body: unknown): boolean {
-  return selectsMalikFlash(body as { model?: unknown; modelId?: unknown } | null) && !MALIK_FLASH_BROWSER_ENABLED
+function flashNativeTurn(body: any): boolean {
+  return selectsMalikFlash(body) && (!MALIK_FLASH_BROWSER_ENABLED || flashInlineCode(body))
+}
+
+function flashInlineCode(body: any) {
+  const prompt = coderPrompt(body)
+  return requiresCodeDelivery(prompt) && !isProjectBuildRequest(body) && websiteIntent(prompt) !== "create"
+    && gameStudioTurn(prompt, { attachments: body?.attachments })?.kind !== "new"
+    && !flashImageOperation(prompt, hasMalikAttachments(body?.attachments))
 }
 
 /**
@@ -1232,7 +1269,7 @@ function flashSearchTurn(body: any): boolean {
   const prompt = coderPrompt(body)
   const explicitGoogle = flashGoogleIntent(prompt) === "search"
   if (!explicitGoogle && (!flashGoogleSearchEnabled() || body?.disableResearch || body?.research === false || NO_WEB.test(prompt))) return false
-  const codeOrBuild = Boolean(body?.isProjectRequest || body?.isCodeRequest || body?.forceCanvas || body?.selectedSkillId) ||
+  const codeOrBuild = requiresCodeDelivery(prompt) || Boolean(body?.isProjectRequest || body?.isCodeRequest || body?.forceCanvas || body?.selectedSkillId) ||
     websiteIntent(prompt) === "create" || Boolean(gameStudioTurn(prompt, { messages: body?.messages || body?.history, attachments: body?.attachments })) ||
     Boolean(routePetroleum(prompt, body?.selectedSkillId).domain)
   return flashGoogleSearchEligible(prompt, { attachments: body?.attachments, codeOrBuild, history: body?.history || body?.messages }) &&
@@ -1289,12 +1326,17 @@ function liveSseResponse(
     start(controller) {
       let closed = false
       const generationId = crypto.randomUUID()
+      const wireId = (value: unknown) => typeof value === "string" && /^[A-Za-z0-9_-]{1,128}$/.test(value) ? value : crypto.randomUUID()
+      const requestId = wireId(body.requestId)
+      const messageId = wireId(body.assistantMessageId)
+      const streamId = crypto.randomUUID()
+      let sequence = 0
       let wireOffset = 0
       const send = (event: string, data: Record<string, unknown>) => {
         if (closed || cancelled) return
         try {
           const offset = event === "content" && data.contentMode === "delta" && typeof data.content === "string" ? wireOffset : undefined
-          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify({ ...data, generationId, ...(offset === undefined ? {} : { offset }), at: Date.now() })}\n\n`))
+          controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify({ ...data, requestId, messageId, generationId, streamId, sequence: ++sequence, ...(offset === undefined ? {} : { offset }), at: Date.now() })}\n\n`))
           if (offset !== undefined) wireOffset += (data.content as string).length
         }
         catch { cancelled = true; generation.abort(); stopHeartbeat() }
@@ -1492,6 +1534,7 @@ function liveSseResponse(
           factAudit,
           truthLedger: ledger,
           accuracy: "accuracy" in answer ? answer.accuracy ?? null : null,
+          codeVerification: "codeVerification" in answer ? answer.codeVerification : undefined,
           artifactDelivery: "artifactDelivery" in answer ? answer.artifactDelivery : undefined,
           ...("artifactDelivery" in answer && answer.artifactDelivery?.ok===false ? {ok:false,error:"DOCUMENT_DELIVERY_FAILED"} : {}),
           incomplete,
@@ -1586,9 +1629,8 @@ async function handlePOST(request: Request, json = false) {
     })
   }
 
-  const requestIntent=resolveConversationIntent({prompt:coderPrompt(body),messages:conversationHistorySource(body),attachments:body?.attachments})
+  const { intent: requestIntent, domain: requestDomain } = planIntelligenceTurn({ prompt: coderPrompt(body), messages: conversationHistorySource(body), attachments: body?.attachments })
   body = { ...body, requestId: body?.requestId || request.headers.get("x-malik-background-turn-id") || undefined }
-  const requestDomain=resolveDomainPlan({prompt:coderPrompt(body),messages:conversationHistorySource(body),attachments:body?.attachments,intent:requestIntent})
   if(requiresChatDelivery(requestIntent)||domainRequiresPlainChat(requestDomain))body={...body,isProjectRequest:false,forceCanvas:false,responseMode:"chat",isCodeRequest:false}
   const freshness = classifyFreshness(coderPrompt(body), new Date(), body?.metadata?.timeZone)
   console.info("[MALIK_FRESHNESS_INTENT]", { category: freshness.category, needsSearch: freshness.needsSearch })
@@ -1628,13 +1670,14 @@ async function handlePOST(request: Request, json = false) {
       if (google === "ai-mode") throw flashGoogleModeUnavailable()
       if (google === "search" && !flashSearchTurn(body)) throw flashGoogleSearchError(new FlashSearchUnavailable("UNSUPPORTED_TURN"))
     }
-    const flashUsesMax = flashBrowser && !flashImageOperation(flashPrompt, imageEdit) &&
+    const flashCode = flashBrowser && flashInlineCode(body)
+    const flashUsesMax = flashBrowser && !flashCode && !flashImageOperation(flashPrompt, imageEdit) &&
       (isFlashCodingRequest(flashPrompt) || websiteIntent(flashPrompt) === "create" ||
         gameStudioTurn(flashPrompt, { attachments: body?.attachments })?.kind === "new")
     if (flashUsesMax && requestedSelection && !canUseMalikModel("malik-max", requestedSelection.entitlement.plan)) {
       throw new MalikModelRouteError("PRO_MODEL_REQUIRED", "Для этой задачи нужен MalikLLM MAX. Он доступен в MalikAI Plus.", 403, "malik-max")
     }
-    const selection = (flashUsesMax || flashNative) && requestedSelection
+    const selection = (flashUsesMax || flashNative || flashCode) && requestedSelection
       ? { ...requestedSelection, modelId: "malik-max" }
       : requestedSelection
     if (routePetroleum(coderPrompt(body), body?.selectedSkillId).engine === "petroleum") { body.isProjectRequest = false; body.forceCanvas = false; body.responseMode = "chat"; body.isCodeRequest = false }
@@ -1744,9 +1787,9 @@ async function handlePOST(request: Request, json = false) {
       : flashSearchTurn(routedBody)
       ? await flashSearchAnswer({ question: coderPrompt(routedBody), body: routedBody, maxOutputTokens, signal: request.signal }, reason => {
           console.warn("[MALIK_FLASH_GOOGLE_SEARCH]", reason)
-          return runSelectedAnswer(routedBody, selection, undefined, maxOutputTokens,undefined,undefined,undefined,undefined,entitlement)
+          return runSelectedAnswer(routedBody, selection, undefined, maxOutputTokens,undefined,undefined,request.signal,undefined,entitlement)
         })
-      : await runSelectedAnswer(routedBody, selection, undefined, maxOutputTokens,undefined,undefined,undefined,undefined,entitlement)
+      : await runSelectedAnswer(routedBody, selection, undefined, maxOutputTokens,undefined,undefined,request.signal,undefined,entitlement)
     const multimodalCost = estimateMultimodalTokens(hasMalikAttachments(routedBody?.attachments) ? routedBody.attachments : [])
     if (multimodalCost > 0) {
       try {

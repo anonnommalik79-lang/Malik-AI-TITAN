@@ -1,3 +1,4 @@
+import { runChatCodeEngine } from "@/lib/server/code-engine/chat"
 import { asJson, extractPrompt, malikGodAnswer } from "@/lib/malik-god-router"
 import { DEFAULT_MALIK_MODEL_ID, hasMalikProAccess, MALIK_FLASH_BROWSER_ENABLED, selectsMalikFlash } from "@/lib/ai/malik-models"
 import { flashGoogleIntent, isFlashCodingRequest } from "@/lib/ai/malik-flash-intent"
@@ -112,11 +113,19 @@ async function handlePOST(request: Request) {
       })
     }
 
-    const answer = await malikGodAnswer(routedBody, {
-      modelId: selection?.modelId || DEFAULT_MALIK_MODEL_ID,
-      allowCatalog: Boolean(selection && hasMalikProAccess(selection.entitlement.plan)),
+    const answer = await runChatCodeEngine({
+      prompt: extractPrompt(routedBody),
+      body: routedBody, signal: request.signal, maxTokens: maxOutputTokens, authenticated: entitlement.authenticated,
+      fromSource: content => ({
+        content, provider: "malik-code-input", model: "provided-source", selectedModelId: selection?.modelId || DEFAULT_MALIK_MODEL_ID,
+        usedWeb: false, sources: [], attempts: [],
+      }),
+      generate: () => malikGodAnswer(routedBody, {
+        modelId: selection?.modelId || DEFAULT_MALIK_MODEL_ID,
+        allowCatalog: Boolean(selection && hasMalikProAccess(selection.entitlement.plan)),
+      }, undefined, undefined, undefined, undefined, request.signal),
     })
-    const payload = asJson(answer)
+    const payload = { ...asJson(answer), codeVerification: answer.codeVerification }
 
     return Response.json(payload, {
       headers: {

@@ -1,3 +1,4 @@
+import { codeFenceStart, codeFenceEnd } from "./code-fences"
 /**
  * Whether an answer is really finished, said honestly.
  *
@@ -52,16 +53,13 @@ export function hasOpenFence(content: string) {
 
 export function openCodeFence(content: string): { marker: string; language: string } | null {
   let open: { marker: string; language: string } | null = null
-  // The existing chat transport uses CR on fence headers; the Markdown
-  // renderer normalizes it too. History/completion must see the same lines.
-  for (const line of String(content || "").split(/\r\n|\r|\n/)) {
-    const match = /^ {0,3}(`{3,}|~{3,})([^\r\n]*)$/.exec(line)
-    if (!match) continue
+  for (const line of String(content || "").split(/\r\n|\r|\n/u)) {
     if (open) {
-      if (match[1][0] === open.marker[0] && match[1].length >= open.marker.length && !match[2].trim()) open = null
-    } else if (!(match[1][0] === "`" && match[2].includes("`"))) {
-      open = { marker: match[1], language: match[2].trim().split(/\s/)[0].toLowerCase() }
+      if (codeFenceEnd(line, open.marker)) open = null
+      continue
     }
+    const fence = codeFenceStart(line)
+    if (fence) open = { marker: fence.marker, language: fence.info.split(/\s/u, 1)[0].toLowerCase() }
   }
   return open
 }

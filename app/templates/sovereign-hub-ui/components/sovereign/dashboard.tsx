@@ -1,4 +1,5 @@
 "use client"
+import { codeFences } from "@/lib/ai/code-fences"
 import dynamic from "next/dynamic"
 import { useAuth } from "@workos-inc/authkit-nextjs/components"
 import { Component, useState, useCallback, useEffect, useRef } from "react"
@@ -239,7 +240,14 @@ function isDashboardBadText(value: string) {
   const text = String(value || "")
   // Code, JSON and CSV naturally contain many commas. Quality heuristics must
   // inspect prose only or a valid downloadable answer can disappear entirely.
-  const prose = text.replace(/```[\s\S]*?(?:```|$)/g, "")
+  const lines = text.replace(/\r\n?/g, "\n").split("\n")
+  let from = 0
+  const proseParts: string[] = []
+  for (const fence of codeFences(text)) {
+    proseParts.push(lines.slice(from, fence.start).join("\n"))
+    from = fence.end + 1
+  }
+  const prose = [...proseParts, lines.slice(from).join("\n")].join("\n")
   const commaCount = (prose.match(/,/g) || []).length
   // Comma *spam* is commas with almost nothing between them. A long, normal
   // Russian answer easily has 25+ commas (about one per eight words), and the
@@ -258,9 +266,9 @@ function isDashboardBadText(value: string) {
 
   return (
     !text.trim() ||
-    badMarks.some((mark) => text.includes(mark)) ||
-    /CURRENT\s+(USER|TIME|DATE|YEAR|LANGUAGE|DOMAIN|CONTEXT):/i.test(text) ||
-    /^\s*(START:|BEGIN:|END:)\s*$/i.test(text) ||
+    badMarks.some((mark) => prose.includes(mark)) ||
+    /CURRENT\s+(USER|TIME|DATE|YEAR|LANGUAGE|DOMAIN|CONTEXT):/i.test(prose) ||
+    /^\s*(START:|BEGIN:|END:)\s*$/i.test(prose) ||
     /^[,;:]/.test(text.trim()) ||
     commaSpam ||
     perSpam
@@ -7386,7 +7394,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
         model: selectedModelId,
         chatId, // Stable across turns; Flash must not mix Google AI Mode sessions.
         userMessageId: flashSelected ? userMessage.id : undefined,
-        assistantMessageId: flashSelected ? assistantMessage.id : undefined,
+        assistantMessageId: assistantMessage.id,
         flashContextEnabled: selectedModelId === "malik-flash" ? carryContext : undefined,
         forceCanvas: isProjReq,
         isProjectRequest: isProjReq,

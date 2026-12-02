@@ -55,6 +55,7 @@ function parseSseFrame(frame: string, textBuffer: ChatTextBuffer, state: { conte
       factAudit: payload.factAudit ?? null,
       incomplete: payload.incomplete && typeof payload.incomplete === "object" ? payload.incomplete : null,
       selectedModelId: typeof payload.selectedModelId === "string" ? payload.selectedModelId : undefined,
+      codeVerification: payload.codeVerification && typeof payload.codeVerification === "object" ? payload.codeVerification : undefined,
       artifactDelivery: payload.artifactDelivery && typeof payload.artifactDelivery === "object" ? payload.artifactDelivery : undefined,
       mediaAction: payload.mediaAction && typeof payload.mediaAction === "object" ? payload.mediaAction : undefined,
     }
@@ -121,8 +122,10 @@ async function persistStreamResult(turnId: string, response: Response, stop?: Ab
       await failBackgroundChatTurn(turnId, reason, state.execution, state.content)
       return
     }
+    const codeArtifact = state.responseMetadata?.codeVerification
+      ? (await import("@/lib/server/code-engine/artifacts")).verifiedCodeArtifact(state.content, state.responseMetadata.codeVerification) : undefined
     await completeBackgroundChatTurn(turnId, {
-      content: state.content,
+      content: state.content, codeArtifact,
       provider: state.provider,
       model: state.model,
       execution: state.execution,

@@ -1,3 +1,4 @@
+import { codeFences } from "./code-fences"
 import { isModelLeaderboardRequest } from "@/lib/ai/freshness-intent"
 import { MALIK_ANSWER_VISUAL_CONTRACT } from "@/lib/ai/answer-visuals"
 import { buildGenerativeUiContract } from "@/lib/generative-ui/router"
@@ -504,11 +505,22 @@ export function buildLongBriefContract(multiTask = true) {
 
 /** Preserve Markdown, indentation and code fences while removing hidden thought. */
 export function cleanModelText(value: unknown) {
-  return String(value || "")
+  const normalized = String(value || "").replace(/\r\n?/g, "\n")
+  const cleanProse = (prose: string) => prose
     .replace(/<think>[\s\S]*?<\/think>/gi, "\n")
     .replace(/<think>[\s\S]*$/gi, "\n")
-    .replace(/\r\n?/g, "\n")
     .replace(/[ \t]+$/gm, "")
     .replace(/\n{4,}/g, "\n\n\n")
-    .trim()
+  const fences = codeFences(normalized)
+  if (!fences.length) return cleanProse(normalized).trim()
+  const lines = normalized.split("\n")
+  let cursor = 0
+  const result: string[] = []
+  for (const fence of fences) {
+    if (fence.start > cursor) result.push(cleanProse(lines.slice(cursor, fence.start).join("\n")))
+    result.push(lines.slice(fence.start, fence.end + 1).join("\n"))
+    cursor = fence.end + 1
+  }
+  result.push(cleanProse(lines.slice(cursor).join("\n")))
+  return fences.at(-1)?.closed === false ? result.slice(0, -1).join("\n").trimStart() : result.join("\n").trim()
 }

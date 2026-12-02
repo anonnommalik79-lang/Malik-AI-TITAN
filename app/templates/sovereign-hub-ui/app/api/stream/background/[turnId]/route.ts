@@ -35,10 +35,22 @@ export async function GET(request: Request, context: RouteContext) {
     })
   }
 
+  if (new URL(request.url).searchParams.get("download") === "code") {
+    const { codeArtifact } = turn
+    const headers = { "cache-control": "private, no-store", "x-content-type-options": "nosniff" }
+    if (!codeArtifact || turn.status !== "complete") return Response.json({ ok: false, error: "CODE_ARTIFACT_NOT_FOUND" }, { status: 404, headers })
+    const { matchesCodeArtifact } = await import("@/lib/server/code-engine/artifacts")
+    if (!matchesCodeArtifact(codeArtifact)) return Response.json({ ok: false, error: "CODE_ARTIFACT_HASH_MISMATCH" }, { status: 409, headers })
+    const { buildZip } = await import("@/lib/work/documents/zip")
+    const body = Buffer.from(buildZip(codeArtifact.files.map(file => ({ name: file.path, data: file.source }))))
+    return new Response(body, { headers: { ...headers, "content-type": "application/zip", "content-disposition": 'attachment; filename="malik-ai-code.zip"' } })
+  }
+
   return Response.json({
     ok: true,
     turn: {
       ...turn.responseMetadata,
+      codeArtifactUrl: turn.codeArtifact ? `/api/stream/background/${turnId}?download=code` : undefined,
       status: turn.status,
       // Failed jobs may carry partial text, but never a false success status.
       content: turn.status === "complete" || turn.status === "failed" ? turn.content || "" : undefined,

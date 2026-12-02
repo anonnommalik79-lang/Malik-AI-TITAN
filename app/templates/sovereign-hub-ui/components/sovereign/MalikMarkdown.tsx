@@ -1,5 +1,6 @@
 "use client"
 
+import { codeFenceStart, codeFenceEnd } from "@/lib/ai/code-fences"
 import { createContext, Fragment, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import { Archive, Check, Copy, Download, ExternalLink, Eye, FileText, Folder, RefreshCw } from "lucide-react"
 import { downloadProjectZip, type ProjectZipFile } from "@/lib/business/project-zip"
@@ -494,7 +495,12 @@ function withoutPendingTable(text: string) {
   while (start > 0 && /^\s*\|/.test(lines[start - 1])) start -= 1
   const run = lines.length - start
   if (!run || run > 2 || (run === 2 && isTableSeparator(lines[start + 1]))) return text
-  if (lines.slice(0, start).filter((line) => /^\s*```/.test(line)).length % 2) return text
+  let open = ""
+  for (const line of lines.slice(0, start)) {
+    if (open) { if (codeFenceEnd(line, open)) open = ""; continue }
+    open = codeFenceStart(line)?.marker || ""
+  }
+  if (open) return text
   return lines.slice(0, start).join("\n")
 }
 
@@ -525,7 +531,7 @@ function languageFromFilename(filename: string) {
 }
 
 function parseFenceInfo(line: string) {
-  const raw = line.replace(/^\s*```/, "").trim()
+  const raw = line.trim()
   if (!raw) return { language: "", filename: "" }
   const [first = "", ...rest] = raw.split(/\s+/)
   if (/^(?:filename|file|path)=/i.test(first)) {
@@ -596,13 +602,14 @@ const EMPTY_IMAGE_LINE = /^\s*!\[[^\]\n]*\]\(\s*\)\s*$/u
  * expose parser syntax to the user.
  */
 function normalizeCompletedFormatting(source: string) {
-  let inFence = false
+  let marker = ""
   return String(source || "").replace(/\r\n?/g, "\n").split("\n").map((line) => {
-    if (/^\s*```/.test(line)) {
-      inFence = !inFence
+    if (marker) {
+      if (codeFenceEnd(line, marker)) marker = ""
       return line
     }
-    if (inFence) return line
+    marker = codeFenceStart(line)?.marker || ""
+    if (marker) return line
 
     let next = line.replace(/\$(?:\\)?([)\]}.,;:!?])\$/g, "$1")
     const displayMarkers = Array.from(next.matchAll(/\$\$/g))
@@ -624,11 +631,12 @@ function parseBlocks(source: string): Block[] {
 
   while (index < lines.length) {
     const line = lines[index]
-    const fence = /^\s*```/.test(line) ? parseFenceInfo(line) : null
-    if (fence) {
+    const openFence = codeFenceStart(line)
+    if (openFence) {
+      const fence = parseFenceInfo(openFence.info)
       const body: string[] = []
       index += 1
-      while (index < lines.length && !/^\s*```\s*$/.test(lines[index])) {
+      while (index < lines.length && !codeFenceEnd(lines[index], openFence.marker)) {
         body.push(lines[index])
         index += 1
       }

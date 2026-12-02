@@ -87,6 +87,7 @@ new Function("require", "module", "exports", "React", js.replace(/require\("reac
     if (name === "./malik-tex") return texBox.exports
     if (name === "./MalikVisualGallery") return { ReferencePhotoSources: React.createContext([]), isSafeVisualUrl: catalog.isSafeVisualUrl, MalikVisualGallery: () => React.createElement("section", { "data-test-gallery": true }), MalikReferenceImages: ({ children, heading, editorial, planOverride, row, hero, lineup }) => React.createElement("div", { "data-test-photo-topic": planOverride?.topic, "data-test-row": row ? "true" : "false", "data-test-hero": hero ? "true" : "false", "data-test-lineup": lineup ? "true" : undefined, "data-test-caption": planOverride?.caption, "data-test-editorial": editorial ? `${editorial.number}:${editorial.wide ? "wide" : "half"}` : undefined }, heading, children) }
     if (name === "@/lib/ai/answer-entities") return entities
+    if (name === "@/lib/ai/code-fences") return loadPure("lib/ai/code-fences.ts")
     if (name === "@/lib/ai/markdown-table") return loadPure("lib/ai/markdown-table.ts")
     if (name === "@/lib/ai/reference-visual-policy") return loadPure("lib/ai/reference-visual-policy.ts")
     if (name === "@/lib/ai/answer-visuals") return loadPure("lib/ai/answer-visuals.ts")
