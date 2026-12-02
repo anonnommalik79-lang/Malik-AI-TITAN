@@ -13,6 +13,12 @@ function load(file, stubs = {}, extra = "", env = {}) {
   const require = (id) => {
     if (id in stubs) return stubs[id]
     if (id.startsWith("@/lib/voice/") || id === "@/lib/translator/languages") return load(id.slice(2) + ".ts", stubs)
+    // Relative policy dependencies are real and side-effect-free here; service
+    // boundaries remain explicit stubs and unapproved packages still fail.
+    if (id.startsWith(".")) {
+      const dependency = path.resolve(path.dirname(full), id) + ".ts"
+      if (dependency.startsWith(root + path.sep) && fs.existsSync(dependency)) return load(dependency, stubs, "", env)
+    }
     throw new Error(`Unstubbed dependency: ${id}`)
   }
   new Function("require", "module", "exports", "process", code)(require, module, module.exports, { env })
