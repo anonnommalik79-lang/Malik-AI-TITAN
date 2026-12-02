@@ -3,6 +3,7 @@ import json
 import math
 import os
 import random
+import re
 import subprocess
 import sys
 import wave
@@ -19,6 +20,10 @@ W,H=720,1280
 # Free Render has 0.15 vCPU; budget the number and size of drawn frames.
 DRAW_W,DRAW_H=360,640
 MAX_FRAMES=360
+HD_W,HD_H=1080,1920
+HD_FPS=15
+HD_MAX_SECONDS=6
+HD_MIN_BYTES=850_000
 TAU=math.tau
 def stars(c,t,seed):
     q=random.Random(seed)
@@ -224,7 +229,7 @@ def frame(surface, scene, idx, t, u, transition=0, art_only=False):
     c = surface.getCanvas()
     c.clear(rgb("080E1B"))
     c.save()
-    c.scale(DRAW_W / W, DRAW_H / H)
+    c.scale(surface.width() / W, surface.height() / H)
     kind = scene["kind"]
     shot = scene.get("shot")
     if kind == "storyboard":
@@ -292,8 +297,8 @@ def audio(path, seconds, style, cuts):
         wav.writeframes((pcm * fade * 32767).astype("<i2").tobytes())
 
 
-def event(stage):
-    print(json.dumps({"stage": stage}), flush=True)
+def event(stage, **fields):
+    print(json.dumps({"stage": stage, **fields}), flush=True)
 
 
 def inspect_frames(surface, scenes, times, preview):
@@ -338,15 +343,18 @@ def inspect_frames(surface, scenes, times, preview):
     event("preview")
 
 
-def verify_mp4(ffmpeg, path, expected_frames):
+def verify_mp4(ffmpeg, path, expected_frames, width, height):
     result = subprocess.run(
-        [ffmpeg, "-v", "error", "-xerror", "-threads", "1", "-i", str(path),
+        [ffmpeg, "-v", "info", "-nostats", "-xerror", "-threads", "1", "-i", str(path),
          "-map", "0:v:0", "-map", "0:a:0", "-progress", "pipe:1", "-f", "null", "-"],
         capture_output=True, text=True, check=True,
     )
     frames = [int(line.split("=")[1]) for line in result.stdout.splitlines() if line.startswith("frame=")]
     if not frames or frames[-1] != expected_frames:
         raise RuntimeError("MP4 did not decode the expected number of frames")
+    source = result.stderr.split("Stream mapping:", 1)[0]
+    if not re.search(rf"Stream #0:\d+[^\n]*Video:[^\n]*\b{width}x{height}\b", source):
+        raise RuntimeError("MP4 did not decode at the expected size")
 
 
 def main():
@@ -364,23 +372,33 @@ def main():
 
     if hasattr(os, "nice"):
         os.nice(8)
-    fps = min(18, max(10, MAX_FRAMES // duration))
-    frame_count = duration * fps
     max_bytes = int(spec.get("maxBytes", 900000))
+    quality = spec.get("quality", "standard")
+    if quality not in ("standard", "1080p"):
+        raise ValueError("Invalid Motion quality")
+    hd = quality == "1080p"
+    if hd and (duration > HD_MAX_SECONDS or max_bytes < HD_MIN_BYTES):
+        raise ValueError("1080p exceeds the available duration or delivery budget")
+    fps = HD_FPS if hd else min(18, max(10, MAX_FRAMES // duration))
+    frame_count = duration * fps
     bitrate = int(max_bytes * 8 * .82 / duration)
     audio_rate = max(14000, min(48000, bitrate // 5))
     video_rate = bitrate - audio_rate
-    output_scale = "432:768" if video_rate < 350000 else "540:960"
+    width, height = (HD_W, HD_H) if hd else ((432, 768) if video_rate < 350000 else (540, 960))
+    draw_w, draw_h = (HD_W, HD_H) if hd else (DRAW_W, DRAW_H)
+    # Draw every HD frame at its final resolution. The preview and storyboard
+    # gate retain the small canvas; HD uses the heavier one only for encoding.
+    filters = "format=yuv420p" if hd else f"scale={width}:{height}:flags=bilinear,format=yuv420p"
     weights = [scene.get("weight", 1) for scene in scenes]
     times = np.concatenate(([0], np.cumsum(weights) * duration / sum(weights)))
-    surface = skia.Surface(DRAW_W, DRAW_H)
-    inspect_frames(surface, scenes, times, out.with_suffix(".png"))
+    inspect_frames(skia.Surface(DRAW_W, DRAW_H), scenes, times, out.with_suffix(".png"))
+    surface = skia.Surface(draw_w, draw_h)
     wav = out.with_suffix(".wav")
     audio(wav, duration, spec.get("audio", "ambient"), times[1:-1])
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo",
-           "-pixel_format", "rgba", "-video_size", f"{DRAW_W}x{DRAW_H}", "-framerate", str(fps),
-           "-i", "pipe:0", "-i", str(wav), "-vf", f"scale={output_scale}:flags=bilinear,format=yuv420p",
+           "-pixel_format", "rgba", "-video_size", f"{draw_w}x{draw_h}", "-framerate", str(fps),
+           "-i", "pipe:0", "-i", str(wav), "-vf", filters,
            "-filter_threads", "1", "-c:v", "libx264", "-threads", "1", "-preset", "veryfast",
            "-crf", "24", "-maxrate", str(video_rate), "-bufsize", str(max(10000, video_rate // 2)),
            "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", str(audio_rate),
@@ -411,7 +429,8 @@ def main():
     if not out.exists() or not 1024 <= out.stat().st_size <= max_bytes:
         raise RuntimeError("Invalid MP4 size")
     event("verifying")
-    verify_mp4(ffmpeg, out, frame_count)
+    verify_mp4(ffmpeg, out, frame_count, width, height)
+    event("verified", quality=quality, width=width, height=height, fps=fps)
 
 
 if __name__ == "__main__":

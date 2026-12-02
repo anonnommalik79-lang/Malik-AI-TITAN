@@ -172,6 +172,7 @@
 
 /* ---- graph ---- */
 .mv-graph { position: relative; margin-top: 6px; overflow: hidden; border-radius: 12px; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+.mv-graph { background-image: radial-gradient(circle, var(--mv-line) 1px, transparent 1px); background-size: 16px 16px; }
 .mv-graph.is-dragging { cursor: grabbing; }
 .mv-graph svg { display: block; width: 100%; height: 100%; }
 .mv-graph__tools { display: flex; justify-content: flex-end; gap: 4px; margin-top: 10px; }

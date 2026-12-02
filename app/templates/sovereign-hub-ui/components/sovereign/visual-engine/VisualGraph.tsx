@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { Network, Scan, ZoomIn, ZoomOut } from "lucide-react"
 import type { GraphBlock } from "@/lib/visual/schema"
-import { layoutGraph, type LaidNode } from "@/lib/visual/graph-layout"
+import { fitGraphScale, layoutGraph, type LaidNode } from "@/lib/visual/graph-layout"
 import { Fullscreen, VisualCard } from "./shared"
 
 const KIND_STYLE: Record<string, { fill: string; stroke: string; text: string; dash?: string; label: string }> = {
@@ -28,7 +28,7 @@ function GraphBody({ block, big }: { block: GraphBlock; big?: boolean }) {
   const nodes = useMemo(() => new Map(block.nodes.map((node) => [node.id, node])), [block])
   const frame = useRef<HTMLDivElement>(null)
   const marker = `mv-arrow-${useId().replace(/[^a-zA-Z0-9]/g, "")}`
-  const [width, setWidth] = useState(0)
+  const [{ width, heightCap }, setViewport] = useState({ width: 0, heightCap: big ? 624 : 640 })
   const [view, setView] = useState<View | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
   const [dragging, setDragging] = useState(false)
@@ -38,26 +38,31 @@ function GraphBody({ block, big }: { block: GraphBlock; big?: boolean }) {
   useEffect(() => {
     const element = frame.current
     if (!element) return
-    const measure = () => setWidth(element.clientWidth)
+    const measure = () => {
+      const w = element.clientWidth
+      const h = big ? Math.max(160, Math.floor(0.78 * window.innerHeight)) : 640
+      setViewport(previous => previous.width === w && previous.heightCap === h ? previous : { width: w, heightCap: h })
+    }
     measure()
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(measure)
     observer?.observe(element)
-    return () => observer?.disconnect()
-  }, [])
+    window.addEventListener("resize", measure)
+    return () => { observer?.disconnect(); window.removeEventListener("resize", measure) }
+  }, [big])
 
-  const fitK = width ? Math.min(1, width / layout.width) : 1
+  const fitK = fitGraphScale(layout, width, heightCap)
   const initial = useCallback((): View => {
     const k = big ? fitK : Math.max(fitK, Math.min(1, READABLE_K))
     return { k, x: Math.max(0, (width - layout.width * k) / 2), y: 0 }
   }, [big, fitK, width, layout.width])
   useEffect(() => { if (width) setView(initial()) }, [width, initial])
   const current = view || { k: fitK, x: 0, y: 0 }
-  const frameHeight = Math.round(Math.min(big ? 0.78 * (typeof window === "undefined" ? 800 : window.innerHeight) : 640, layout.height * (view ? Math.max(current.k, fitK) : fitK)) + 4)
-  const overflow = layout.width * current.k > width + 2
+  const frameHeight = Math.round(Math.min(heightCap, layout.height * Math.max(current.k, fitK)) + 4)
+  const overflow = width > 0 && layout.width * current.k > width + 2 || layout.height * current.k > frameHeight + 2
 
   const zoom = (factor: number, cx = width / 2, cy = frameHeight / 2) => setView((old) => {
     const base = old || current
-    const k = Math.min(MAX_K, Math.max(MIN_K, base.k * factor))
+    const k = Math.min(MAX_K, Math.max(Math.min(MIN_K, fitK), base.k * factor))
     return { k, x: cx - ((cx - base.x) * k) / base.k, y: cy - ((cy - base.y) * k) / base.k }
   })
   const fit = () => setView({ k: fitK, x: Math.max(0, (width - layout.width * fitK) / 2), y: 0 })
@@ -101,7 +106,7 @@ function GraphBody({ block, big }: { block: GraphBlock; big?: boolean }) {
     let k = g.start.k
     if (points.length > 1 && g.distance) {
       const distance = Math.hypot(points[0].x - points[1].x, points[0].y - points[1].y)
-      k = Math.min(MAX_K, Math.max(MIN_K, g.start.k * (distance / g.distance)))
+      k = Math.min(MAX_K, Math.max(Math.min(MIN_K, fitK), g.start.k * (distance / g.distance)))
     }
     const cx = g.x - rect.left
     const cy = g.y - rect.top

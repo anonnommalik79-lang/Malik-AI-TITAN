@@ -1349,6 +1349,11 @@ export async function malikGodAnswer(
     // A follow-up («а третий?») is searched and shaped together with the
     // question it continues, never as a bare fragment.
     const focus = domainPlan.context.followUp ? conversationFocus(requestPrompt, history) : { followUp: false, anchor: "", searchText: requestPrompt, shapeText: requestPrompt }
+    if (universalIntent.followUpAction && universalIntent.target === "code" && focus.anchor) {
+      // Keep coding/continuation budgets without putting old requirements in
+      // today's public search query or turning them into a second request.
+      focus.shapeText = `Code follow-up: ${requestPrompt}\nPrior task (context only): ${focus.anchor}`
+    }
     if (preparedEvidence) focus.searchText = preparedEvidence.prompt
     const attribution = attributionKind(focus.searchText)
     const usedWeb = domainPlan.evidence.web !== "off" && (shouldUseWeb(focus.searchText, body, domainPlan) || powerForcesWeb && body?.research !== false && !body?.disableResearch && !NO_WEB.test(focus.searchText))

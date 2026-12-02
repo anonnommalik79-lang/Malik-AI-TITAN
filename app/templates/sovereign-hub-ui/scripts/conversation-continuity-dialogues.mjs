@@ -81,3 +81,35 @@ const ownerHistory = [turn("user", "In this conversation answer in English."), t
 for (let i = 0; i < 8; i++) ownerHistory.push(turn("user", "Why?"), turn("assistant", `Cache explanation ${i + 1}.`))
 dialogues.push({ name: "pipeline/verified-owner-context-preserves-old-preferences", kind: "pipeline", owner: true, prompt: "Проще", history: ownerHistory, language: "en" })
 for(const[lang,preference,prompt]of[["ru","Теперь на английском","Почему?"],["kk","Қазақша, тізімсіз","Неге?"],["en","Answer in English, briefly","Why?"]]) dialogues.push({name:`${lang}/style-switch-is-not-a-new-topic`,kind:"focus",prompt,history:[turn("user","Explain TCP congestion control."),turn("assistant","TCP adapts its sending window."),turn("user",preference),turn("assistant","Acknowledged.")],expected:{anchor:"Explain TCP congestion control."}})
+
+const codeAnchor = "Напиши на Python скрипт подсчёта строк CSV. Не запускай его. По-русски."
+const draft = "```python\ndef count_rows(rows):\n    return len(rows)\n```"
+const contextualCode = [turn("user", codeAnchor), turn("assistant", draft)]
+for (const [prompt, followUpAction, action] of [["ну чини", "repair", "repair"], ["Доделай.", "extend", "transform"],
+  ["ещё раз", "retry", "transform"], ["сделай сильнее", "refine", "transform"], ["Fix it", "repair", "repair"], ["Қайта жаса", "retry", "transform"]]) {
+  dialogues.push({ name: `short/${prompt}/keeps-code-task`, kind: "intent", prompt, history: contextualCode,
+    expected: { followUpAction, action, followUp: true, target: "code", source: draft } })
+  dialogues.push({ name: `short/${prompt}/never-executes-by-inheritance`, kind: "code-plan", prompt, history: contextualCode,
+    expected: { action: "generate", web: "off" } })
+}
+dialogues.push(
+  { name: "short/redo-anchors-over-a-chain", kind: "focus", prompt: "Доделай", history: [...contextualCode, turn("user", "Ещё раз"), turn("assistant", draft)], expected: { anchor: codeAnchor, searchText: "Доделай" } },
+  { name: "short/retry-after-empty-draft-still-routes-to-code", kind: "intent", prompt: "ещё раз",
+    history: [turn("user", codeAnchor), turn("assistant", "Не удалось завершить ответ.")],
+    expected: { followUpAction: "retry", target: "code" } },
+  { name: "short/new-topic-does-not-inherit-code", kind: "intent", prompt: "Объясни как работает орбита.", history: contextualCode, expected: { followUp: false, target: "text" } },
+  { name: "short/context-off-does-not-invent-source", kind: "intent", prompt: "Ещё раз", history: [], expected: { followUp: false, source: undefined, followUpAction: undefined } },
+  { name: "short/unanswered-turn-does-not-target-old-response", kind: "intent", prompt: "Исправь", history: [...contextualCode, turn("user", "Объясни закон всемирного тяготения.")], expected: { followUp: true, target: "text", source: undefined } },
+  { name: "pipeline/short-code-correction-reaches-model-with-task", kind: "pipeline", prompt: "Почини", history: contextualCode, language: "ru", retained: "def count_rows", coding: true },
+)
+
+const motionPrompt = "Создай видео кодом про вращение планеты, 6 секунд, 1080p"
+const motionHistory = [turn("user", motionPrompt), { ...turn("assistant", "Видео готово"), generatedMedia: { kind: "video", provider: "Malik Motion", prompt: motionPrompt } }]
+dialogues.push(
+  { name: "video/redo-reuses-only-the-latest-motion-brief", kind: "video-plan", prompt: "ещё раз", history: motionHistory,
+    expected: { prompt: motionPrompt, duration: 6 } },
+  { name: "video/redo-does-not-replay-motion-across-a-new-topic", kind: "video-plan", prompt: "ещё раз", history: [...motionHistory, turn("user", "Расскажи о затмениях."), turn("assistant", "Дело в тени.")], expected: null },
+  { name: "video/repeating-a-discussion-does-not-render", kind: "video-plan", prompt: "ещё раз",
+    history: [turn("user", "Объясни как сделать видео кодом"), turn("assistant", "Это покадровая анимация.")], expected: null },
+  { name: "video/no-context-does-not-repeat-a-render", kind: "video-plan", prompt: "ещё раз", history: [], expected: null },
+)

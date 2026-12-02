@@ -204,6 +204,11 @@ await check("the request decides the block; plain questions stay plain", async (
     "Привет, как дела?": [],
     "Объясни солнечную систему": [],
     "Напиши код графика на python": [],
+    "Напиши код на React и отдельно нарисуй схему со стрелками": ["graph"],
+    "Write Python code that draws a diagram": [],
+    "Draw the process diagram with arrows": ["graph"],
+    "Жұмыс ағынын түйіндер мен жебелермен көрсет": ["graph"],
+    "Сделай сравнительную матрицу вариантов как табличную сетку": ["table"],
     "Покажи график продаж, только текст без графиков": [],
   }
   for (const [prompt, expected] of Object.entries(cases)) assert.deepEqual(selectVisualKinds(prompt), expected, prompt)
@@ -261,6 +266,13 @@ await check("nodes never overlap and every edge touches its nodes", async () => 
   assert.deepEqual(layoutGraph(graph.nodes, graph.edges, "down"), layout, "deterministic")
   const sideways = layoutGraph(graph.nodes, graph.edges, "right")
   assert.ok(sideways.nodes.find((node) => node.id === "req").x < sideways.nodes.find((node) => node.id === "out").x)
+})
+
+await check("fit viewport contains both width and height of long diagrams", async () => {
+  const { fitGraphScale } = load("lib/visual/graph-layout.ts")
+  assert.equal(fitGraphScale({ width: 400, height: 1600 }, 800, 640), .4)
+  assert.equal(fitGraphScale({ width: 1400, height: 640 }, 350, 640), .25)
+  assert.equal(fitGraphScale({ width: 300, height: 500 }, 480, 640), 1)
 })
 
 console.log("\nVisual Engine: rendering inside answers")

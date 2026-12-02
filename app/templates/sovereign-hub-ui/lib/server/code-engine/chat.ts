@@ -50,10 +50,10 @@ export async function runChatCodeEngine<T extends Draft>(input: Options<T>): Pro
       // Never truncate part of an existing source file just to fit a repair.
       if (answer.content.length > 24_000) return answer
       const repairPrompt = [
-        "Fix the parser errors in the draft below. Return the complete corrected answer.",
+        "Fix only the reported syntax or project errors in the draft below. Return the complete corrected answer.",
         "Preserve the same language, requested behavior, files, filenames and untouched files. Keep the same fenced blocks. Do not claim execution or testing.",
         `Original request:\n${prompt}`,
-        `Parser diagnostics:\n${diagnostics.join("\n")}`,
+        `Code verification diagnostics:\n${diagnostics.join("\n")}`,
         `Draft:\n${answer.content}`,
       ].join("\n\n")
       return input.repair!({ budget: reserve, prompt: repairPrompt, signal: repairSignal })

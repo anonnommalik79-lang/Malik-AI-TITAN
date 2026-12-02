@@ -78,7 +78,7 @@ export function resolveDomainPlan(input: { prompt: string; messages?: unknown; a
   const domains = DOMAIN_FEATURES.filter(([, pattern]) => pattern.test(taskText)).map(([name]) => name)
   const quiet = GREETING.test(text) || intent.action === "stop"
   const referenceRequest = isReferenceImageRequest(text)
-  const transform = !referenceRequest && (TRANSFORM.test(text) || ["transform", "export"].includes(intent.action))
+  const transform = !referenceRequest && (TRANSFORM.test(text) || Boolean(intent.followUpAction) || ["transform", "export"].includes(intent.action))
   const explanation = /^(?:(?:пожалуйста|please)\s+)?(?:объясни|расскажи|почему|как\s+(?:работает|создать)|explain|tell\s+me|why|how\s+to|түсіндір)(?!\p{L})/iu.test(text)
     || /^(?:напиши|сделай|подготовь|write|create)\s+(?:мне\s+)?(?:обзор|описание|статью|инструкцию|план|анализ|рассказ|стих|промпт|review|description|article|instructions|plan|analysis|story|poem|prompt)(?!\p{L})/iu.test(text)
   const codingOutput = !explanation && /(?:собери|разработай|реализуй|почини|мне\s+нуж(?:ен|на)|\b(?:build|implement|fix|debug)\b)/iu.test(text)

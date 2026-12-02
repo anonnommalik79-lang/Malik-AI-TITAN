@@ -3074,6 +3074,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
     if (id === "library") { setLibraryOpen(true); return }
     if (id === "draw") { setDrawingOpen(true); return }
     if (id === "image") { setImageCreatorOpen(true); return }
+    if (id === "video-edit") { window.open("/video-editor", "_blank", "noopener,noreferrer"); return }
     if (id === "web" || id === "deep") {
       // A mode for the next answer, switched in place: the draft stays.
       setResearchMode((current) => current === id ? "off" : id)

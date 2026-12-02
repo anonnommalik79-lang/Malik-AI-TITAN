@@ -64,11 +64,13 @@ export function upsertWebSource(sources: MalikWebSource[], source: MalikWebSourc
 
 /** Display publication and retrieval dates separately: a fresh fetch is not a fresh article. */
 export function sourceEvidenceLabel(source: MalikWebSource, now = Date.now()): string {
-  const parts = [sourceWasRead(source, now) ? "Страница прочитана" : "Результат поиска · страница не прочитана"]
+  const read = sourceWasRead(source, now)
+  const parts = [read ? "Страница прочитана" : "Результат поиска · страница не прочитана"]
   const shortDate = (raw: string) => new Date(raw).toISOString().slice(0, 10)
   if (date(source.publishedAt)) parts.push(`Опубликовано ${shortDate(source.publishedAt!)}`)
   if (date(source.eventAt)) parts.push(`Событие ${shortDate(source.eventAt!)}`)
-  if (date(source.checkedAt)) parts.push(`Проверено ${shortDate(source.checkedAt!)}`)
+  if (read && date(source.readAt)) parts.push(`Открыто ${shortDate(source.readAt!)}`)
+  else if (date(source.checkedAt)) parts.push(`Найдено в поиске ${shortDate(source.checkedAt!)}`)
   if (source.freshness === "old" || source.freshness === "outside-window") parts.push("Вне запрошенного периода")
   return parts.join(" · ")
 }

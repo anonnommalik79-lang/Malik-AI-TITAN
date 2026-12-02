@@ -1,5 +1,7 @@
 "use client"
 import { codeFences } from "@/lib/ai/code-fences"
+import { resolveConversationIntent } from "@/lib/ai/conversation-intent"
+import { shortFollowUp } from "@/lib/ai/conversation-focus"
 import dynamic from "next/dynamic"
 import { useAuth } from "@workos-inc/authkit-nextjs/components"
 import { Component, useState, useCallback, useEffect, useRef } from "react"
@@ -6448,7 +6450,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     ...(message.attachments || []).map(attachment => attachment.kind === "image" ? attachment.url : undefined),
     message.generatedMedia?.kind === "image" && message.generatedMedia.status === "ready" ? message.generatedMedia.url : undefined,
   ]).filter(url => url?.startsWith("/api/chat/flash-image/")).at(-1)?.split("/").at(-1) : undefined
-  const implicitGeneratedImage = flashSelected || attachments.some((item) => item.kind === "image")
+  const implicitGeneratedImage = !carryContext || flashSelected || attachments.some((item) => item.kind === "image")
     ? null
     : await latestGeneratedImageAttachment(conversationBase, cleanContent)
   const requestAttachments = implicitGeneratedImage
@@ -6491,11 +6493,13 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     setCodexOpen(true)
   }
 
+  const followsCode = carryContext && Boolean(shortFollowUp(cleanContent))
+    && resolveConversationIntent({ prompt: cleanContent, messages: conversationBase, attachments: requestAttachments }).target === "code"
   const runtimePlan = buildSovereignRuntimePlan(cleanContent, requestAttachments, petroleumAnalytic ? "fast" : turnAiMode)
   if (petroleumAnalytic) { runtimePlan.responseMode = "chat"; runtimePlan.isProjectRequest = false }
   const mode = runtimePlan.responseMode
   const isProjReq = runtimePlan.isProjectRequest
-  const isCodeReq = mode === "code"
+  const isCodeReq = mode === "code" || (!petroleumAnalytic && followsCode)
   const isArtifactRequest = isChatArtifactCreationRequest(cleanContent)
   // MALIK_CHAT_PREVIEW_CLOSE_V3
   if (!isProjReq) {
@@ -6515,8 +6519,8 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   // What this message asks for, read together with the conversation: «ну
   // сгенерируй как я говорю» points back at the picture already asked for.
   const mediaTurn: Pick<MediaTurn, "kind" | "prompt"> | null = options?.forcedMedia
-    || (petroleumRoute.domain || parsedMediaCommand ? null : resolveMediaTurn(cleanContent, conversationBase, requestAttachments.length > 0))
-  const codeVideo = !petroleumRoute.domain && !parsedMediaCommand && !requestAttachments.length && !options?.forcedMedia ? resolveCodeVideo(cleanContent, conversationBase) : null
+    || (petroleumRoute.domain || parsedMediaCommand ? null : resolveMediaTurn(cleanContent, carryContext ? conversationBase : [], requestAttachments.length > 0))
+  const codeVideo = !petroleumRoute.domain && !parsedMediaCommand && !requestAttachments.length && !options?.forcedMedia ? resolveCodeVideo(cleanContent, carryContext ? conversationBase : []) : null
   const requestedInlineMediaKind = codeVideo ? "video" : flashImage ? "image" : petroleumAnalytic ? null : petroleumRoute.domain && petroleumRoute.engine === "image" ? "image" : petroleumRoute.domain && petroleumRoute.engine === "video" ? "video" : forcedImageEdit
     ? "image"
     : mediaTurn?.kind || detectInlineMediaGenerationRequest(cleanContent, requestAttachments, activeAiMode)
@@ -6709,7 +6713,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   })
   const memoryContext = buildMalikMemoryContext()
   const sessionMemoryContext = carryContext ? buildPersistentSessionMemoryContext(priorMessages, historyWindow - 1) : ""
-  const mediaHistoryContext = buildMalikMediaHistoryContext(priorMessages)
+  const mediaHistoryContext = carryContext ? buildMalikMediaHistoryContext(priorMessages) : ""
 
   const attachmentSummary = attachments.length
     ? "\n\n[Вложения]: " + attachments.map(a => `${a.kind}:${a.name || a.url || "untitled"} (${a.mime || "text"})`).join(", ")
@@ -7417,7 +7421,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
         isProjectRequest: isProjReq,
         isCodeRequest: isCodeReq,
         platform: "malik-ai-sovereign-v7",
-        history: flashSelected && !isFlashCodingRequest(cleanContent) ? undefined : history,
+        history: flashSelected && !isFlashCodingRequest(cleanContent) && !followsCode ? undefined : history,
         client: {
           surface: "dashboard",
           preview: isProjReq,

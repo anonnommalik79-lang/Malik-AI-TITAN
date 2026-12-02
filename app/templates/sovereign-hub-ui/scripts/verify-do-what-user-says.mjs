@@ -221,7 +221,7 @@ check("the chat is wired to all of this", () => {
   const dashboard = fs.readFileSync("components/sovereign/dashboard.tsx", "utf8")
   const route = fs.readFileSync("app/api/stream/route-impl.ts", "utf8")
   const router = fs.readFileSync("lib/malik-god-router.ts", "utf8")
-  assert.match(dashboard, /resolveMediaTurn\(cleanContent, conversationBase/)
+  assert.match(dashboard, /resolveMediaTurn\(cleanContent, carryContext \? conversationBase : \[\]/)
   assert.doesNotMatch(dashboard, /needsImageConfirmation/, "asking is not a step before doing")
   assert.match(dashboard, /supportsMediaAction: true/)
   assert.match(dashboard, /forcedMedia: handoff/)

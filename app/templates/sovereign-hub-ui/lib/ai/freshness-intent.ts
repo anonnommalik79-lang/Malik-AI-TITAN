@@ -26,6 +26,8 @@ export type FreshnessIntent = {
 
 export const NO_WEB = /(?:не\s+(?:ищи|гугли|загугливай)|без\s+(?:(?:веб|интернет)[- ]поиска|поиска|интернета|гугла)|do\s+not\s+(?:search|browse)|don['’]t\s+(?:search|browse)|without\s+(?:web|search|internet|browsing)|интернетсіз|іздеме|іздеудің\s+қажеті\s+жоқ)/iu
 const ASK_WEB = /(?:по[ий]щ[иь]|загугл|проверь\s+(?:онлайн|в\s+интернете)|найди\s+(?:в\s+(?:сети|интернете)|источник)|\b(?:browse|search the web|look (?:it )?up|search online)\b|интернеттен\s+(?:ізде|тап))/iu
+// Evidence is a second deliverable even when the first one is working code.
+const ASK_PRIMARY_DOCS = /(?:сверь\p{L}*|проверь\p{L}*|сверяй|найди\p{L}*|укажи\p{L}*|дай|приложи\p{L}*|добавь\p{L}*|со\s+ссылк\p{L}*|\b(?:verify|cross[- ]?check|cite|include|link\s+to|with\s+(?:a\s+)?link\s+to)\b)[^.!?\n]{0,100}?(?:официальн\p{L}*\s+(?:документаци\p{L}*|источник\p{L}*|справк\p{L}*|руководств\p{L}*)|первичн\p{L}*\s+источник\p{L}*|\b(?:official\s+(?:docs?|documentation|references?|source)|primary\s+sources?)\b)/iu
 const CREATIVE = /^(?:(?:пожалуйста|please)\s+)?(?:(?:напиши|сочини|придумай)\s+(?:стих|сказк|рассказ|песн)|(?:write|compose)\s+(?:(?:a|an)\s+)?(?:story|poem|fairy\s+tale|song|lyrics)\b|(?:өлең|ертегі|әңгіме)\s+жаз)/iu
 const SELF_CONTAINED = /^(?:(?:пожалуйста|please)\s+)?(?:переведи|перевод|translate\b|аудар|посчитай|вычисли|реши|calculate\b|compute\b|solve\b|есепте|шеш\b|докажи|prove\b)/iu
 // «Сделай сайт новостей», «приложение погоды», «3D сцену»: the changing word
@@ -116,9 +118,14 @@ export function temporalWindow(prompt: string, now = new Date(), timeZone = "Asi
   return { from: new Date(from).toISOString(), to: new Date(to).toISOString(), label }
 }
 
+/** Code is an input to analyse, not a public search query or evidence request. */
+function withoutResearchCode(prompt: string) {
+  return prompt.replace(/(```|~~~)[\s\S]*?(?:\1|$)/gu, " ")
+}
+
 export function classifyFreshness(prompt: string, now = new Date(), requestedZone?: unknown): FreshnessIntent {
   const timeZone = chatTimeZone(requestedZone)
-  const text = normalizeColloquial(prompt.normalize("NFKC").replace(/ё/giu, "е").trim())
+  const text = normalizeColloquial(withoutResearchCode(prompt).normalize("NFKC").replace(/ё/giu, "е").trim())
   const language = /[әіңғүұқөһ]|бүгін|кеше|қандай|соңғы|нұсқа/iu.test(text) ? "kk" : /[а-я]/iu.test(text) ? "ru" : "en"
   const historical = HISTORICAL.test(text) && !TIME_WORDS.test(text) && !LIVE_WORDS.test(text)
   const base = { language, checkedAt: now.toISOString(), localDate: localDateAt(now, timeZone), timeZone, historical } as const
@@ -135,6 +142,7 @@ export function classifyFreshness(prompt: string, now = new Date(), requestedZon
   if (lastOccurrence) return { ...base, category: "CURRENT", needsSearch: true, reason: "last-completed-occurrence", ttlMs: 300_000, lastOccurrence }
   if (asksUpcomingEvent(text)) return { ...base, category: "CURRENT", needsSearch: true, reason: "upcoming-event", ttlMs: 300_000, upcoming: true }
   if (ASK_WEB.test(text)) return result(historical ? "STATIC" : LIVE_WORDS.test(text) ? "LIVE" : "UNCERTAIN", true, "explicit-search")
+  if (ASK_PRIMARY_DOCS.test(text)) return result(historical ? "STATIC" : "MIXED", true, "explicit-primary-evidence")
   if (/^(?:переведи|перевод|translate\b|аудар)/iu.test(text)) return result("STATIC", false, "translation")
   if (CREATIVE.test(text) && !/(?:новост|источник|research|sources|news|жаңалық)/iu.test(text)) return result("STATIC", false, "creative")
   if (SELF_CONTAINED.test(text) && !VOLATILE.test(text) && !/(?:актуальн|current|latest|соңғы|қазіргі)/iu.test(text)) return result("STATIC", false, "self-contained")
@@ -165,6 +173,7 @@ export function requireEvidence(intent: FreshnessIntent, required: boolean): Fre
 
 /** Public search queries must not contain account data, credentials or private attachments. */
 export function publicSearchText(prompt: string): string {
+  prompt = withoutResearchCode(prompt)
   if (/(?:моя\s+зарплата|мои\s+доходы|мой\s+(?:паспорт|ИИН)|банковск.{0,15}(?:счет|счёт)|my\s+(?:salary|income|account)|жеке\s+дерек)/iu.test(prompt)) {
     return /налог|tax|салық/iu.test(prompt) ? "Казахстан налоговый кодекс актуальные ставки официальный источник" : ""
   }

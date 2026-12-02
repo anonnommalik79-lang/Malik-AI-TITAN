@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import { answerCardsToText, parseAnswerCards } from "../lib/ai/answer-cards.ts"
 import { trustedLink } from "../lib/ai/citation-names.ts"
-import { normalizeWebSource, summarizeSourceAccess } from "../lib/ai/source-evidence.ts"
+import { normalizeWebSource, sourceEvidenceLabel, summarizeSourceAccess } from "../lib/ai/source-evidence.ts"
 import { extractPageImage } from "../lib/malik-research/fetch-page.ts"
 import { buildMalikResponseSystemPrompt } from "../lib/ai/response-intelligence.ts"
 
@@ -104,6 +104,9 @@ check("wiring: page pictures reach the model, the client and the audit", () => {
   assert.equal(read.image, "https://example.com/photo.jpg")
   assert.equal(found.image, undefined)
   assert.deepEqual(summarizeSourceAccess([read, found], now), { found: 2, read: 1, snippets: 1 })
+  assert.match(sourceEvidenceLabel(read, now), /Страница прочитана.*Открыто 2026-11-12/)
+  assert.match(sourceEvidenceLabel(found, now), /страница не прочитана.*Найдено в поиске/)
+  assert.doesNotMatch(sourceEvidenceLabel(found, now), /Проверено|Открыто/)
   const view = fs.readFileSync("components/sovereign/chat-view.tsx", "utf8")
   assert.match(view, /answerCardsToText\(displayContent, \{ sources: visibleResearch\?\.sources/)
   assert.match(fs.readFileSync("components/sovereign/MalikMarkdown.tsx", "utf8"), /fence\.language === "malik-cards"/)

@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs"
 import { attributionKind, attributionSystemInstruction, gateAttributionAnswer, isSelfQuestion, selfCreatorReply } from "../lib/ai/attribution-evidence.ts"
 import { shouldUseWeb } from "../lib/ai/web-search-policy.ts"
 
+import { classifyFreshness, publicSearchText } from "../lib/ai/freshness-intent.ts"
+
 const factQuestion = "а кто глава тяпляпа"
 const foundedQuestion = "когда была основана тяпляп"
 assert.equal(attributionKind(factQuestion), "identity")
@@ -25,6 +27,24 @@ assert.equal(shouldUseWeb("кто глава тяпляпа без интерн�
 assert.equal(shouldUseWeb("переведи: кто глава тяпляпа"), false, "Translation not research")
 assert.equal(shouldUseWeb("напиши рассказ про главу тяпляпа"), false, "Fiction not research")
 assert.equal(shouldUseWeb("посчитай 5 + 2"), false, "Arithmetic stays offline")
+
+for (const question of [
+  "Напиши пример на React и дай ссылку на официальную документацию",
+  "Напиши код на TypeScript и сверь пример с официальной документацией",
+  "Write a minimal React example and cite the official docs",
+]) {
+  assert.equal(shouldUseWeb(question, { research: false }), true, "An explicit request for primary documentation is a deliverable")
+  assert.equal(shouldUseWeb(question, { disableResearch: true }), false, "The hard no-web setting still wins")
+}
+assert.equal(shouldUseWeb("Напиши пример на React"), false, "A standalone code task does not need web")
+assert.equal(shouldUseWeb("Напиши код на React без интернета, укажи официальную документацию если знаешь"), false)
+
+const privateCode = "Сверь использование React с официальной документацией.\n```ts\nconst customer = 'PRIVATE_INTERNAL_ID';\n```"
+assert.equal(shouldUseWeb(privateCode), true)
+assert.match(publicSearchText(privateCode), /React/)
+assert.doesNotMatch(publicSearchText(privateCode), /PRIVATE_INTERNAL_ID|const customer/)
+assert.equal(classifyFreshness("Исправь формат.\n~~~ts\n// cite the official docs\n~~~").needsSearch, false)
+assert.equal(publicSearchText("React docs\n```ts\nconst customer = 'PRIVATE_INTERNAL_ID'"), "React docs")
 
 const sources = [
   {

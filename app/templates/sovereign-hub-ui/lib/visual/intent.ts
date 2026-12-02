@@ -14,6 +14,12 @@ const NO_VISUALS = /(?:только\s+текст|без\s+(?:диаграмм|г
 /** A request for code that draws a chart wants the code, not a chart. */
 const WANTS_CODE = /(?:напиши|сгенерируй|дай|покажи)\s+(?:мне\s+)?(?:код|скрипт|программ)|(?:код|code|скрипт|script)\s+(?:для|на|for)|на\s+(?:python|питоне|javascript|js|react|matplotlib|plotly|d3)|\b(?:matplotlib|plotly|chart\.js|recharts|d3\.js|pandas)\b/iu
 
+// An explicit, separate diagram is not the same as code that draws a diagram.
+const DRAW_GRAPH = /(?:покажи|нарисуй|добавь|вставь|построй|отобрази|show|draw|include|add)\s+(?:(?:отдельно|интерактивн\p{L}*|наглядн\p{L}*|an?|the|separate|interactive|visual)\s+){0,3}(?:блок[- ]?схем\p{L}*|схем\p{L}*|диаграмм\p{L}*\s+(?:потока|процесса)|flow\s?chart|(?:architecture|workflow|process|sequence)\s+diagram|diagram|mind\s?map)/iu
+const SEPARATE_DRAW_GRAPH = new RegExp(String.raw`(?:[;.!?]\s*|(?:и|затем|также|and|also|then)\s+)(?:(?:ещё|еще|отдельно|separately)\s+)?` + DRAW_GRAPH.source, "iu")
+const GRID_TABLE = /(?:табличн\p{L}*\s+сетк|сравнительн\p{L}*\s+матриц|\b(?:comparison|data|tabular)\s+(?:grid|matrix)\b|салыстырмалы\s+кесте)/iu
+const GRAPH_KK = /(?:блок[- ]?схем\p{L}*|(?:жұмыс|сұрау|дерек|мәлімет)\s+ағыны\p{L}*|түйіндер\s+мен\s+жебелер|шешім\s+ағашы)/iu
+
 const PATTERNS: Array<[VisualEngineType, RegExp]> = [
   ["calculator", /(?:посчита|подсчита|рассчита|расчёт|расчет|калькулятор|симулятор|simulat|calculat|сколько\s+(?:я\s+)?(?:заработ|получ|нужно\s+клиент|стоит\s+кредит)|break[- ]?even|безубыточ|окупаем|юнит[- ]?эконом|unit\s+economics|runway|ранвей|на\s+сколько\s+(?:месяцев|хватит)|ипотек|кредит\p{L}*\s+(?:на|под|в)\s|аннуитет|ежемесячн\p{L}*\s+платёж|ежемесячн\p{L}*\s+платеж|есепте)/iu],
   ["dashboard", /(?:дашборд|dashboard|аналитик\p{L}*\s+(?:панел|продукт|сервис|бизнес|проект|приложени|пользовател)|\bkpi\b|\bdau\b|\bwau\b|\bmau\b|retention|удержани\p{L}*\s+пользовател|\bchurn\b|метрик\p{L}*\s+(?:продукт|сервис|бизнес|приложени|сайт|saas|стартап))/iu],
@@ -24,8 +30,15 @@ const PATTERNS: Array<[VisualEngineType, RegExp]> = [
 
 export function selectVisualKinds(prompt: string): VisualEngineType[] {
   const value = String(prompt || "").slice(0, 4000)
-  if (!value.trim() || NO_VISUALS.test(value) || WANTS_CODE.test(value)) return []
+  if (!value.trim() || NO_VISUALS.test(value)) return []
+  const requestedGraph = DRAW_GRAPH.test(value) || GRAPH_KK.test(value)
+  if (WANTS_CODE.test(value)) {
+    // Only a separately requested diagram should be rendered beside code.
+    return SEPARATE_DRAW_GRAPH.test(value) ? ["graph"] : []
+  }
   const kinds = PATTERNS.filter(([, pattern]) => pattern.test(value)).map(([kind]) => kind)
+  if (requestedGraph && !kinds.includes("graph")) kinds.unshift("graph")
+  if (GRID_TABLE.test(value) && !kinds.includes("table")) kinds.unshift("table")
   // Domain-specific visual suggestions use the existing rendering engine, not photos.
   // No entry is interpreted as an already-implemented computation.
   const relevant = suggestAnalysisPresets(value)
@@ -51,7 +64,7 @@ const SCHEMAS: Record<VisualEngineType, string> = {
   dashboard: "dashboard (KPI panel with period tabs): {\"type\":\"dashboard\",\"periods\":[{\"label\":\"7 дней\",\"metrics\":[{\"label\":\"Активные пользователи\",\"value\":86,\"format\":\"number|percent|currency|duration|compact\",\"currency\":\"USD|KZT|EUR|RUB\",\"unit\":\"\",\"delta\":12.4,\"better\":\"up|down\",\"note\":\"Рост активности\"}],\"chart\":{\"title\":\"Активность пользователей\",\"subtitle\":\"...\",\"chart\":\"line|area|bar\",\"labels\":[...],\"series\":[...]}}]}. 1-6 periods (shown as tabs, each fully recalculated), 1-8 metrics per period; duration values are seconds; delta is percent change vs the previous period.",
   calculator: "calculator (sliders; the UI computes every result deterministically - you only choose the model, sensible ranges and starting values, using the user's numbers when given): {\"type\":\"calculator\",\"model\":\"saas|unit-economics|loan|runway|projectile-motion|free-fall|rc-transient|ohms-law|ideal-gas|oil-water-cut|oil-exponential-decline\",\"currency\":\"USD|KZT|EUR|RUB\",\"inputs\":{\"users\":{\"value\":650,\"min\":0,\"max\":5000,\"step\":10}},\"scenarios\":[{\"label\":\"Базовый\",\"values\":{\"users\":650}}]}. Science inputs: free-fall = height (m), gravity (m/s² > 0), no drag; rc-transient = voltage (V), resistance (Ohm > 0), capacitanceMicroF (µF > 0), timeSeconds (s >= 0), initially discharged; oil-water-cut = oilRate, waterRate (both bbl/day, comparable measurement basis), WC undefined if both zero; oil-exponential-decline = initialRate (bbl/day), declinePctPerDay (nominal %/day), days (scenario, NOT field history or uncertainty); projectile-motion = speed (m/s), angleDegrees (° 0..90), gravity (m/s² > 0), same starting/landing height without drag; ohms-law = voltage (V), resistance (Ohm > 0), ideal DC resistor; ideal-gas = moles (mol), temperatureK (K > 0), pressurePa (absolute Pa > 0), ideal Z=1 (NOT reservoir PVT). Use these real deterministic calculators for physics, not the finance models. Input keys - saas: users, price (per month), fixedCosts (per month), variableCost (per user per month), churn (% per month, optional), cac (optional); unit-economics: units, price, unitCost, fixedCosts; loan: principal, rate (% per year), years; runway: cash, burn (monthly expenses), revenue (monthly), growth (% per month). Up to 4 scenarios (e.g. Консервативный / Базовый / Агрессивный). Results exclude taxes; do not state different results in the text.",
   table: "table (sortable, searchable, exportable): {\"type\":\"table\",\"columns\":[{\"label\":\"Модель\",\"kind\":\"text|number|percent|currency|date\",\"unit\":\"...\",\"currency\":\"USD\"}],\"rows\":[[\"Name\",12.5]],\"highlight\":{\"column\":1,\"best\":\"max|min\"}}. Up to 12 columns and 1000 rows; every row has one cell per column; numeric columns hold JSON numbers or null for unknown - never guess a value to fill a cell.",
-  graph: "graph (interactive architecture / flowchart / decision tree / mind map): {\"type\":\"graph\",\"direction\":\"down|right\",\"nodes\":[{\"id\":\"router\",\"label\":\"Intelligent Router\",\"detail\":\"one-sentence role\",\"kind\":\"input|router|module|process|check|output|data|note\"}],\"edges\":[{\"from\":\"router\",\"to\":\"llm\",\"label\":\"Pass\",\"dashed\":false}]}. 2-40 nodes with short labels, ids of latin letters/digits; a retry loop back to an earlier node is allowed. It shows a proposed or conceptual design unless verified evidence describes the real system - say which in the subtitle.",
+  graph: "graph (interactive architecture / flowchart / decision tree / mind map): {\"type\":\"graph\",\"direction\":\"down|right\",\"nodes\":[{\"id\":\"router\",\"label\":\"Intelligent Router\",\"detail\":\"one-sentence role\",\"kind\":\"input|router|module|process|check|output|data|note\"}],\"edges\":[{\"from\":\"router\",\"to\":\"llm\",\"label\":\"Pass\",\"dashed\":false}]}. 2-40 nodes with short labels, ids of latin letters/digits; Label decision arrows with outcomes; use a dashed edge for a real retry or optional branch. A retry loop back to an earlier node is allowed. It shows a proposed or conceptual design unless verified evidence describes the real system - say which in the subtitle.",
 }
 
 /** The instruction added to the system prompt for this request, or "". */

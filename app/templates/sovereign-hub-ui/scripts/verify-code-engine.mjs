@@ -254,6 +254,50 @@ test("deep project verification reuses the Work analyzer for unresolved imports"
   assert.ok(result.codeVerification.project.findings.some(item => item.code === "IMPORT_NOT_FOUND" && item.path === "main.js"))
 })
 
+test("chat deep path repairs a broken project import without rewriting healthy files", async () => {
+  const pkg = fence("json", '{"name":"fixture","type":"module"}', "package.json")
+  const helper = fence("js", "export default 42;", "helper.js")
+  const main = spec => fence("js", `import data from "${spec}";\nconsole.log(data);`, "main.js")
+  const original = [pkg, main("./absent.js"), helper].join("\n\n")
+  const corrected = [pkg, main("./helper.js"), helper].join("\n\n")
+  const calls = []
+  const result = await runChatCodeEngine({
+    prompt: "Напиши многофайловый проект на JavaScript с полным кодом и package.json.",
+    body: { maxTokens: 3000, model: "malik-max" },
+    allowRepair: true,
+    generate: async (budget, hold) => { calls.push({ budget, hold }); return draft(original) },
+    repair: async ({ budget, prompt }) => {
+      calls.push({ budget })
+      assert.match(prompt, /main\.js: L1 IMPORT_NOT_FOUND/)
+      return draft(corrected)
+    },
+  })
+  assert.deepEqual(calls, [{ budget: 2000, hold: true }, { budget: 1000 }])
+  assert.equal(result.content, corrected)
+  assert.equal(result.codeVerification.project.errors, 0)
+  assert.equal(result.codeVerification.repaired, true)
+})
+
+test("project repair rejects a still-broken import or collateral edits and reports build unverified", async () => {
+  const pkg = fence("json", '{"type":"module"}', "package.json")
+  const helper = fence("js", "export default 42;", "helper.js")
+  const main = spec => fence("js", `import data from "${spec}";\nconsole.log(data);`, "main.js")
+  const original = [pkg, main("./absent.js"), helper].join("\n\n")
+  for (const attempted of [
+    [pkg, main("./missing.js"), helper].join("\n\n"),
+    [pkg, main("./helper.js"), fence("js", "export default 0;", "helper.js")].join("\n\n"),
+  ]) {
+    const result = await verify(original, {
+      plan: { ...standard, path: "deep" },
+      repair: async () => draft(attempted),
+    })
+    assert.equal(result.codeVerification.repaired, false)
+    assert.equal(result.codeVerification.project.errors, 1)
+    assert.match(result.content, /Сборка не подтверждена/)
+    assert.equal(result.codeVerification.files[2].sha256, hash("export default 42;"))
+  }
+})
+
 test("explicit run uses the supplied source and stdin without model rewriting", async t => {
   const before = globalThis.fetch
   const envBefore = Object.fromEntries(["MALIK_CODE_EXECUTION_URL", "MALIK_CODE_EXECUTION_LANGUAGES"].map(key => [key, process.env[key]]))

@@ -3,6 +3,8 @@ import { acquireMotionSlot } from "./motion-runtime"
 import { motionErrorMessage, renderMotion, saveMotionVideo } from "./motion-pipeline"
 import type { MotionInput, MotionOwner, MotionStage, MotionMode } from "./motion-pipeline"
 
+import type { MotionFormat } from "./motion-quality"
+
 type Job = {
   id: string
   owner: MotionOwner
@@ -15,6 +17,7 @@ type Job = {
   previewUrl?: string
   videoUrl?: string
   bytes?: number
+  format?: MotionFormat
   error?: string
 }
 
@@ -77,7 +80,7 @@ async function execute(job: Job, release: () => void) {
     signal.throwIfAborted()
     const asset = await saveMotionVideo(result.data, job.owner.userId)
     signal.throwIfAborted()
-    Object.assign(job, asset, { stage: "ready" })
+    Object.assign(job, asset, { stage: "ready", format: result.format })
     recordMotionCompletion(job.owner)
   } catch (error) {
     if (signal.aborted) {
@@ -128,6 +131,6 @@ export function publicMotionJob(job: Job) {
   return {
     ok: job.stage !== "failed" && job.stage !== "cancelled",
     jobId: job.id, stage: job.stage, mode: job.mode, previewUrl: job.previewUrl,
-    videoUrl: job.videoUrl, bytes: job.bytes, error: job.error, provider: "Malik Motion",
+    videoUrl: job.videoUrl, bytes: job.bytes, format: job.format, error: job.error, provider: "Malik Motion",
   }
 }

@@ -194,7 +194,8 @@ export function resumableAnswer(messages: unknown): { answer: string; request: s
   const list = (Array.isArray(messages) ? messages : []) as ChatMessage[]
   let index = list.length - 1
   // The current «Продолжить» may already be the last message.
-  if (index >= 0 && list[index]?.role === "user") index -= 1
+  const trailing = list[index]
+  if (trailing?.role === "user" && typeof trailing.content === "string" && isContinueRequest(trailing.content)) index -= 1
   const last = list[index]
   if (last?.role !== "assistant" || typeof last.content !== "string" || !answerNeedsContinuation(last.content.replace(/\r(?!\n)/gu, "\n"))) return null
   for (let at = index - 1; at >= 0; at -= 1) {

@@ -90,21 +90,24 @@ async function runCode(
 const notes = {
   ru: {
     fail: "Проверка синтаксиса обнаружила ошибки.",
+    projectFailed: "Статическая проверка нашла ошибки в проекте. Сборка не подтверждена.",
     runFailed: "Программа завершилась с ошибкой.",
     unavailable: "Выполнение в песочнице не состоялось.",
   },
   kk: {
     fail: "Синтаксисті тексеру қателерді анықтады.",
+    projectFailed: "Статикалық тексеру жобада қателерді тапты. Жобаның жиналуы расталмады.",
     runFailed: "Бағдарлама қатемен аяқталды.",
     unavailable: "Бағдарлама оқшауланған ортада орындалмады.",
   },
-  en: { fail: "Syntax checking found errors.", runFailed: "The program exited with an error.", unavailable: "Sandbox execution did not run." },
+  en: { fail: "Syntax checking found errors.", projectFailed: "Static project checks found errors. A successful build has not been verified.", runFailed: "The program exited with an error.", unavailable: "Sandbox execution did not run." },
 }
 
 function resultText(content: string, verification: CodeVerification, locale: keyof typeof notes) {
   const copy = notes[locale]
   const lines: string[] = []
   if (verification.files.some(file => file.syntax.status === "fail")) lines.push(copy.fail)
+  if (verification.project?.errors) lines.push(copy.projectFailed)
   const run = verification.runtime
   if (run?.status === "unavailable") lines.push(copy.unavailable)
   if (run?.status === "fail") lines.push(copy.runFailed)
@@ -123,7 +126,7 @@ async function checkProject(files: ReturnType<typeof extractCodeArtifacts>["file
     const warnings = findings.filter(item => item.severity === "warning").length
     const summary = { errors, warnings, findings: findings.slice(0, 20).map(item => ({ path: item.file, line: item.line, code: item.code, severity: item.severity })) }
     activity?.finish(step, { errors, warnings }, errors ? "failed" : "completed")
-    return summary
+    return { summary, errors: findings.filter(item => item.severity === "error") }
   } catch {
     activity?.finish(step, undefined, "failed", "PROJECT_ANALYZER_UNAVAILABLE")
     return undefined
@@ -136,10 +139,24 @@ export async function reviewCodeAnswer<T extends Draft>(input: Options<T> & { pr
   signal?.throwIfAborted()
   let draft = answer
   let report = await inspect(draft.content, plan, activity)
-  const errors = syntaxErrors(report.checks)
+  const inspectProject = (candidate: typeof report) =>
+    plan.path === "deep" && !candidate.limited && candidate.files.length > 1 && candidate.files.some(file => file.path === "package.json")
+      ? checkProject(candidate.files, activity) : undefined
+  let project = await inspectProject(report)
+  signal?.throwIfAborted()
+  const brokenPaths = new Set([
+    ...report.checks.filter(file => file.syntax.status === "fail").map(file => file.path),
+    ...(project?.errors ?? []).map(item => item.file),
+  ])
+  // A missing file cannot be repaired by editing an unrelated bundle. Keep
+  // the exact file set; attempts to create a new project are not repairs.
+  const errors = [
+    ...syntaxErrors(report.checks),
+    ...(project?.errors ?? []).map(item => `${item.file}: L${item.line} ${item.code}`),
+  ].slice(0, 10)
   let repaired = false
-  if (plan.repair && input.repair && errors.length && !report.limited) {
-    const step = activity?.start("Исправляю ошибки синтаксиса", "code", "malik.code.repair", { errors: errors.length })
+  if (plan.repair && input.repair && errors.length && !report.limited && [...brokenPaths].every(path => report.files.some(file => file.path === path))) {
+    const step = activity?.start("Исправляю найденные ошибки кода", "code", "malik.code.repair", { errors: errors.length })
     try {
       const retry = await input.repair(draft, errors, AbortSignal.any([AbortSignal.timeout(18_000), ...(signal ? [signal] : [])]))
       signal?.throwIfAborted()
@@ -149,12 +166,20 @@ export async function reviewCodeAnswer<T extends Draft>(input: Options<T> & { pr
         if (!next.limited && next.checks.map(file => `${file.path}|${file.language}`).join("\n") === originalFiles
           && next.checks.every((file, index) => {
             const original = report.checks[index]
-            return original.syntax.status === "fail" ? file.syntax.status === "pass"
+            return brokenPaths.has(original.path)
+              ? file.syntax.status === "pass" || file.syntax.status === "unavailable" && original.syntax.status === "unavailable" && file.sha256 === original.sha256
               : file.sha256 === original.sha256 && file.syntax.status === original.syntax.status
           })) {
-          draft = { ...draft, content: retry.content, usage: { primary: draft.usage, continuation: retry.usage } }
-          report = next
-          repaired = true
+          const nextProject = await inspectProject(next)
+          signal?.throwIfAborted()
+          // Apparent parser success is insufficient if a deep check failed
+          // before or the replacement broke another dependency edge.
+          if ((!project || nextProject) && !nextProject?.summary.errors) {
+            draft = { ...draft, content: retry.content, usage: { primary: draft.usage, continuation: retry.usage } }
+            report = next
+            project = nextProject
+            repaired = true
+          }
         }
       }
       activity?.finish(step, { applied: repaired }, repaired ? "completed" : "failed", repaired ? undefined : "CODE_REPAIR_REJECTED")
@@ -171,10 +196,7 @@ export async function reviewCodeAnswer<T extends Draft>(input: Options<T> & { pr
       : { status: "unavailable", reason: "ONE_VALID_SOURCE_FILE_REQUIRED" }
   }
   signal?.throwIfAborted()
-  const project = plan.path === "deep" && !report.limited && report.files.length > 1 && report.files.some(file => file.path === "package.json")
-    ? await checkProject(report.files, activity) : undefined
-  signal?.throwIfAborted()
-  const codeVerification: CodeVerification = { version: 1, path: plan.path, files: report.checks, limited: report.limited, runtime, repaired, project }
+  const codeVerification: CodeVerification = { version: 1, path: plan.path, files: report.checks, limited: report.limited, runtime, repaired, project: project?.summary }
   const locale = /[әіңғүұқөһ]/iu.test(input.prompt) ? "kk" : /\p{Script=Cyrillic}/u.test(input.prompt) ? "ru" : "en"
   return { ...draft, content: resultText(draft.content, codeVerification, locale), codeVerification }
 }

@@ -47,13 +47,29 @@ function words(text: string) {
   return text.split(/\s+/u).filter(Boolean)
 }
 
+export type ShortFollowUp = "extend" | "retry" | "repair" | "refine"
+const SHORT_ACTIONS: ReadonlyArray<[ShortFollowUp, RegExp]> = [
+  ["retry", /^(?:ещ[её] раз|переделай|попробуй (?:ещ[её] раз|снова)|сделай (?:ещ[её] раз|заново|снова)|again|try again|do it again|redo(?: it)?|қайта жаса|қайтадан)$/iu],
+  ["repair", /^(?:исправь|почини|чини|пофикси|түзет|fix(?: it)?|correct it)(?: (?:это|код|ошибку|баг|ответ|the code|the answer))?$/iu],
+  ["refine", /^(?:улучши(?: (?:это|код|ответ))?|сильнее|сделай (?:лучше|сильнее)|better|improve(?: it| the code)?|жақсарт)$/iu],
+  ["extend", /^(?:ещ[её]|добавь ещ[её]|сделай ещ[её]|дополни|добавь|доделай(?: (?:это|код|ответ))?|finish(?: it)?|add more|more|тағы|толықтыр|аяқта)$/iu],
+]
+/** Narrow commands only: “исправь” is contextual, “исправь формулу площади” has its own object. */
+export function shortFollowUp(prompt: string): ShortFollowUp | undefined {
+  const text = String(prompt || "").trim().replace(/[.!…]+$/u, "").replace(/\s+/gu, " ")
+    .replace(/^(?:(?:а|и|ну|давай|теперь|then|now|please|енді)[,\s]+)+/iu, "")
+    .replace(/[,\s]+(?:пожалуйста|please)$/iu, "").trim()
+  if (!text || text.length > 80) return undefined
+  return SHORT_ACTIONS.find(([, pattern]) => pattern.test(text))?.[0] || (isContinueRequest(prompt) ? "extend" : undefined)
+}
+
 /** True when the message only makes sense together with the previous turn. */
 export function isContextDependent(prompt: string): boolean {
   const text = String(prompt || "").trim()
   if (!text || text.length > 140 || ACKNOWLEDGEMENT.test(text)) return false
   const count = words(text).length
   if (count > 10) return false
-  if (isContinueRequest(text) || CONTEXT_EDIT.test(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text)) return true
+  if (shortFollowUp(text) || CONTEXT_EDIT.test(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text)) return true
   if (BARE.test(text) || REACTION.test(text) || RANK_FOLLOW_UP.test(normalizeColloquial(text))) return true
   if (CORRECTION.test(text)) {
     const correction = text.replace(CORRECTION, "").trim()
@@ -151,7 +167,7 @@ export function conversationFocus(prompt: string, history: unknown): Conversatio
     followUp: true,
     anchor,
     // «почему?», «подробнее» ask about the answer already given: no new search.
-    searchText: SEARCH_AGAIN.test(text) ? `${refined || subject} ${text}`
+    searchText: shortFollowUp(text) ? text : SEARCH_AGAIN.test(text) ? `${refined || subject} ${text}`
       : BARE.test(text) || REACTION.test(text) || TRANSFORM.test(text) ? text
       : refined || (rest ? `${subject} ${rank ? normalizeColloquial(rest).replace(/сколько\s+месте\s+сто[ий]т/iu, "место в рейтинге") : rest}` : subject),
     shapeText: substitution ? `${anchor}\n${text}` : text,

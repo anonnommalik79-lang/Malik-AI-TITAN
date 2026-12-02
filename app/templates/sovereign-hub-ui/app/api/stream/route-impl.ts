@@ -735,7 +735,7 @@ async function runSelectedChatAnswer(
   // «Продолжить» under an unfinished answer: that same answer is continued and
   // sent again whole, so its code block closes and previews as one file
   // instead of arriving as two halves in two messages.
-  const resume = isContinueRequest(originalPrompt) ? resumableAnswer(body?.messages || body?.history) : null
+  const resume = isContinueRequest(originalPrompt) ? resumableAnswer(conversationHistorySource(body)) : null
   if (resume) {
     ranToolLane=true
     const step = activity?.start("Продолжение ответа", "model", selection?.modelId || DEFAULT_MALIK_MODEL_ID)
@@ -1254,7 +1254,8 @@ function flashNativeTurn(body: any): boolean {
 
 function flashInlineCode(body: any) {
   const prompt = coderPrompt(body)
-  return requiresCodeDelivery(prompt) && !isProjectBuildRequest(body) && websiteIntent(prompt) !== "create"
+  const intent = resolveConversationIntent({ prompt, messages: conversationHistorySource(body), attachments: body?.attachments })
+  return (requiresCodeDelivery(prompt) || Boolean(intent.followUpAction && intent.target === "code")) && !isProjectBuildRequest(body) && websiteIntent(prompt) !== "create"
     && gameStudioTurn(prompt, { attachments: body?.attachments })?.kind !== "new"
     && !flashImageOperation(prompt, hasMalikAttachments(body?.attachments))
 }

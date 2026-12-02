@@ -58,6 +58,13 @@ for (const item of dialogues) {
     } else if (item.kind === "focus") {
       const actual = load("lib/ai/conversation-focus.ts").conversationFocus(item.prompt, item.history)
       assert.equal(actual.anchor, item.expected.anchor)
+      if (item.expected.searchText !== undefined) assert.equal(actual.searchText, item.expected.searchText)
+    } else if (item.kind === "video-plan") {
+      assert.deepEqual(load("lib/ai/code-video-intent.ts").resolveCodeVideo(item.prompt, item.history), item.expected)
+    } else if (item.kind === "code-plan") {
+      const plan = load("lib/ai/intelligence-engine.ts").planIntelligenceTurn({ prompt: item.prompt, messages: item.history })
+      assert.equal(plan.code?.action, item.expected.action)
+      assert.equal(plan.domain.evidence.web, item.expected.web)
     } else if (item.kind === "resume") {
       assert.equal(load("lib/ai/answer-completion.ts").isContinueRequest(item.prompt), item.expected)
     } else if (item.kind === "provider") {
@@ -94,6 +101,7 @@ for (const item of dialogues) {
       assert.equal(captured.length, 1, "contextual turn must reach the selected model once")
       assert.ok(captured[0].systemPrompt.includes(`"language":"${item.language}"`))
       assert.ok(/without real receipts|not a successful tool receipt/.test(captured[0].systemPrompt))
+      if (item.coding) assert.match(captured[0].taskPrompt, /Code follow-up:/)
       if (item.retained) {
         const packet = load("lib/server/malik-model-router.ts").buildMessages({ model: { id: "malik-max", label: "MalikLLM MAX", provider: "cloudflare", providerModel: "fixture", capabilities: ["chat"] }, ...captured[0] })
         assert.ok(packet.some(message => String(message.content).includes(item.retained)))

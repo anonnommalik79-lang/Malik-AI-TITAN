@@ -1,7 +1,8 @@
 import { resolveMediaUser } from "@/lib/media/request"
 import { acquireMotionSlot, motionRuntime, readMotionBody } from "@/lib/media/motion-runtime"
-import { motionErrorMessage, renderMotion, saveMotionVideo } from "@/lib/media/motion-pipeline"
+import { motionErrorMessage, motionQualityIssue, renderMotion, saveMotionVideo } from "@/lib/media/motion-pipeline"
 import { cancelMotionJob, findMotionJob, motionCooldown, publicMotionJob, recordMotionCompletion, submitMotionJob } from "@/lib/media/motion-queue"
+import { MOTION_HD_MAX_SECONDS, requestsMotionHd, type MotionQuality } from "@/lib/media/motion-quality"
 import { isValidMediaAssetId } from "@/lib/media/asset-store"
 
 export const runtime = "nodejs"
@@ -30,7 +31,10 @@ export async function GET(req: Request) {
     return result.job ? Response.json(publicMotionJob(result.job), { headers: cache }) : result.response
   }
   const available = Boolean(await motionRuntime("motion"))
-  return Response.json({ ok: available, engine: "Malik Motion", runtimeReady: available }, {
+  return Response.json({
+    ok: available, engine: "Malik Motion", runtimeReady: available,
+    nativeHd: available && !motionQualityIssue("1080p", MOTION_HD_MAX_SECONDS),
+  }, {
     status: available ? 200 : 503, headers: cache,
   })
 }
@@ -65,7 +69,11 @@ export async function POST(req: Request) {
   if (scenes.some(scene => !kinds.has(scene.kind) || !scene.caption || scene.caption.length > 100)) return json("Проверьте типы сцен и подписи (до 100 символов).", 400)
   if (!await motionRuntime("motion")) return json("Движок Skia сейчас недоступен.", 503)
   if (req.signal.aborted) return json("Запрос остановлен.", 499)
-  const input = { prompt, duration, scenes }
+  if (body?.quality !== undefined && body.quality !== "1080p" && body.quality !== "standard") return json("Укажите качество standard или 1080p.", 400)
+  const quality: MotionQuality = body?.quality ?? (requestsMotionHd(prompt) ? "1080p" : "standard")
+  const qualityIssue = motionQualityIssue(quality, duration)
+  if (qualityIssue) return json(qualityIssue.message, qualityIssue.status)
+  const input = { prompt, duration, scenes, quality }
   if (body?.delivery === "chat-job") {
     if (!isValidMediaAssetId(body.requestId)) return json("Некорректный идентификатор запроса.", 400)
     const result = submitMotionJob(input, user, body.requestId)
@@ -85,11 +93,12 @@ export async function POST(req: Request) {
       req.signal.throwIfAborted()
       const asset = await saveMotionVideo(result.data, user.userId)
       recordMotionCompletion(user)
-      return Response.json({ ok: true, ...asset, mode: result.mode }, { headers: cache })
+      return Response.json({ ok: true, ...asset, mode: result.mode, format: result.format }, { headers: cache })
     }
     recordMotionCompletion(user)
     return new Response(new Uint8Array(result.data), {
-      headers: { ...cache, "Content-Type": "video/mp4", "Content-Disposition": "attachment; filename=malik-motion.mp4" },
+      headers: { ...cache, "Content-Type": "video/mp4", "Content-Disposition": "attachment; filename=malik-motion.mp4",
+        "X-Motion-Resolution": `${result.format.width}x${result.format.height}` },
     })
   } catch (error) {
     if (req.signal.aborted) return json("Запрос остановлен.", 499)

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react"
 import { createPortal } from "react-dom"
-import { Check, FolderOpen, Github, Images, Mail, Paperclip, PenLine, Search, Sparkles, Telescope, type LucideIcon } from "lucide-react"
+import { Check, Film, FolderOpen, Github, Images, Mail, Paperclip, PenLine, Search, Sparkles, Telescope, type LucideIcon } from "lucide-react"
 import {
   TOOL_GROUPS,
   TOOL_TEXT,
@@ -24,6 +24,7 @@ const ICONS: Record<ComposerToolId, LucideIcon> = {
   library: Images,
   draw: PenLine,
   image: Sparkles,
+  "video-edit": Film,
   web: Search,
   deep: Telescope,
   github: Github,

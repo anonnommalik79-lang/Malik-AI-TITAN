@@ -26,6 +26,9 @@ if (process.env.MALIK_MOTION_QA_RUNTIME) {
   process.chdir(scratch)
 }
 process.env.MALIK_MEDIA_DATA_DIR = join(scratch, "assets")
+process.env.MALIK_RENDER_BANDWIDTH_GUARD = "1"
+process.env.MALIK_RENDER_MAX_RESPONSE_BYTES = "900000"
+process.env.MALIK_MOTION_HD = "1"
 globalThis.__malikTestPlan = "owner"
 process.env.MALIK_OWNER_EMAIL = "motion-qa@example.invalid"
 const owner = process.env.MALIK_OWNER_EMAIL
@@ -44,13 +47,14 @@ const cases = [
   ["sine-wave", "Синус толқыны туралы 8 секундтық бейне код арқылы жаса", 8],
   ["aurora-ad", "Create a programmatic product promo video for «Aurora» in 8 seconds", 8],
   ["city-history", "Создай видео кодом про развитие цивилизации: первобытное поселение, древний город, средневековый замок, промышленная революция, современный мегаполис и футуристический город будущего, 30 секунд", 30],
+  ["native-hd", "Создай видео кодом про чёрную дыру TON 618 в 1080p", 6],
   ["origami-lighthouse", "Create a 9 seconds procedural video of an origami lighthouse rising through lilac clouds", 9],
 ]
 
-function post(prompt, duration, requestId = randomUUID()) {
+function post(prompt, duration, requestId = randomUUID(), quality) {
   return api.POST(new Request(endpoint, {
     method: "POST",
-    body: JSON.stringify({ prompt, duration, requestId, delivery: "chat-job" }),
+    body: JSON.stringify({ prompt, duration, requestId, delivery: "chat-job", quality }),
   }))
 }
 
@@ -182,6 +186,19 @@ try {
   error => /no visible artwork motion across enough of the timeline/.test(String(error.stderr)))
   console.log("PASS a brief moving scene cannot conceal a mostly static video")
 
+  const hdPrompt = "Создай видео кодом про TON 618 в 1080p"
+  const tooLong = resolveCodeVideo("Create a procedural video about TON 618 in 1080p, 30s")
+  assert.equal(tooLong.duration, 30)
+  assert.equal((await post(tooLong.prompt, tooLong.duration)).status, 400)
+  assert.equal((await post(hdPrompt, 6, undefined, "4k")).status, 400)
+  process.env.MALIK_MOTION_HD = "0"
+  assert.equal((await post(hdPrompt, 6)).status, 503)
+  process.env.MALIK_MOTION_HD = "1"
+  process.env.MALIK_RENDER_MAX_RESPONSE_BYTES = "500000"
+  assert.equal((await post(hdPrompt, 6)).status, 503)
+  process.env.MALIK_RENDER_MAX_RESPONSE_BYTES = "900000"
+  console.log("PASS HD fails explicitly for unsupported duration, quality, disabled capacity and undersized budget")
+
   const results = []
   for (const [name, prompt, seconds] of cases) {
     const intent = resolveCodeVideo(prompt)
@@ -223,6 +240,18 @@ try {
     await writeFile(file, data)
     const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-of", "json", file]))
     const [video, audio] = probe.streams
+    assert.deepEqual(job.format, {
+      quality: name === "native-hd" ? "1080p" : "standard",
+      width: video.width, height: video.height, fps: Number(video.r_frame_rate.split("/")[0]),
+    })
+    assert.ok(data.length <= 900_000)
+    if (name === "native-hd") {
+      assert.equal(video.width, 1080)
+      assert.equal(video.height, 1920)
+      assert.equal(video.r_frame_rate, "15/1")
+      assert.equal(+video.nb_frames, 90)
+      console.log("PASS request → queue → asset → decoded native 1080×1920, 90 frames")
+    }
     if (name === "ton-618" || name === "city-history") {
       assert.equal(+video.nb_frames, 360)
       const shotFrames = Array.from({ length: 6 }, (_, shot) => execFileSync("ffmpeg", [
@@ -259,7 +288,7 @@ try {
     const samples = execFileSync("ffmpeg", ["-v", "error", "-xerror", "-i", file, "-map", "0:a:0", "-f", "s16le", "-"], { maxBuffer: 2_000_000 })
     assert.ok(samples.some(byte => byte !== 0), "Audio must have nonzero samples")
     const sha256 = createHash("sha256").update(data).digest("hex")
-    results.push({ name, seconds, mode: job.mode, frames: Number(video.nb_frames), bytes: data.length, sha256 })
+    results.push({ name, seconds, mode: job.mode, frames: Number(video.nb_frames), bytes: data.length, format: job.format, sha256 })
     console.log("PASS", results.at(-1))
   }
   assert.equal(new Set(providerCalls).size, 7)

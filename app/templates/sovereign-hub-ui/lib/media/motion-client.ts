@@ -1,3 +1,4 @@
+import type { MotionFormat, MotionQuality } from "./motion-quality"
 import type { MotionUpdate } from "./motion-pipeline"
 
 // Retry only a server-confirmed rejection before a render was admitted.
@@ -39,11 +40,12 @@ export async function submitMotionWithRetry(options:Options){
 
 
 const ENDPOINT = "/api/procedural-video"
-type RenderedMotion = { videoUrl: string; previewUrl?: string; mode?: MotionUpdate["mode"]; bytes?: number }
+type RenderedMotion = { videoUrl: string; previewUrl?: string; mode?: MotionUpdate["mode"]; bytes?: number; format?: MotionFormat }
 
 export async function requestMotionVideo(options: {
   prompt: string
   duration: number
+  quality?: MotionQuality
   signal?: AbortSignal
   onUpdate: (update: MotionUpdate) => void
 }): Promise<RenderedMotion> {
@@ -63,7 +65,7 @@ export async function requestMotionVideo(options: {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         signal: AbortSignal.any([AbortSignal.timeout(15_000), ...(signal ? [signal] : [])]),
-        body: JSON.stringify({ prompt: options.prompt, duration: options.duration, requestId, delivery: "chat-job" }),
+        body: JSON.stringify({ prompt: options.prompt, duration: options.duration, quality: options.quality, requestId, delivery: "chat-job" }),
       }),
     })
     let result = submitted.result

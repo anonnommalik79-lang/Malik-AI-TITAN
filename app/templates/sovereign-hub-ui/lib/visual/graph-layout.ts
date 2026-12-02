@@ -30,6 +30,13 @@ export type LaidEdge = {
 }
 export type GraphLayout = { nodes: LaidNode[]; edges: LaidEdge[]; width: number; height: number }
 
+/** A fit control must fit the height as well; width alone clips long flows. */
+export function fitGraphScale(layout: Pick<GraphLayout, "width" | "height">, viewportWidth: number, viewportHeight: number) {
+  return Math.min(1,
+    viewportWidth > 0 && layout.width > 0 ? viewportWidth / layout.width : 1,
+    viewportHeight > 0 && layout.height > 0 ? viewportHeight / layout.height : 1)
+}
+
 const CHAR_W = 6.7
 const LINE_H = 15
 const PAD_X = 16
