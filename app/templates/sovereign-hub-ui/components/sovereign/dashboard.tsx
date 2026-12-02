@@ -197,7 +197,8 @@ import {
 } from "lucide-react"
 import { clientFetchWithTimeout } from "@/lib/api-client"
 import { resolveCodeVideo, isCodeVideoDiscussion } from "@/lib/ai/code-video-intent"
-import { submitMotionWithRetry } from "@/lib/media/motion-client"
+import { requestMotionVideo } from "@/lib/media/motion-client"
+import type { MotionMode, MotionStage } from "@/lib/media/motion-pipeline"
 import { isExplicitImageGenerationRequest, isExplicitImageEditRequest, isExplicitVideoGenerationRequest, isReferenceImageRequest, isTextOnlyMediaDiscussion } from "@/lib/ai/image-intent"
 import { isBareMediaOrder, isMusicCreationRequest, mediaHandoffText, resolveMediaTurn, type MediaTurn } from "@/lib/ai/do-what-user-says"
 import {
@@ -403,6 +404,8 @@ type InlineMediaGeneration = {
   /** What Malik understood the request to be, shown while the picture renders. */
   understood?: string
   thumbnailUrl?: string
+  motionStage?: MotionStage
+  motionMode?: MotionMode
   statusUrl?: string
   jobId?: string
   error?: string
@@ -6985,24 +6988,31 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     try {
       setIsGeneratingTerminal(false)
       if (codeVideo) {
-        const {response,result} = await submitMotionWithRetry({
+        const result = await requestMotionVideo({
+          prompt: codeVideo.prompt,
+          duration: codeVideo.duration,
           signal: mediaController?.signal,
-          onWaiting: () => patchInlineMedia({ status: "queued", provider: "Malik Motion", progress: undefined, indeterminate: true }),
-          onSubmit: () => patchInlineMedia({ status: "rendering", provider: "Malik Motion", progress: undefined, indeterminate: true }),
-          submit: () => clientFetchWithTimeout("/api/procedural-video", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            signal: mediaController?.signal,
-            body: JSON.stringify({ prompt: codeVideo.prompt, duration: codeVideo.duration, delivery: "chat" }),
-          }, 180_000),
+          onUpdate: ({ stage, mode, previewUrl }) => patchInlineMedia({
+            status: stage === "queued" ? "queued" : stage === "planning" ? "thinking" : "rendering",
+            motionStage: stage,
+            motionMode: mode,
+            thumbnailUrl: previewUrl,
+            progress: undefined,
+            indeterminate: true,
+          }),
         })
-        if (!response.ok || result?.ok !== true || typeof result.videoUrl !== "string" ||
-            !/^\/api\/media\/asset\/[a-f0-9-]{36}\?file=motion\.mp4$/i.test(result.videoUrl)) {
-          throw new Error(typeof result?.error === "string" ? result.error : "Malik Motion не вернул проверенный MP4.")
-        }
-        mediaActivity.finish(mediaCall, { status: "ready", ready: true, bytes: result.bytes })
+        mediaActivity.finish(mediaCall, { status: "ready", ready: true, bytes: result.bytes, mode: result.mode })
         applyExecution(mediaActivity.settle("completed"))
-        finalizeInlineMedia({ ...assistantMessage.generatedMedia, status: "ready", provider: "Malik Motion", url: result.videoUrl, progress: 100, indeterminate: false })
+        finalizeInlineMedia({
+          ...assistantMessage.generatedMedia,
+          status: "ready",
+          provider: "Malik Motion",
+          url: result.videoUrl,
+          thumbnailUrl: result.previewUrl,
+          motionMode: result.mode,
+          motionStage: "ready",
+          indeterminate: false,
+        })
         return
       }
       patchInlineMedia({ status: "thinking", progress: flashImageRequest ? undefined : 14 })
@@ -7262,7 +7272,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
         error: mediaController?.signal.aborted && mediaController.signal.reason === "user"
           ? "Остановлено пользователем." : error instanceof Error ? error.message : "Unknown media generation error",
       }
-      setErrorNotification(buildInlineMediaAssistantText(failedMedia))
+      if (!codeVideo) setErrorNotification(buildInlineMediaAssistantText(failedMedia))
       mediaActivity.finish(mediaCall, undefined, "failed", failedMedia.error)
       applyExecution(mediaActivity.settle("failed"))
       finalizeInlineMedia(failedMedia)

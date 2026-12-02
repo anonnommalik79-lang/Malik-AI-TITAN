@@ -1,5 +1,11 @@
-"""CPU-only bounded animation renderer. No generated code execution or external media."""
-import json, math, os, random, subprocess, sys, wave
+"""Interpret bounded animation programs and encode verified MP4 files on CPU."""
+import json
+import math
+import os
+import random
+import subprocess
+import sys
+import wave
 from pathlib import Path
 import numpy as np
 import skia
@@ -8,7 +14,7 @@ import imageio_ffmpeg
 W,H=720,1280
 # Free Render has 0.15 vCPU; budget the number and size of drawn frames.
 DRAW_W,DRAW_H=360,640
-MAX_FRAMES=180
+MAX_FRAMES=300
 TAU=math.tau
 FONT=skia.Typeface.MakeFromName("DejaVu Sans",skia.FontStyle.Bold()) or skia.Typeface.MakeDefault()
 def rgb(h):
@@ -39,19 +45,6 @@ def wrap(s,maxchars=22):
         else:cur=(cur+" "+w).strip()
     if cur:out.append(cur)
     return out[:4]
-def planet(c,x,y,r,t):
-    glow(c,x,y,r*1.35,"136BA9")
-    disc(c,x,y,r,"215DAD")
-    c.save();path=skia.Path();path.addCircle(x,y,r);c.clipPath(path,doAntiAlias=True)
-    for i in range(8):
-        a=i*2.4+t*.12
-        ellipse(c,x+r*.85*math.cos(a),y+r*.6*math.sin(a*1.3),r*.42,r*.23,"3FAD8A",230)
-    p=skia.Paint(AntiAlias=True);p.setShader(skia.GradientShader.MakeLinear([(x-r,y-r),(x+r,y+r)],[skia.ColorTRANSPARENT,skia.ColorSetARGB(200,0,5,24)]))
-    c.drawCircle(x,y,r,p);c.restore()
-    for dx in (-.34,.34):
-        disc(c,x+dx*r,y-r*.08,r*.20,"FFFFFF")
-        disc(c,x+dx*r+r*.055,y-r*.08,r*.09,"111827")
-    ellipse(c,x,y+r*.30,r*.16,r*.10,"091426")
 def stars(c,t,seed):
     q=random.Random(seed)
     for i in range(150):
@@ -82,8 +75,11 @@ def space(c,t,u,kind,seed):
         glow(c,x,y,225,"EE7832");disc(c,x,y,104,"F9AC4B")
         glow(c,x-25,y-35,90,"FFF2BD")
         for j in range(3):ellipse(c,x,y,155+j*38,55+j*15,"456899",110,2)
-    planet(c,95+u*100,920-u*180,48,t)
-def football(c,t,u,seed):
+    if kind == "orbit":
+        a = t * 1.3
+        glow(c, x + 192 * math.cos(a), y + 73 * math.sin(a), 44, "5689C8", 165)
+        disc(c, x + 192 * math.cos(a), y + 73 * math.sin(a), 23, "ADDEFF")
+def football(c,t,u,seed,shot=None):
     rect(c,0,380,W,650,"123E35")
     for i in range(8):
         rect(c,0,380+i*90,W,90,"1B5440" if i%2 else "184937")
@@ -98,7 +94,8 @@ def football(c,t,u,seed):
     rect(c,x-27,y-77,54,69,"5DA7FF")
     line(c,x-10,y-9,x-35+28*math.sin(t*6),y+75,"D8E9F7",255,14)
     line(c,x+10,y-9,x+35-28*math.sin(t*6),y+75,"D8E9F7",255,14)
-    k=max(0,min(1,(u-.3)/.5)); bx=360+235*math.sin(k*1.7);by=960-360*k-90*math.sin(math.pi*k)
+    progress = u if shot is None else (shot + u) / 3
+    k=max(0,min(1,(progress-.3)/.5)); bx=360+235*math.sin(k*1.7);by=960-360*k-90*math.sin(math.pi*k)
     disc(c,bx,by,17-6*k,"FFFFFF");disc(c,bx,by,6-2*k,"202534")
     for j in range(9):disc(c,bx-j*5,by+j*9,3,"FFFFFF",max(0,120-j*13))
 def graphic(c,t,u,seed):
@@ -109,75 +106,275 @@ def graphic(c,t,u,seed):
     for j in range(4):
         ring(c,360,560,100+j*60+(t*25)%60,"7669F6",100-j*15,3)
 
-def storyboard(c,scene,u):
-    # A bounded declarative scene program: no eval, imports, files or network.
-    c.clear(rgb(scene["background"]))
-    ease=u*u*(3-2*u)
-    for o in scene["objects"]:
-        x=(o["x"]+(o.get("toX",o["x"])-o["x"])*ease)*W
-        y=(o["y"]+(o.get("toY",o["y"])-o["y"])*ease)*H
-        k=1+(o.get("endScale",1)-1)*ease
-        w=o["w"]*W*k; h=o["h"]*H*k; col=o["color"]
-        a=int(255*(o.get("opacity",1)+(o.get("endOpacity",o.get("opacity",1))-o.get("opacity",1))*ease))
-        typ=o["type"]
-        if typ=="circle":disc(c,x,y,w/2,col,a)
-        elif typ=="ellipse":ellipse(c,x,y,w/2,h/2,col,a)
-        elif typ=="rect":rect(c,x-w/2,y-h/2,w,h,col,a)
-        elif typ=="ring":ellipse(c,x,y,w/2,h/2,col,a,max(2,min(12,w*.035)))
-        elif typ=="line":line(c,x-w/2,y-h/2,x+w/2,y+h/2,col,a,5)
-        elif typ=="glow":
-            glow(c,x,y,max(1,w/2),col,a)
-        elif typ=="text":
-            font=skia.Font(FONT,max(10,min(100,h)))
-            label=o.get("text","")
-            measured=font.measureText(label)
-            if measured>max(1,w):font.setSize(font.getSize()*max(1,w)/measured)
-            c.drawString(label,x-font.measureText(label)/2,y,font,paint(col,a))
+def wave_trace(c, x, y, w, h, color, alpha, phase):
+    path = skia.Path()
+    for i in range(65):
+        fraction = i / 64
+        px = x - w / 2 + w * fraction
+        py = y + h / 2 * math.sin(TAU * fraction * 2 - phase)
+        if i == 0:
+            path.moveTo(px, py)
+        else:
+            path.lineTo(px, py)
+    c.drawPath(path, paint(color, alpha, 5))
 
-def frame(surface,scene,idx,t,u,total):
-    c=surface.getCanvas();c.clear(rgb("080E1B"));c.save();c.scale(DRAW_W/W,DRAW_H/H)
-    if scene["kind"]=="storyboard":
-        storyboard(c,scene,u)
-        c.restore()
-        return surface.makeImageSnapshot().toarray(colorType=skia.ColorType.kRGBA_8888_ColorType).tobytes()
-    if scene["kind"]=="football":football(c,t,u,idx+11)
-    elif scene["kind"]=="graphic":graphic(c,t,u,idx+11)
-    else:space(c,t,u,scene["kind"],idx+11)
-    rect(c,0,0,W,190,"080E1B",205)
-    text(c,"MALIK MOTION",W/2,65,27,"8EA8CF")
-    text(c,str(idx+1).zfill(2)+" / "+str(total).zfill(2),W/2,113,23,"FFD23F")
-    rect(c,40,145,640,5,"25354A");rect(c,40,145,640*(idx+u)/total,5,"FFD23F")
-    rect(c,24,1010,W-48,212,"071020",225)
-    rows=wrap(scene["caption"],24)
-    for j,s in enumerate(rows):text(c,s,W/2,1057+j*48,44,"FFFFFF" if j else "FFD23F",640)
+
+def product_shot(c, t, u, shot):
+    palette = [("10213F", "6DD8FF"), ("28153D", "E5ACFF"), ("152A25", "ABFFD3")]
+    backdrop, accent = palette[shot]
+    c.clear(rgb(backdrop))
+    y = 600 + 30 * math.sin(t * 2)
+    glow(c, W / 2, y, 330, accent, 170)
+    ellipse(c, W / 2, y + 176, 158, 26, "030609", 185)
+    c.save()
+    c.translate(W / 2, y)
+    c.rotate(-15 + 30 * u)
+    for offset in range(12, 0, -1):
+        rect(c, -100 + offset, -147 + offset, 200, 294, "111828")
+    p = skia.Paint(AntiAlias=True)
+    p.setShader(skia.GradientShader.MakeLinear(
+        [(-100, -148), (100, 148)], [rgb(accent), rgb(backdrop), rgb(accent)]
+    ))
+    c.drawRoundRect(skia.Rect.MakeXYWH(-100, -147, 200, 294), 11, 11, p)
+    ellipse(c, 0, 0, 56, 56, "FFFFFF", 220, 2)
     c.restore()
-    return surface.makeImageSnapshot().toarray(colorType=skia.ColorType.kRGBA_8888_ColorType).tobytes()
-def audio(path,seconds):
-    rate=24000;n=int(rate*seconds);t=np.arange(n)/rate
-    fade=np.minimum(1,np.minimum(t/.2,(seconds-t)/.35))
-    beat=np.exp(-((t%0.5)*12))*np.sin(2*np.pi*(54*t+2*np.sin(t*3)))
-    a=(.12*np.sin(TAU*55*t)+.05*np.sin(TAU*82.5*t)+.08*beat)*fade
-    with wave.open(str(path),"wb") as w:w.setnchannels(1);w.setsampwidth(2);w.setframerate(rate);w.writeframes((a*32767).astype("<i2").tobytes())
+
+
+def scale_around(c, zoom, x, y):
+    c.translate(x, y)
+    c.scale(zoom, zoom)
+    c.translate(-x, -y)
+
+
+def storyboard(c, scene, u, t, seed):
+    c.clear(rgb(scene["background"]))
+    ease = u * u * (3 - 2 * u)
+    camera = scene.get("camera")
+    if camera:
+        zoom = 1 + (camera["zoom"] - 1) * ease
+        c.translate((0.5 - camera["x"]) * W * ease * zoom, (0.5 - camera["y"]) * H * ease * zoom)
+        scale_around(c, zoom, W / 2, H / 2)
+    for index, obj in enumerate(scene["objects"]):
+        x = (obj["x"] + (obj.get("toX", obj["x"]) - obj["x"]) * ease) * W
+        y = (obj["y"] + (obj.get("toY", obj["y"]) - obj["y"]) * ease) * H
+        radius = obj.get("orbit", 0) * W
+        x += radius * math.sin(TAU * u)
+        y += radius * (1 - math.cos(TAU * u)) * .45
+        scale = 1 + (obj.get("endScale", 1) - 1) * ease
+        w = obj["w"] * W * scale
+        h = obj["h"] * H * scale
+        col = obj["color"]
+        opacity = obj.get("opacity", 1)
+        alpha = int(255 * (opacity + (obj.get("endOpacity", opacity) - opacity) * ease))
+        if alpha == 0:
+            continue
+        c.save()
+        c.translate(x, y)
+        c.rotate(obj.get("rotation", 0) + obj.get("spin", 0) * u)
+        typ = obj["type"]
+        if typ == "circle":
+            disc(c, 0, 0, w / 2, col, alpha)
+        elif typ == "ellipse":
+            ellipse(c, 0, 0, w / 2, h / 2, col, alpha)
+        elif typ == "rect":
+            rect(c, -w / 2, -h / 2, w, h, col, alpha)
+        elif typ == "ring":
+            ellipse(c, 0, 0, w / 2, h / 2, col, alpha, max(2, min(12, w * .035)))
+        elif typ == "line":
+            line(c, -w / 2, h / 2, w / 2, -h / 2, col, alpha, 5)
+        elif typ == "glow":
+            glow(c, 0, 0, max(1, w / 2), col, alpha)
+        elif typ == "text":
+            font = skia.Font(FONT, max(10, min(100, h)))
+            label = obj["text"]
+            measured = font.measureText(label)
+            if measured > max(1, w):
+                font.setSize(font.getSize() * max(1, w) / measured)
+            c.drawString(label, -font.measureText(label) / 2, 0, font, paint(col, alpha))
+        elif typ == "polygon":
+            path = skia.Path()
+            for i, (px, py) in enumerate(obj["points"]):
+                (path.moveTo if i == 0 else path.lineTo)((px - .5) * w, (py - .5) * h)
+            path.close()
+            c.drawPath(path, paint(col, alpha))
+        elif typ == "particles":
+            rng = random.Random(seed * 37 + index)
+            for i in range(obj.get("count", 36)):
+                depth = rng.random()
+                px = ((rng.random() + t * .05 * depth) % 1 - .5) * w
+                py = ((rng.random() - t * .06 * depth) % 1 - .5) * h
+                disc(c, px, py, 1 + 4 * depth, col, alpha * (.25 + .75 * depth))
+        elif typ == "orb":
+            r = max(1, w / 2)
+            glow(c, 0, 0, r * 1.35, col, alpha // 3)
+            p = paint(col, alpha)
+            p.setShader(skia.GradientShader.MakeRadial(
+                (-r * .29, -r * .34), r * 1.5, [rgb("FFFFFF"), rgb(col), rgb("07091B")], [0, .4, 1]
+            ))
+            c.drawCircle(0, 0, r, p)
+        elif typ == "wave":
+            wave_trace(c, 0, 0, w, h, col, alpha, t * 3)
+        c.restore()
+
+
+def frame(surface, scene, idx, t, u, total, transition=0):
+    c = surface.getCanvas()
+    c.clear(rgb("080E1B"))
+    c.save()
+    c.scale(DRAW_W / W, DRAW_H / H)
+    kind = scene["kind"]
+    shot = scene.get("shot")
+    if kind == "storyboard":
+        storyboard(c, scene, u, t, idx + 11)
+    elif shot is None:
+        if kind == "football":
+            football(c, t, u, idx + 11)
+        elif kind == "graphic":
+            graphic(c, t, u, idx + 11)
+        else:
+            space(c, t, u, kind, idx + 11)
+        for j, row in enumerate(wrap(scene["caption"], 24)):
+            text(c, row, W / 2, 1057 + j * 48, 44)
+    else:
+        if kind == "football":
+            football(c, t, u, 11, shot)
+        elif kind == "ad":
+            product_shot(c, t, u, shot)
+        elif kind == "wave":
+            for i in range(7):
+                line(c, 75, 390 + i * 70, 645, 390 + i * 70, "293F59", 215, 2)
+            for i in range(9):
+                line(c, 75 + i * 71, 390, 75 + i * 71, 810, "293F59", 215, 2)
+            wave_trace(c, 360, 600, 570, 155 + 65 * shot, "74E6FF", 255, t * 2)
+        else:
+            c.save()
+            scale_around(c, 1 + .12 * shot + .05 * u, W / 2, 580)
+            space(c, t, u, kind, 11)
+            c.restore()
+        text(c, scene["caption"], W / 2, 1050, 46)
+    if transition:
+        rect(c, 0, 0, W, H, "07080D", transition)
+    c.restore()
+    return surface.makeImageSnapshot().toarray(colorType=skia.ColorType.kRGBA_8888_ColorType)
+
+
+def audio(path, seconds, style, cuts):
+    rate = 24000
+    t = np.arange(int(rate * seconds)) / rate
+    fade = np.clip(np.minimum(t / .2, (seconds - t) / .35), 0, 1)
+    roots = {"ambient": 55, "pulse": 65.41, "bright": 130.81}
+    root = roots.get(style, 0)
+    pcm = np.zeros_like(t)
+    if root:
+        pcm = .09 * np.sin(TAU * root * t) + .035 * np.sin(TAU * root * 1.5 * t)
+        beat = t % (.75 if style == "ambient" else .5)
+        pcm += .11 * np.exp(-beat * 18) * np.sin(TAU * (54 * beat + 4 * np.sqrt(beat)))
+        for cut in cuts:
+            hit = np.maximum(t - cut, 0)
+            pcm += .08 * (t >= cut) * np.exp(-hit * 6) * np.sin(TAU * root * 3 * hit)
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(rate)
+        wav.writeframes((pcm * fade * 32767).astype("<i2").tobytes())
+
+
+def event(stage):
+    print(json.dumps({"stage": stage}), flush=True)
+
+
+def inspect_frames(surface, scenes, times, preview):
+    event("executing")
+    for idx, scene in enumerate(scenes):
+        start, stop = times[idx:idx + 2]
+        try:
+            samples = [frame(surface, scene, idx, start + (stop - start) * u, u, len(scenes))[::4, ::4, :3].copy()
+                       for u in (.2, .5, .8)]
+        except (ValueError, KeyError, TypeError, RuntimeError) as error:
+            raise ValueError(f"MOTION_SCENE: shot {idx + 1}: {error}") from error
+        meaningful = any(np.any(sample.std(axis=(0, 1)) > 2.5) for sample in samples)
+        if not meaningful:
+            raise ValueError(f"MOTION_SCENE: shot {idx + 1} is visually blank")
+        if idx == 0:
+            surface.makeImageSnapshot().save(str(preview), skia.kPNG)
+    event("preview")
+
+
+def verify_mp4(ffmpeg, path, expected_frames):
+    result = subprocess.run(
+        [ffmpeg, "-v", "error", "-xerror", "-threads", "1", "-i", str(path),
+         "-map", "0:v:0", "-map", "0:a:0", "-progress", "pipe:1", "-f", "null", "-"],
+        capture_output=True, text=True, check=True,
+    )
+    frames = [int(line.split("=")[1]) for line in result.stdout.splitlines() if line.startswith("frame=")]
+    if not frames or frames[-1] != expected_frames:
+        raise RuntimeError("MP4 did not decode the expected number of frames")
+
+
 def main():
-    spec=json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"));out=Path(sys.argv[2])
-    scenes=spec["scenes"];duration=int(spec["duration"])
-    if not 1<=len(scenes)<=8 or not 4<=duration<=30:raise ValueError("Invalid duration/scenes")
-    for s in scenes:
-        if s["kind"] not in {"blackhole","magnetar","orbit","football","graphic","storyboard"} or not 1<=len(s["caption"])<=100:raise ValueError("Invalid scene")
-    fps=min(12,max(6,MAX_FRAMES//duration))
-    wav=out.with_suffix(".wav");audio(wav,duration)
-    ff=imageio_ffmpeg.get_ffmpeg_exe()
-    cmd=[ff,"-hide_banner","-loglevel","error","-y","-f","rawvideo","-pixel_format","rgba","-video_size",f"{DRAW_W}x{DRAW_H}","-framerate",str(fps),"-i","pipe:0","-i",str(wav),"-vf",f"scale={W}:{H}:flags=fast_bilinear,format=yuv420p","-filter_threads","1","-c:v","libx264","-threads","1","-preset","ultrafast","-crf","24","-pix_fmt","yuv420p","-c:a","aac","-b:a","96k","-movflags","+faststart","-shortest",str(out)]
-    surface=skia.Surface(DRAW_W,DRAW_H);proc=subprocess.Popen(cmd,stdin=subprocess.PIPE)
+    spec = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+    out = Path(sys.argv[2])
+    scenes = spec["scenes"]
+    duration = int(spec["duration"])
+    if not 1 <= len(scenes) <= 8 or not 4 <= duration <= 30:
+        raise ValueError("Invalid duration/scenes")
+    for scene in scenes:
+        if scene["kind"] not in {"blackhole", "magnetar", "orbit", "football", "graphic", "storyboard", "wave", "ad"}:
+            raise ValueError("Invalid scene")
+        if not 1 <= len(scene["caption"]) <= 100:
+            raise ValueError("Invalid caption")
+
+    if hasattr(os, "nice"):
+        os.nice(8)
+    fps = min(18, max(10, MAX_FRAMES // duration))
+    frame_count = duration * fps
+    max_bytes = int(spec.get("maxBytes", 900000))
+    bitrate = int(max_bytes * 8 * .82 / duration)
+    audio_rate = max(14000, min(48000, bitrate // 5))
+    video_rate = bitrate - audio_rate
+    output_scale = "432:768" if video_rate < 350000 else "540:960"
+    weights = [scene.get("weight", 1) for scene in scenes]
+    times = np.concatenate(([0], np.cumsum(weights) * duration / sum(weights)))
+    surface = skia.Surface(DRAW_W, DRAW_H)
+    inspect_frames(surface, scenes, times, out.with_suffix(".png"))
+    wav = out.with_suffix(".wav")
+    audio(wav, duration, spec.get("audio", "ambient"), times[1:-1])
+    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo",
+           "-pixel_format", "rgba", "-video_size", f"{DRAW_W}x{DRAW_H}", "-framerate", str(fps),
+           "-i", "pipe:0", "-i", str(wav), "-vf", f"scale={output_scale}:flags=bilinear,format=yuv420p",
+           "-filter_threads", "1", "-c:v", "libx264", "-threads", "1", "-preset", "veryfast",
+           "-crf", "24", "-maxrate", str(video_rate), "-bufsize", str(max(10000, video_rate // 2)),
+           "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", str(audio_rate),
+           "-movflags", "+faststart", "-shortest", str(out)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+    event("rendering")
+    idx = 0
     try:
-        for i in range(duration*fps):
-            q=i/(duration*fps)*len(scenes);idx=min(len(scenes)-1,int(q))
-            proc.stdin.write(frame(surface,scenes[idx],idx,i/fps,q-idx,len(scenes)))
+        for i in range(frame_count):
+            t = i / fps
+            while idx + 1 < len(scenes) and t >= times[idx + 1]:
+                idx += 1
+            start, end = times[idx:idx + 2]
+            u = (t - start) / (end - start)
+            edge = min(t - start if idx else 1, end - t if idx + 1 < len(scenes) else 1)
+            transition = int(225 * (1 - min(1, edge * 5)))
+            proc.stdin.write(frame(surface, scenes[idx], idx, t, u, len(scenes), transition).tobytes())
         proc.stdin.close()
-        if proc.wait()!=0:raise RuntimeError("FFmpeg failed")
+        event("encoding")
+        if proc.wait() != 0:
+            raise RuntimeError("FFmpeg failed")
     except BaseException:
-        proc.kill();proc.wait();raise
+        proc.kill()
+        proc.wait()
+        raise
     finally:
         wav.unlink(missing_ok=True)
-    if not out.exists() or out.stat().st_size<1024:raise RuntimeError("Empty output")
-if __name__=="__main__":main()
+    if not out.exists() or not 1024 <= out.stat().st_size <= max_bytes:
+        raise RuntimeError("Invalid MP4 size")
+    event("verifying")
+    verify_mp4(ffmpeg, out, frame_count)
+
+
+if __name__ == "__main__":
+    main()

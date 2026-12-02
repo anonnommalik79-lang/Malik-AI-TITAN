@@ -66,6 +66,10 @@ export const cerebrasProvider: AIProvider = {
       body.clear_thinking = false
     } else {
       body.max_tokens = budget
+      if (input.metadata?.motionJson && model === "gpt-oss-120b") {
+        body.reasoning_effort = "low"
+        body.reasoning_format = "hidden"
+      }
     }
 
     const response = await providerFetch(`${cerebrasBaseUrl()}/chat/completions`, {
@@ -80,7 +84,7 @@ export const cerebrasProvider: AIProvider = {
 
     const payload = await response.json().catch(() => ({}))
     if (!response.ok) {
-      throw new Error(payload?.error?.message || payload?.message || `Cerebras returned ${response.status}`)
+      throw Object.assign(new Error(payload?.error?.message || payload?.message || `Cerebras returned ${response.status}`), { status: response.status })
     }
 
     return {

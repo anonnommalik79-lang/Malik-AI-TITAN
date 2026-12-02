@@ -24,13 +24,14 @@ export const groqProvider: AIProvider = {
         model,
         messages: input.messages?.length ? input.messages : [{ role: "user", content: input.prompt }],
         temperature: input.temperature ?? 0.35,
+        ...(input.metadata?.motionJson ? { response_format: { type: "json_object" }, ...(model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}) } : {}),
         max_tokens: input.maxTokens || Number(process.env.MAX_OUTPUT_TOKENS || 1200),
       }),
       signal: input.signal,
     })
 
     const payload = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(payload?.error?.message || `Groq returned ${response.status}`)
+    if (!response.ok) throw Object.assign(new Error(payload?.error?.message || `Groq returned ${response.status}`), { status: response.status })
 
     return {
       success: true,

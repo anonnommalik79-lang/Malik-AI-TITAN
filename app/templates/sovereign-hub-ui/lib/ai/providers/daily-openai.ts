@@ -39,6 +39,7 @@ function temperatureFor(input: AIRequest) {
 }
 
 function buildSystemPrompt(input: AIRequest) {
+  if (input.metadata?.motionJson) return input.messages?.find(message => message.role === "system")?.content || ""
   const voiceSystem = input.metadata?.lane === "voice"
     ? input.messages?.filter((message) => message.role === "system").map((message) => message.content).join("\n")
     : ""
@@ -187,10 +188,10 @@ function createDailyProvider(config: DailyProviderConfig): AIProvider {
         signal: input.signal,
       })
 
-      if (!response.ok) throw new Error(await errorMessage(response, config.title))
+      if (!response.ok) throw Object.assign(new Error(await errorMessage(response, config.title)), { status: response.status })
 
       let parsed: ParsedDailyResponse
-      if (useStreaming || response.headers.get("content-type")?.includes("text/event-stream")) {
+      if (response.headers.get("content-type")?.includes("text/event-stream")) {
         parsed = await parseOpenAIEventStream(response)
       } else {
         const payload = await response.json().catch(() => ({}))

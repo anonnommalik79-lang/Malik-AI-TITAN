@@ -81,6 +81,7 @@ export const geminiProvider: AIProvider = {
           generationConfig: {
             temperature: input.temperature ?? 0.35,
             maxOutputTokens: input.maxTokens || Number(process.env.MAX_OUTPUT_TOKENS || 1600),
+            ...(input.metadata?.motionJson ? { responseMimeType: "application/json" } : {}),
           },
         }),
         signal: input.signal,
@@ -92,11 +93,11 @@ export const geminiProvider: AIProvider = {
         // Only a missing model is worth another candidate. A rejected key or a
         // spent quota would fail identically on every one of them.
         if (modelMissing(response.status, lastError) && candidates.length > 1) continue
-        throw new Error(lastError)
+        throw Object.assign(new Error(lastError), { status: response.status })
       }
 
       workingGeminiModel.set(lane, model)
-      const output = payload?.candidates?.[0]?.content?.parts?.map((p: any) => p.text || "").join("") || ""
+      const output = payload?.candidates?.[0]?.content?.parts?.map((p: any) => p.thought && input.metadata?.motionJson ? "" : p.text || "").join("") || ""
       return {
         success: true,
         provider: "gemini",

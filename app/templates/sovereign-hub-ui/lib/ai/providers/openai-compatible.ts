@@ -24,12 +24,13 @@ export function createOpenAICompatibleProvider(options: CompatibleOptions): AIPr
         model,
         messages: input.messages?.length ? input.messages : [{ role: "user", content: input.prompt }],
         temperature: input.temperature ?? 0.35,
+        ...(input.metadata?.motionJson && options.id === "mistral" ? { response_format: { type: "json_object" } } : {}),
         max_tokens: input.maxTokens || Number(process.env.MAX_OUTPUT_TOKENS || 1600),
       }),
       signal: input.signal,
     })
     const payload = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(payload?.error?.message || `${options.id} returned ${response.status}`)
+    if (!response.ok) throw Object.assign(new Error(payload?.error?.message || `${options.id} returned ${response.status}`), { status: response.status })
     return {
       success: true,
       provider: options.id,

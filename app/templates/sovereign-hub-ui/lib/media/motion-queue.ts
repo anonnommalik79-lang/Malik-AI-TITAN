@@ -1,0 +1,133 @@
+import { createHash, randomUUID } from "node:crypto"
+import { acquireMotionSlot } from "./motion-runtime"
+import { motionErrorMessage, renderMotion, saveMotionVideo } from "./motion-pipeline"
+import type { MotionInput, MotionOwner, MotionStage, MotionMode } from "./motion-pipeline"
+
+type Job = {
+  id: string
+  owner: MotionOwner
+  input: MotionInput
+  fingerprint: string
+  stage: MotionStage
+  controller: AbortController
+  createdAt: number
+  mode?: MotionMode
+  previewUrl?: string
+  videoUrl?: string
+  bytes?: number
+  error?: string
+}
+
+type QueueState = {
+  jobs: Map<string, Job>
+  cooldowns: Map<string, number>
+  wake?: ReturnType<typeof setTimeout>
+  running: boolean
+}
+const shared = globalThis as typeof globalThis & { malikMotionQueue?: QueueState }
+const state: QueueState = shared.malikMotionQueue ??= { jobs: new Map(), cooldowns: new Map(), running: false }
+const terminal = (job: Job) => job.stage === "ready" || job.stage === "failed" || job.stage === "cancelled"
+const WAIT_MS = 140_000
+const KEEP_MS = 15 * 60_000
+const CAPACITY = 3
+
+export function motionCooldown(owner: MotionOwner) {
+  return owner.plan !== "owner" && (state.cooldowns.get(owner.userId) ?? 0) > Date.now()
+}
+
+export function recordMotionCompletion(owner: MotionOwner) {
+  if (owner.plan !== "owner") state.cooldowns.set(owner.userId, Date.now() + 600_000)
+}
+
+function pump() {
+  if (state.running || state.wake) return
+  const job = [...state.jobs.values()].find(entry => entry.stage === "queued")
+  if (!job) return
+  if (motionCooldown(job.owner)) {
+    job.stage = "failed"
+    job.error = "Бесплатный рендер доступен раз в 10 минут."
+    pump()
+    return
+  }
+  if (Date.now() - job.createdAt >= WAIT_MS) {
+    job.stage = "failed"
+    job.error = "Очередь рендера не освободилась вовремя."
+    pump()
+    return
+  }
+  const release = acquireMotionSlot()
+  if (!release) {
+    state.wake = setTimeout(() => {
+      state.wake = undefined
+      pump()
+    }, 750)
+    return
+  }
+  state.running = true
+  job.stage = "planning"
+  void execute(job, release)
+}
+
+async function execute(job: Job, release: () => void) {
+  const signal = job.controller.signal
+  try {
+    const result = await renderMotion(job.input, job.owner, signal, patch => {
+      if (!signal.aborted) Object.assign(job, patch)
+    }, true)
+    signal.throwIfAborted()
+    const asset = await saveMotionVideo(result.data, job.owner.userId)
+    signal.throwIfAborted()
+    Object.assign(job, asset, { stage: "ready" })
+    recordMotionCompletion(job.owner)
+  } catch (error) {
+    if (signal.aborted) {
+      job.stage = "cancelled"
+    } else {
+      job.stage = "failed"
+      job.error = motionErrorMessage(error)
+      console.error("[Malik Motion] job failed", job.id, error instanceof Error ? error.message.slice(-900) : "unknown")
+    }
+  } finally {
+    release()
+    state.running = false
+    pump()
+  }
+}
+
+export function submitMotionJob(input: MotionInput, owner: MotionOwner, id = randomUUID() as string) {
+  const now = Date.now()
+  for (const [key, job] of state.jobs) if (terminal(job) && now - job.createdAt > KEEP_MS) state.jobs.delete(key)
+  for (const [key, until] of state.cooldowns) if (until <= now) state.cooldowns.delete(key)
+  const fingerprint = createHash("sha256").update(JSON.stringify(input)).digest("hex")
+  const existing = state.jobs.get(id)
+  if (existing) return existing.owner.userId === owner.userId && existing.fingerprint === fingerprint ? { job: existing } : { error: "CONFLICT" as const }
+  const active = [...state.jobs.values()].filter(job => !terminal(job))
+  const duplicate = active.find(job => job.owner.userId === owner.userId && job.fingerprint === fingerprint)
+  if (duplicate) return { job: duplicate }
+  if (motionCooldown(owner) || (owner.plan !== "owner" && active.some(job => job.owner.userId === owner.userId))) return { error: "QUOTA" as const }
+  if (active.length >= CAPACITY || state.jobs.size >= 100) return { error: "BUSY" as const }
+  const job: Job = { id, owner, input, fingerprint, stage: "queued", controller: new AbortController(), createdAt: now }
+  state.jobs.set(id, job)
+  pump()
+  return { job }
+}
+
+export function findMotionJob(id: string, userId: string) {
+  const job = state.jobs.get(id)
+  return job?.owner.userId === userId ? job : undefined
+}
+
+export function cancelMotionJob(job: Job) {
+  if (!terminal(job)) {
+    job.stage = "cancelled"
+    job.controller.abort()
+  }
+}
+
+export function publicMotionJob(job: Job) {
+  return {
+    ok: job.stage !== "failed" && job.stage !== "cancelled",
+    jobId: job.id, stage: job.stage, mode: job.mode, previewUrl: job.previewUrl,
+    videoUrl: job.videoUrl, bytes: job.bytes, error: job.error, provider: "Malik Motion",
+  }
+}

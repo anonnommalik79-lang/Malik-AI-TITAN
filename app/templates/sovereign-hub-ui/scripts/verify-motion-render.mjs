@@ -1,0 +1,190 @@
+/**
+ * Local end-to-end smoke. Uses the production route, queue, providers and FFmpeg
+ * with test-only account entitlement and provider HTTP fixtures.
+ * Run with npm run test:motion-render after installing the Skia runtime.
+ */
+import assert from "node:assert/strict"
+import { randomUUID, createHash } from "node:crypto"
+import { execFileSync } from "node:child_process"
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join, resolve } from "node:path"
+import { setTimeout as pause } from "node:timers/promises"
+import { register } from "node:module"
+
+process.env.TS_RESOLVE_STUBS = JSON.stringify({
+  "@/lib/server/request-entitlement": "./scripts/stubs/switchable-entitlement.mjs",
+  "server-only": "./scripts/stubs/server-only.mjs",
+})
+register(new URL("./ts-resolve-hooks.mjs", import.meta.url), import.meta.url)
+const scratch = await mkdtemp(join(tmpdir(), "malik-motion-qa-"))
+const output = process.env.MALIK_MOTION_QA_OUTPUT ? resolve(process.env.MALIK_MOTION_QA_OUTPUT) : scratch
+await mkdir(output, { recursive: true })
+if (process.env.MALIK_MOTION_QA_RUNTIME) {
+  await symlink(resolve(process.env.MALIK_MOTION_QA_RUNTIME), join(scratch, ".malik-motion"), "dir")
+  await symlink(resolve("scripts"), join(scratch, "scripts"), "dir")
+  process.chdir(scratch)
+}
+process.env.MALIK_MEDIA_DATA_DIR = join(scratch, "assets")
+globalThis.__malikTestPlan = "owner"
+process.env.MALIK_OWNER_EMAIL = "motion-qa@example.invalid"
+const owner = process.env.MALIK_OWNER_EMAIL
+globalThis.__malikTestUser = owner
+
+const { resolveCodeVideo } = await import("../lib/ai/code-video-intent.ts")
+const api = await import("../app/api/procedural-video/route.ts")
+const assets = await import("../app/api/media/asset/[id]/route.ts")
+const { acquireMotionSlot } = await import("../lib/media/motion-runtime.ts")
+const endpoint = "http://localhost/api/procedural-video"
+const requestFor = (id, method = "GET") => new Request(endpoint + "?job=" + id, { method })
+const cases = [
+  ["ton-618", "Создай видео кодом про чёрную дыру TON 618 на 30 секунд", 30],
+  ["magnetar", "Магнетар туралы 15 секундтық бейне код арқылы жаса", 15],
+  ["football", "Create a procedural football animation lasting 8 seconds", 8],
+  ["sine-wave", "Синус толқыны туралы 8 секундтық бейне код арқылы жаса", 8],
+  ["aurora-ad", "Create a programmatic product promo video for «Aurora» in 8 seconds", 8],
+  ["origami-lighthouse", "Create a 9 seconds procedural video of an origami lighthouse rising through lilac clouds", 9],
+]
+
+function post(prompt, duration, requestId = randomUUID()) {
+  return api.POST(new Request(endpoint, {
+    method: "POST",
+    body: JSON.stringify({ prompt, duration, requestId, delivery: "chat-job" }),
+  }))
+}
+
+async function finish(id) {
+  const until = Date.now() + 60_000
+  while (Date.now() < until) {
+    const res = await api.GET(requestFor(id))
+    assert.equal(res.status, 200)
+    const job = await res.json()
+    if (["ready", "failed", "cancelled"].includes(job.stage)) return job
+    await pause(220)
+  }
+  assert.fail("Motion job timed out")
+}
+
+const original = globalThis.fetch
+const providerCalls = []
+const providers = {
+  "api.cerebras.ai": "CEREBRAS_API_KEY",
+  "api.groq.com": "GROQ_API_KEY",
+  "generativelanguage.googleapis.com": "GEMINI_API_KEY",
+  "api.mistral.ai": "MISTRAL_API_KEY",
+  "aihubmix.com": "AIHUBMIX_API_KEY",
+  "api-inference.modelscope.cn": "MODELSCOPE_API_KEY",
+  "openrouter.ai": "OPENROUTER_API_KEY",
+}
+let reply
+for (const name of Object.values(providers)) process.env[name] = "motion-test-fixture"
+globalThis.fetch = async (input, init) => {
+  const url = new URL(input)
+  assert.ok(url.hostname in providers, "No upstream network access in this test")
+  providerCalls.push(url.hostname)
+  const body = JSON.parse(init.body)
+  if (url.hostname === "api.groq.com" && reply) {
+    assert.equal(body.response_format.type, "json_object")
+    assert.match(body.messages[0].content, /vertical 2D/)
+    const content = reply(body)
+    return Response.json({ choices: [{ message: { content } }] })
+  }
+  return Response.json({ error: { message: "fixture provider unavailable" } }, { status: 503 })
+}
+
+const shape = (type, x, y, w, h, color, extra = {}) => ({ type, x, y, w, h, color, ...extra })
+const artwork = {
+  audio: "ambient",
+  scenes: [{
+    caption: "Origami lighthouse",
+    background: "191237",
+    camera: { x: .54, y: .42, zoom: 1.12 },
+    objects: [
+      shape("particles", .5, .49, .98, .75, "E1BFFF", { count: 52 }),
+      shape("glow", .5, .37, .91, .35, "B498FF", { opacity: .74 }),
+      shape("orb", .71, .27, .22, .18, "C398FF", { orbit: .08 }),
+      shape("polygon", .5, .55, .36, .39, "E9DDFE", {
+        toY: .44, points: [[0, 1], [.24, .13], [.5, 0], [.72, .13], [1, 1]],
+      }),
+      shape("polygon", .525, .55, .18, .39, "7C4DAB", {
+        toY: .44, points: [[0, 0], [1, 1], [0, .9]],
+      }),
+      shape("wave", .5, .79, .88, .06, "E2BAFF"),
+      shape("text", .5, .89, .88, .043, "FFEDFF", { text: "Lighthouse in lilac", endOpacity: .7 }),
+    ],
+  }],
+}
+
+try {
+  const release = acquireMotionSlot()
+  assert.ok(release)
+  const waitingResponse = await post("TON 618", 4)
+  const waiting = await waitingResponse.json()
+  assert.equal(waiting.stage, "queued")
+  assert.equal((await (await post("TON 618", 4)).json()).jobId, waiting.jobId)
+  globalThis.__malikTestUser = "another-user"
+  assert.equal((await api.GET(requestFor(waiting.jobId))).status, 404)
+  assert.equal((await api.DELETE(requestFor(waiting.jobId, "DELETE"))).status, 404)
+  globalThis.__malikTestUser = owner
+  assert.equal((await (await api.DELETE(requestFor(waiting.jobId, "DELETE"))).json()).stage, "cancelled")
+  release()
+  console.log("PASS queue waits behind CPU lock, deduplicates, isolates owners and cancels")
+
+  const results = []
+  for (const [name, prompt, seconds] of cases) {
+    const intent = resolveCodeVideo(prompt)
+    assert.ok(intent, prompt)
+    assert.equal(intent.duration, seconds)
+    if (name === "origami-lighthouse") {
+      // First request intentionally produces a valid but invisible composition.
+      // Real frame QA fails it. The second response also needs syntax repair.
+      reply = body => {
+        if (!body.messages.at(-1).content.includes("visually blank")) {
+          return JSON.stringify({ scenes: [{
+            caption: "Invisible frames", background: "000000",
+            objects: [shape("rect", .5, .5, .2, .2, "000000"), shape("circle", .5, .5, .2, .2, "000000")],
+          }] })
+        }
+        return JSON.stringify(artwork).replace(/}$/, ",}")
+      }
+    }
+
+    const response = await post(intent.prompt, intent.duration)
+    assert.equal(response.status, 202, name)
+    const job = await finish((await response.json()).jobId)
+    assert.equal(job.stage, "ready", JSON.stringify(job))
+    assert.equal(job.mode, reply ? "ai" : "local")
+    assert.ok(job.previewUrl)
+    const assetId = new URL(job.videoUrl, endpoint).pathname.split("/").at(-1)
+    const request = new Request(new URL(job.videoUrl, endpoint))
+    const ctx = { params: Promise.resolve({ id: assetId }) }
+    const head = await assets.HEAD(request, ctx)
+    assert.equal(head.headers.get("content-type"), "video/mp4")
+    const range = await assets.GET(new Request(request, { headers: { Range: "bytes=0-31" } }), ctx)
+    assert.equal(range.status, 206)
+    assert.equal((await range.arrayBuffer()).byteLength, 32)
+    const download = await assets.GET(request, ctx)
+    assert.equal(download.status, 200, "Full MP4 must fit the Render bandwidth guard")
+    const data = Buffer.from(await download.arrayBuffer())
+    assert.equal(data.length, job.bytes)
+    const file = join(output, name + ".mp4")
+    await writeFile(file, data)
+    const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-of", "json", file]))
+    const [video, audio] = probe.streams
+    assert.equal(video.codec_name, "h264")
+    assert.equal(audio.codec_name, "aac")
+    assert.equal(+video.duration, seconds)
+    assert.equal(+audio.duration, seconds)
+    const samples = execFileSync("ffmpeg", ["-v", "error", "-xerror", "-i", file, "-map", "0:a:0", "-f", "s16le", "-"], { maxBuffer: 2_000_000 })
+    assert.ok(samples.some(byte => byte !== 0), "Audio must have nonzero samples")
+    const sha256 = createHash("sha256").update(data).digest("hex")
+    results.push({ name, seconds, mode: job.mode, frames: Number(video.nb_frames), bytes: data.length, sha256 })
+    console.log("PASS", results.at(-1))
+  }
+  assert.equal(new Set(providerCalls).size, 7)
+  assert.equal(new Set(results.map(result => result.sha256)).size, 6)
+  await writeFile(join(output, "metrics.json"), JSON.stringify(results, null, 2) + "\n")
+} finally {
+  globalThis.fetch = original
+  await rm(scratch, { recursive: true, force: true })
+}

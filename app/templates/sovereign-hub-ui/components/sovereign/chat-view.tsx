@@ -1,5 +1,6 @@
 "use client"
 
+import type { MotionMode, MotionStage } from "@/lib/media/motion-pipeline"
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import { createPortal } from "react-dom"
@@ -247,6 +248,8 @@ export type InlineMediaGeneration = {
   /** What Malik understood the request to be, shown while the picture renders. */
   understood?: string
   thumbnailUrl?: string
+  motionStage?: MotionStage
+  motionMode?: MotionMode
   jobId?: string
   statusUrl?: string
   error?: string
@@ -817,12 +820,19 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
   const pending = !realVideo && !isFailed
   const stopped = isFailed && /остановлено пользователем/i.test(liveMedia.error || "")
   const title = realVideo ? "Видео готово" : stopped ? "Генерация остановлена" : isFailed ? "Не удалось создать видео" : waiting ? "Ожидаю свободный рендер" : planning ? "Подготовка видео" : "Создание видео"
-  // The synchronous Malik Motion API does not expose separate code, scene or
-  // encoding events. Do not invent completion checks or numeric progress.
-  const steps = motion
-    ? ["Запрос принят", "Подготовка сцен и рендер", "Готовый видеофайл"]
-    : ["Запрос принят", "Подготовка видео", "Рендер", "Готовый видеофайл"]
-  const active = realVideo ? steps.length : waiting ? 0 : motion ? 1 : planning || generating ? 1 : 2
+  const steps = ["Запрос принят", "Подготовка видео", "Рендер", "Готовый видеофайл"]
+  const active = realVideo ? steps.length : waiting ? 0 : planning || generating ? 1 : 2
+  const motionStages: Partial<Record<MotionStage, string>> = {
+    queued: "Ожидаю свободный рендер",
+    planning: "Готовлю сценарий",
+    scenes: "Собираю раскадровку",
+    executing: "Исполняю программу анимации",
+    rendering: "Рендерю кадры",
+    encoding: "Собираю MP4",
+    verifying: "Проверяю видео и звук",
+    repairing: "Исправляю сцены после проверки",
+  }
+  const heading = motion && pending ? motionStages[liveMedia.motionStage ?? "queued"] ?? title : title
   const poster = !posterFailed && isImageLikeUrl(liveMedia.thumbnailUrl) ? liveMedia.thumbnailUrl : undefined
   const seconds = metadata && Number.isFinite(metadata.duration) ? Math.floor(metadata.duration) : null
   const duration = seconds === null ? "" : Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
@@ -847,8 +857,8 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
           {realVideo ? <Check className="h-4 w-4" /> : isFailed ? <X className="h-4 w-4" /> : <Video className="h-4 w-4" />}
         </span>
         <div className="min-w-0 flex-1">
-          <p role="status" className="text-sm font-semibold leading-5">{title}</p>
-          <p className="truncate text-xs text-zinc-400">{liveMedia.provider || "Malik AI"}{motion ? " · Skia / FFmpeg" : ""}</p>
+          <p role="status" className="text-sm font-semibold leading-5">{heading}</p>
+          <p className="truncate text-xs text-zinc-400">{liveMedia.provider || "Malik AI"}{motion && liveMedia.motionMode === "local" ? " · локальный сценарий" : ""}</p>
         </div>
       </div>
 
@@ -882,6 +892,11 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
             </button>
           </div>
         </>
+      ) : motion ? (
+        poster ? (
+          <img src={poster} alt="Кадр из анимации" onError={() => setPosterFailed(true)}
+            className="block max-h-[36dvh] w-full rounded-2xl border border-white/10 bg-black object-contain" />
+        ) : null
       ) : (
         <div className="overflow-hidden rounded-2xl border border-white/10 bg-[#111111]">
           {poster ? (
@@ -917,7 +932,7 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
               ))}
             </div>
             <div className="rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-xs leading-5 text-zinc-400">
-              {waiting ? "Ожидаю доступный слот рендера." : pollHint || (motion ? "Движок обрабатывает сцены и собирает видео. Результат появится здесь." : "Генератор обрабатывает запрос. Результат появится здесь.")}
+              {waiting ? "Ожидаю доступный слот рендера." : pollHint || "Генератор обрабатывает запрос. Результат появится здесь."}
             </div>
           </div>
         </div>

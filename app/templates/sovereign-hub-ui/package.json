@@ -206,7 +206,8 @@
     "test:proof-passport": "node scripts/verify-proof-passport.mjs",
     "test:generative-ui": "node --test scripts/verify-generative-ui.mjs scripts/verify-olympus-baseline.mjs",
     "postbuild": "node scripts/install-procedural-video.mjs",
-    "postbuild:render": "node scripts/install-procedural-video.mjs"
+    "postbuild:render": "node scripts/install-procedural-video.mjs",
+    "test:motion-render": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-motion-render.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",

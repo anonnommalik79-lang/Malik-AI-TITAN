@@ -26,6 +26,7 @@ function temperatureFor(input: AIRequest) {
 }
 
 function buildSystemPrompt(input: AIRequest) {
+  if (input.metadata?.motionJson) return input.messages?.find(message => message.role === "system")?.content || ""
   // Voice already supplies its language, personality and grounded context.
   // The text-chat default below incorrectly treats all Cyrillic as Russian.
   const voiceSystem = input.metadata?.lane === "voice"
@@ -98,7 +99,7 @@ export const openRouterProvider: AIProvider = {
     })
 
     const payload = await response.json().catch(() => ({}))
-    if (!response.ok) throw new Error(payload?.error?.message || `OpenRouter returned ${response.status}`)
+    if (!response.ok) throw Object.assign(new Error(payload?.error?.message || `OpenRouter returned ${response.status}`), { status: response.status })
 
     return {
       success: true,

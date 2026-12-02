@@ -1,74 +1,101 @@
-import {planMotionStoryboard} from "@/lib/media/motion-storyboard"
-import {saveMediaAssetAsync} from "@/lib/media/asset-store"
-import {resolveMediaUser} from "@/lib/media/request"
-import {motionRuntime,runMotion,acquireMotionSlot,readMotionBody} from "@/lib/media/motion-runtime"
-import {mkdtemp,writeFile,readFile,rm,stat} from "node:fs/promises"
-import {tmpdir} from "node:os"
-import {join} from "node:path"
-export const runtime="nodejs"
-export const dynamic="force-dynamic"
-export const maxDuration=180
-const kinds=new Set(["blackhole","magnetar","orbit","football","graphic"])
-let busy=false
-let lastRender=0
-const perUser=new Map<string,number>()
-const json=(message:string,status:number)=>Response.json({ok:false,error:message},{status,headers:{"Cache-Control":"no-store"}})
-const busyResponse=()=>Response.json({ok:false,code:"MOTION_BUSY",error:"Движок занят другим видео."},{status:429,headers:{"Cache-Control":"no-store","Retry-After":"5"}})
-export async function GET(){
-  const available=Boolean(await motionRuntime("motion"))
-  return Response.json({ok:available,engine:"Malik Motion",runtimeReady:available},{status:available?200:503,headers:{"Cache-Control":"no-store"}})
+import { resolveMediaUser } from "@/lib/media/request"
+import { acquireMotionSlot, motionRuntime, readMotionBody } from "@/lib/media/motion-runtime"
+import { motionErrorMessage, renderMotion, saveMotionVideo } from "@/lib/media/motion-pipeline"
+import { cancelMotionJob, findMotionJob, motionCooldown, publicMotionJob, recordMotionCompletion, submitMotionJob } from "@/lib/media/motion-queue"
+import { isValidMediaAssetId } from "@/lib/media/asset-store"
+
+export const runtime = "nodejs"
+export const dynamic = "force-dynamic"
+export const maxDuration = 180
+
+const kinds = new Set(["blackhole", "magnetar", "orbit", "football", "graphic"])
+const cache = { "Cache-Control": "private, no-store" }
+const json = (error: string, status: number) => Response.json({ ok: false, error }, { status, headers: cache })
+const busy = () => Response.json({ ok: false, code: "MOTION_BUSY", error: "Очередь рендера заполнена." }, {
+  status: 429, headers: { ...cache, "Retry-After": "5" },
+})
+const quota = () => json("Бесплатный рендер доступен раз в 10 минут.", 429)
+
+async function readJob(req: Request) {
+  const user = await resolveMediaUser(req)
+  if (!user.authenticated) return { response: json("Войдите в аккаунт.", 401) }
+  const id = new URL(req.url).searchParams.get("job")
+  const job = id && isValidMediaAssetId(id) ? findMotionJob(id, user.userId) : undefined
+  return job ? { job } : { response: json("Задача рендера недоступна.", 404) }
 }
-export async function POST(req:Request){
-  if(req.headers.get("sec-fetch-site")==="cross-site")return json("Forbidden",403)
-  if(process.env.MALIK_MOTION_ENABLED==="0")return json("Движок отключён.",503)
-  const user=await resolveMediaUser(req)
-  if(!user.authenticated||user.userId==="guest")return json("Войдите в аккаунт.",401)
-  if(Number(req.headers.get("content-length")||0)>12000)return json("Запрос слишком большой.",413)
-  let body:any
-  try{body=await readMotionBody(req,12000)}catch(e){return json("Некорректный или слишком большой запрос.",e instanceof Error&&e.message==="Input too large"?413:400)}
-  const duration=Number(body?.duration)
-  if(!Number.isInteger(duration)||duration<4||duration>30)return json("Длительность: 4–30 секунд.",400)
-  const prompt=typeof body?.prompt==="string"?body.prompt.trim():""
-  if(prompt.length>1600)return json("Описание: до 1600 символов.",400)
-  if(!prompt&&(!Array.isArray(body?.scenes)||body.scenes.length<1||body.scenes.length>8))return json("Добавьте описание или 1–8 сцен.",400)
-  let scenes=prompt?[]:body.scenes.map((s:any)=>({kind:String(s?.kind||""),caption:String(s?.caption||"").trim()}))
-  if(scenes.some((s:{kind:string,caption:string})=>!kinds.has(s.kind)||!s.caption||s.caption.length>100))return json("Проверьте типы сцен и подписи (до 100 символов).",400)
-  const now=Date.now()
-  for(const [key,ts] of perUser)if(now-ts>86400000)perUser.delete(key)
-  if(busy||now-lastRender<15000)return busyResponse()
-  if(user.plan!=="owner"&&now-(perUser.get(user.userId)||0)<600000)return json("Бесплатный рендер доступен раз в 10 минут.",429)
-  const motion=await motionRuntime("motion")
-  if(!motion)return json("Skia недоступен на этом сервере. Проверьте CPU runtime Render.",503)
-  if(req.signal.aborted)return json("Запрос остановлен.",499)
-  const admittedAt=Date.now()
-  if(busy||admittedAt-lastRender<15000)return busyResponse()
-  if(user.plan!=="owner"&&admittedAt-(perUser.get(user.userId)||0)<600000)return json("Бесплатный рендер доступен раз в 10 минут.",429)
-  const release=acquireMotionSlot()
-  if(!release)return busyResponse()
-  busy=true;lastRender=admittedAt;perUser.set(user.userId,admittedAt)
-  let dir:string|undefined
-  try{
-    if(prompt){
-      const signal=AbortSignal.any([req.signal,AbortSignal.timeout(55000)])
-      const plan=await planMotionStoryboard(prompt,duration,user.userId,user.plan,signal).catch(()=>{console.warn("[Malik Motion] planner infrastructure failure");return null})
-      if(!plan){perUser.delete(user.userId);return json("ИИ не смог подготовить сцены. Повторите запрос или используйте ручной режим.",503)}
-      scenes=plan
+
+export async function GET(req: Request) {
+  if (new URL(req.url).searchParams.has("job")) {
+    const result = await readJob(req)
+    return result.job ? Response.json(publicMotionJob(result.job), { headers: cache }) : result.response
+  }
+  const available = Boolean(await motionRuntime("motion"))
+  return Response.json({ ok: available, engine: "Malik Motion", runtimeReady: available }, {
+    status: available ? 200 : 503, headers: cache,
+  })
+}
+
+export async function DELETE(req: Request) {
+  if (req.headers.get("sec-fetch-site") === "cross-site") return json("Forbidden", 403)
+  const result = await readJob(req)
+  if (!result.job) return result.response
+  cancelMotionJob(result.job)
+  return Response.json(publicMotionJob(result.job), { headers: cache })
+}
+
+export async function POST(req: Request) {
+  if (req.headers.get("sec-fetch-site") === "cross-site") return json("Forbidden", 403)
+  if (process.env.MALIK_MOTION_ENABLED === "0") return json("Движок отключён.", 503)
+  const user = await resolveMediaUser(req)
+  if (!user.authenticated || user.userId === "guest") return json("Войдите в аккаунт.", 401)
+  let body
+  try {
+    body = await readMotionBody(req, 12000)
+  } catch (error) {
+    return json("Некорректный или слишком большой запрос.", error instanceof Error && error.message === "Input too large" ? 413 : 400)
+  }
+  const duration = Number(body?.duration)
+  if (!Number.isInteger(duration) || duration < 4 || duration > 30) return json("Длительность: 4–30 секунд.", 400)
+  const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : ""
+  if (prompt.length > 1600) return json("Описание: до 1600 символов.", 400)
+  if (!prompt && (!Array.isArray(body?.scenes) || body.scenes.length < 1 || body.scenes.length > 8)) return json("Добавьте описание или 1–8 сцен.", 400)
+  const scenes: { kind: string; caption: string }[] = prompt ? [] : body.scenes.map((scene: { kind?: unknown; caption?: unknown } | null) => ({
+    kind: String(scene?.kind || ""), caption: String(scene?.caption || "").trim(),
+  }))
+  if (scenes.some(scene => !kinds.has(scene.kind) || !scene.caption || scene.caption.length > 100)) return json("Проверьте типы сцен и подписи (до 100 символов).", 400)
+  if (!await motionRuntime("motion")) return json("Движок Skia сейчас недоступен.", 503)
+  if (req.signal.aborted) return json("Запрос остановлен.", 499)
+  const input = { prompt, duration, scenes }
+  if (body?.delivery === "chat-job") {
+    if (!isValidMediaAssetId(body.requestId)) return json("Некорректный идентификатор запроса.", 400)
+    const result = submitMotionJob(input, user, body.requestId)
+    if (result.error === "QUOTA") return quota()
+    if (result.error === "BUSY") return busy()
+    if (result.error === "CONFLICT") return json("Идентификатор уже занят.", 409)
+    return Response.json(publicMotionJob(result.job), { status: 202, headers: cache })
+  }
+
+  // Keep the direct MP4 endpoint used by the standalone storyboard page.
+  if (motionCooldown(user)) return quota()
+  const release = acquireMotionSlot()
+  if (!release) return busy()
+  try {
+    const result = await renderMotion(input, user, req.signal, () => {}, false)
+    if (body?.delivery === "chat") {
+      req.signal.throwIfAborted()
+      const asset = await saveMotionVideo(result.data, user.userId)
+      recordMotionCompletion(user)
+      return Response.json({ ok: true, ...asset, mode: result.mode }, { headers: cache })
     }
-    dir=await mkdtemp(join(tmpdir(),"malik-motion-"))
-    const input=join(dir,"input.json"),output=join(dir,"video.mp4")
-    await writeFile(input,JSON.stringify({duration,scenes}),{mode:0o600})
-    await runMotion(motion,[input,output],90000,undefined,req.signal)
-    const info=await stat(output)
-    if(info.size>32*1024*1024||info.size<1024)throw Error("Invalid output size")
-    const data=await readFile(output)
-    if(data.toString("ascii",4,8)!=="ftyp")throw Error("Invalid MP4 header")
-    if(body?.delivery==="chat"){
-      if(req.signal.aborted)return json("Запрос остановлен.",499)
-      const asset=await saveMediaAssetAsync({buffer:data,mime:"video/mp4",ownerUserId:user.userId})
-      if(!asset)return json("MP4 создан, но не удалось сохранить файл. Повторите запрос.",503)
-      return Response.json({ok:true,videoUrl:asset.url+"?file=motion.mp4",bytes:asset.bytes,provider:"Malik Motion"},{headers:{"Cache-Control":"private, no-store"}})
-    }
-    return new Response(new Uint8Array(data),{headers:{"Content-Type":"video/mp4","Content-Disposition":"attachment; filename=malik-motion.mp4","Cache-Control":"private, no-store"}})
-  }catch(e){console.error("Malik Motion render failed",e instanceof Error?e.message.slice(0,500):"unknown");perUser.delete(user.userId);return json(e instanceof Error&&e.message==="Render timed out"?"Сервер не успел завершить рендер. Попробуйте более короткое видео.":"Ошибка формирования MP4. Повторите запрос.",503)}
-  finally{if(dir)await rm(dir,{recursive:true,force:true}).catch(()=>{});busy=false;release()}
+    recordMotionCompletion(user)
+    return new Response(new Uint8Array(result.data), {
+      headers: { ...cache, "Content-Type": "video/mp4", "Content-Disposition": "attachment; filename=malik-motion.mp4" },
+    })
+  } catch (error) {
+    if (req.signal.aborted) return json("Запрос остановлен.", 499)
+    console.error("[Malik Motion] direct render failed", error instanceof Error ? error.message.slice(-900) : "unknown")
+    return json(motionErrorMessage(error), 503)
+  } finally {
+    release()
+  }
 }

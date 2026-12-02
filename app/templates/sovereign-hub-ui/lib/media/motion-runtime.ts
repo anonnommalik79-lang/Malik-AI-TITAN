@@ -12,9 +12,9 @@ export function acquireMotionSlot(){
 
 export async function motionRuntime(kind:"legacy"|"motion"):Promise<MotionRuntime|null>{
   if(process.env.MALIK_MOTION_ENABLED==="0"||process.env.VERCEL==="1")return null
-  const root=resolve(process.cwd(),".malik-motion")
+  const root=resolve(/* turbopackIgnore: true */ process.cwd(),".malik-motion")
   const python=join(root,"bin","python")
-  const script=resolve(process.cwd(),kind==="legacy"?"video-engine/render.py":"scripts/procedural-video/render.py")
+  const script=resolve(/* turbopackIgnore: true */ process.cwd(),kind==="legacy"?"video-engine/render.py":"scripts/procedural-video/render.py")
   const arch=process.arch==="arm64"?"aarch64-linux-gnu":"x86_64-linux-gnu"
   try{
     if((await readFile(join(root,"ready"),"utf8")).trim()!=="skia-runtime-v1")return null
@@ -22,17 +22,28 @@ export async function motionRuntime(kind:"legacy"|"motion"):Promise<MotionRuntim
   }catch{return null}
   return {python,script,env:{
     NODE_ENV:process.env.NODE_ENV||"production",
-    PATH:process.env.PATH,HOME:process.env.HOME,LANG:process.env.LANG||"C.UTF-8",TMPDIR:process.env.TMPDIR,
+    PATH:"/usr/bin:/bin",LANG:"C.UTF-8",PYTHONNOUSERSITE:"1",
     LD_LIBRARY_PATH:[join(root,"gl","usr","lib",arch),join(root,"gl","lib",arch),process.env.LD_LIBRARY_PATH].filter(Boolean).join(delimiter),
     OPENBLAS_NUM_THREADS:"1",OMP_NUM_THREADS:"1",PYTHONUNBUFFERED:"1",
   }}
 }
-export function runMotion(runtime:MotionRuntime,args:string[],timeout:number,input?:string,signal?:AbortSignal){
+export function runMotion(runtime:MotionRuntime,args:string[],timeout:number,input?:string,signal?:AbortSignal,options?:{cwd:string; onEvent:(line:string)=>void}){
   return new Promise<void>((resolve,reject)=>{
     if(signal?.aborted){reject(new Error("Render cancelled"));return}
-    const child=spawn(runtime.python,[runtime.script,...args],{stdio:["pipe","ignore","pipe"],shell:false,detached:process.platform!=="win32",env:runtime.env})
+    const child=spawn(runtime.python,[runtime.script,...args],{stdio:["pipe","pipe","pipe"],shell:false,detached:process.platform!=="win32",env:runtime.env,cwd:options?.cwd})
     let stderr="",timedOut=false,cancelled=false
     child.stderr.on("data",chunk=>{stderr=(stderr+String(chunk)).slice(-3000)})
+    if (options) {
+      let partial = ""
+      child.stdout.setEncoding("utf8")
+      child.stdout.on("data", (chunk: string) => {
+        const lines = (partial + chunk).split("\n")
+        partial = (lines.pop() || "").slice(-256)
+        for (const line of lines) options.onEvent(line)
+      })
+    } else {
+      child.stdout.resume()
+    }
     child.stdin.on("error",()=>{})
     const kill=()=>{try{if(process.platform!=="win32"&&child.pid)process.kill(-child.pid,"SIGKILL");else child.kill("SIGKILL")}catch{child.kill("SIGKILL")}}
     const abort=()=>{cancelled=true;kill()}
