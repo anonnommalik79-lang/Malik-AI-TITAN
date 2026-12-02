@@ -87,6 +87,7 @@ import { ChatDrawingPad } from "./ChatDrawingPad"
 import { ChatLibraryPicker } from "./ChatLibraryPicker"
 import { ComposerToolMenu } from "./composer-tools/ComposerToolMenu"
 import { ConnectorChip, ResearchChip } from "./composer-tools/ConnectorChip"
+import { useChatFollow } from "./useChatFollow"
 import { CONNECTOR_NAME, composerPlaceholder, splitPluginCommand, withConnector, type ComposerToolId, type ConnectorId } from "./composer-tools/model"
 import { refreshConnectorStatus, rememberPendingConnector, useConnectorReturn } from "./composer-tools/useConnectorStatus"
 import { getMalikPlugin } from "./features/plugin-registry"
@@ -717,7 +718,7 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
   const [pollHint, setPollHint] = useState<string>("")
   // A finished file the player cannot open is not hidden behind a black box.
   const [playFailed, setPlayFailed] = useState(false)
-  const [metadata, setMetadata] = useState<{ duration: number; height: number } | null>(null)
+  const [metadata, setMetadata] = useState<{ duration: number; width: number; height: number } | null>(null)
   const [linkCopied, setLinkCopied] = useState(false)
   const [posterFailed, setPosterFailed] = useState(false)
   useEffect(() => { setMetadata(null); setPlayFailed(false); setLinkCopied(false); setPosterFailed(false) }, [media.id, media.url, media.thumbnailUrl])
@@ -726,8 +727,9 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
     setLiveMedia(media)
   }, [media])
 
+  const statusUrl = liveMedia.statusUrl || (liveMedia.jobId ? `/api/generate/video/status?provider=aws-bedrock-nova-reel&jobId=${encodeURIComponent(liveMedia.jobId)}` : "")
+
   useEffect(() => {
-    const statusUrl = liveMedia.statusUrl || (liveMedia.jobId ? `/api/generate/video/status?provider=aws-bedrock-nova-reel&jobId=${encodeURIComponent(liveMedia.jobId)}` : "")
     const hasFinalVideo = isRealVideoUrl(liveMedia.url || liveMedia.thumbnailUrl)
     const shouldPoll = isProcessingStatus(liveMedia.status) || (liveMedia.status === "ready" && !hasFinalVideo)
     if (!isVideo || !statusUrl || !shouldPoll) return
@@ -781,11 +783,14 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
       cancelled = true
       if (timer) window.clearTimeout(timer)
     }
-  }, [isVideo, liveMedia.jobId, liveMedia.status, liveMedia.statusUrl])
+  }, [isVideo, liveMedia.status, liveMedia.url, liveMedia.thumbnailUrl, statusUrl])
 
   const url = liveMedia.url || liveMedia.thumbnailUrl || ""
-  const isFailed = liveMedia.status === "failed"
   const realVideo = isVideo && liveMedia.status === "ready" && isRealVideoUrl(url)
+  // A "ready" receipt without a playable file or any way to retrieve one
+  // cannot advance. Do not leave the user watching an infinite job spinner.
+  const missingVideo = isVideo && liveMedia.status === "ready" && !realVideo && !statusUrl
+  const isFailed = liveMedia.status === "failed" || missingVideo
   const previewImage = Boolean(url) && !isVideo && (isDataSvgUrl(url) || isImageLikeUrl(url))
 
   // Photo generation has its own clean, no-glass experience. The moving photo
@@ -849,7 +854,7 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
   }
 
   return (
-    <section data-malik-video-motion="1" data-video-state={realVideo ? "ready" : liveMedia.status}
+    <section data-malik-video-motion="1" data-video-state={realVideo ? "ready" : isFailed ? "failed" : liveMedia.status}
       aria-label="Генерация видео" aria-busy={pending}
       className="malik-video-card w-full min-w-0 max-w-[720px] bg-black text-white">
       <div className="malik-video-card__heading mb-3 flex min-w-0 items-center gap-2.5 bg-black">
@@ -864,7 +869,7 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
 
       {isFailed ? (
         <div role="alert" className="rounded-2xl border border-white/10 bg-[#111111] px-4 py-3 text-sm leading-6 text-zinc-300">
-          {liveMedia.error || "Генератор не вернул видеофайл."}
+          {liveMedia.error || (missingVideo ? "Генератор завершил задачу, но не вернул ссылку на видео." : "Генератор не вернул видеофайл.")}
         </div>
       ) : realVideo ? (
         <>
@@ -873,12 +878,16 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
               onError={() => setPlayFailed(true)}
               onLoadedMetadata={(event) => {
                 setPlayFailed(false)
-                setMetadata({ duration: event.currentTarget.duration, height: event.currentTarget.videoHeight })
+                setMetadata({
+                  duration: event.currentTarget.duration,
+                  width: event.currentTarget.videoWidth,
+                  height: event.currentTarget.videoHeight,
+                })
               }}
               className="block max-h-[65dvh] min-h-[110px] w-full bg-black object-contain" />
             {!playFailed && <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-center gap-1.5 text-[11px] text-white">
               <span className="rounded-md bg-black/75 px-2 py-1">{/\.mp4(?:[?#]|$)/i.test(url) ? "MP4" : /\.webm(?:[?#]|$)/i.test(url) ? "WEBM" : "Видео"}</span>
-              {!!metadata?.height && <span className="rounded-md bg-black/75 px-2 py-1">{metadata.height}p</span>}
+              {metadata && metadata.width > 0 && metadata.height > 0 && <span className="rounded-md bg-black/75 px-2 py-1">{metadata.width}×{metadata.height}</span>}
               {duration && <span className="ml-auto rounded-md bg-black/75 px-2 py-1 tabular-nums">{duration}</span>}
             </div>}
           </div>
@@ -2160,9 +2169,7 @@ function MessageBubble({
 const MemoMessageBubble = React.memo(MessageBubble)
 
 /** Distance (px) from the bottom of the thread at which the reader counts as "at the newest line". */
-const FOLLOW_EPSILON_PX = 6
 /** Scrolled further up than this, the round "to the newest" button appears. */
-const JUMP_BUTTON_THRESHOLD_PX = 200
 
 export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onImageConfirmation, isLoading, canStopGeneration = false, onStopGeneration, currentUser = "User", userPlan = "free", selectedModelId = DEFAULT_MALIK_MODEL_ID, onModelChange, onOpenBilling, onOpenPlugins, onOpenProjects, onNewTask, onOpenCodex, onForceCanvas, onOpenVoice, onOpenActionTarget, projectRequiresPro = false, projectName, projectDescription }: ChatViewProps) {
   // One short pulse after the complete answer lands. Passing a number (rather
@@ -2405,12 +2412,8 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
   // Safari's document while the keyboard is up). The target is the real
   // maximum scrollTop, which ChatTurnScrollRuntime deliberately leaves alone —
   // it only swallows the legacy "jump to scrollHeight on every token" shape.
-  const threadRef = useRef<HTMLDivElement>(null)
-  const followRef = useRef(true)
   // The Work start screen: an empty task in Work mode.
   const workHome = workspaceMode === "work" && messages.length === 0
-  const workHomeRef = useRef(workHome)
-  workHomeRef.current = workHome
   // The artwork belongs to the whole main column - behind the Чат/Работа
   // switch too - which lives outside this view, so the flag is set on <html>.
   useEffect(() => {
@@ -2419,132 +2422,8 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
     else delete root.dataset.malikWorkHome
     return () => { delete root.dataset.malikWorkHome }
   }, [workHome])
-  // Until this moment (performance.now) following glides instead of jumping:
-  // the short window right after a send, while the new rows settle.
-  const smoothFollowUntilRef = useRef(0)
-  const turnKeyRef = useRef<{ first?: string; lastUser?: string }>({})
-  const [showJumpButton, setShowJumpButton] = useState(false)
-  const firstMessageId = messages[0]?.id
-  const lastUserMessageId = useMemo(() => [...messages].reverse().find((message) => message.role === "user")?.id, [messages])
-
-  const scrollThreadToBottom = useCallback((behavior: ScrollBehavior) => {
-    const thread = threadRef.current
-    if (!thread) return
-    // The empty Work screen is read from the top (its title used to slide
-    // under the toolbar), never a thread to follow.
-    if (workHomeRef.current) return
-    const top = Math.max(0, thread.scrollHeight - thread.clientHeight)
-    if (Math.abs(thread.scrollTop - top) < 1) return
-    const reduceMotion = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
-    thread.scrollTo({ top, behavior: reduceMotion ? "auto" : behavior })
-  }, [])
-
-  // Another chat opened → start at its newest line at once. A new message
-  // sent in this chat → follow again and glide down to it (two frames, so
-  // ChatTurnScrollRuntime's one-time viewport restore runs first).
-  useEffect(() => {
-    const previous = turnKeyRef.current
-    turnKeyRef.current = { first: firstMessageId, lastUser: lastUserMessageId }
-    followRef.current = true
-    const sameChat = previous.first !== undefined && previous.first === firstMessageId
-    const sent = sameChat && Boolean(lastUserMessageId) && previous.lastUser !== lastUserMessageId
-    if (sent) smoothFollowUntilRef.current = performance.now() + 700
-    let second = 0
-    const first = window.requestAnimationFrame(() => {
-      if (!sent) {
-        scrollThreadToBottom("auto")
-        return
-      }
-      second = window.requestAnimationFrame(() => scrollThreadToBottom("smooth"))
-    })
-    return () => {
-      window.cancelAnimationFrame(first)
-      if (second) window.cancelAnimationFrame(second)
-    }
-  }, [firstMessageId, lastUserMessageId, scrollThreadToBottom])
-
-  useEffect(() => {
-    const thread = threadRef.current
-    if (!thread) return
-    const list = thread.querySelector<HTMLElement>(".malik-message-list")
-    let lastTop = thread.scrollTop
-    let touchY: number | null = null
-
-    const distance = () => thread.scrollHeight - thread.scrollTop - thread.clientHeight
-    const syncJumpButton = () => setShowJumpButton(distance() > JUMP_BUTTON_THRESHOLD_PX)
-    const stopFollowing = () => {
-      followRef.current = false
-      smoothFollowUntilRef.current = 0
-    }
-
-    const onScroll = () => {
-      const top = thread.scrollTop
-      const away = distance()
-      if (performance.now() < Number(thread.dataset.malikViewportRestoredUntil || 0)) {
-        lastTop = top
-        syncJumpButton()
-        return
-      }
-      if (away <= FOLLOW_EPSILON_PX) followRef.current = true
-      // Moving up and ending away from the bottom is the person reading
-      // above (this also catches find-in-page and middle-click scrolling).
-      // A clamp after content shrinks keeps the view at the bottom, so it
-      // does not count.
-      else if (top < lastTop - 2 && away > 24) stopFollowing()
-      lastTop = top
-      syncJumpButton()
-    }
-    const onWheel = (event: WheelEvent) => {
-      if (event.deltaY < 0) stopFollowing()
-    }
-    const onTouchStart = (event: TouchEvent) => {
-      touchY = event.touches[0]?.clientY ?? null
-    }
-    const onTouchMove = (event: TouchEvent) => {
-      const y = event.touches[0]?.clientY
-      // Finger moving down scrolls the thread up, towards older messages.
-      if (touchY !== null && typeof y === "number" && y > touchY + 4) stopFollowing()
-    }
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (["ArrowUp", "PageUp", "Home"].includes(event.key) || (event.key === " " && event.shiftKey)) stopFollowing()
-    }
-    const onPointerDown = (event: PointerEvent) => {
-      // A press on the thread itself (not on a message) is its scrollbar.
-      if (event.target === thread) stopFollowing()
-    }
-    const onResize = () => {
-      if (followRef.current) {
-        scrollThreadToBottom(performance.now() < smoothFollowUntilRef.current ? "smooth" : "auto")
-      }
-      syncJumpButton()
-    }
-
-    const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : null
-    observer?.observe(thread)
-    if (list) observer?.observe(list)
-    thread.addEventListener("scroll", onScroll, { passive: true })
-    thread.addEventListener("wheel", onWheel, { passive: true })
-    thread.addEventListener("touchstart", onTouchStart, { passive: true })
-    thread.addEventListener("touchmove", onTouchMove, { passive: true })
-    thread.addEventListener("keydown", onKeyDown)
-    thread.addEventListener("pointerdown", onPointerDown)
-    return () => {
-      observer?.disconnect()
-      thread.removeEventListener("scroll", onScroll)
-      thread.removeEventListener("wheel", onWheel)
-      thread.removeEventListener("touchstart", onTouchStart)
-      thread.removeEventListener("touchmove", onTouchMove)
-      thread.removeEventListener("keydown", onKeyDown)
-      thread.removeEventListener("pointerdown", onPointerDown)
-    }
-  }, [scrollThreadToBottom])
-
-  const jumpToNewest = useCallback(() => {
-    followRef.current = true
-    smoothFollowUntilRef.current = performance.now() + 500
-    setShowJumpButton(false)
-    scrollThreadToBottom("smooth")
-  }, [scrollThreadToBottom])
+  const lastUserMessageId = useMemo(() => messages.findLast((message) => message.role === "user")?.id, [messages])
+  const { threadRef, showJumpButton, jumpToNewest, resizeThread } = useChatFollow(lastUserMessageId, workHome)
 
   // On some layouts (phones) the composer floats over the bottom of the
   // thread. The thread then reserves exactly that much room at its end, so
@@ -2556,7 +2435,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
     const measure = () => {
       const overlap = Math.max(0, Math.round(thread.getBoundingClientRect().bottom - dock.getBoundingClientRect().top))
       thread.style.setProperty("--malik-dock-overlap", `${overlap}px`)
-      if (followRef.current) scrollThreadToBottom("auto")
+      resizeThread()
     }
     measure()
     const observer = typeof ResizeObserver !== "undefined" ? new ResizeObserver(measure) : null
@@ -2567,7 +2446,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
       observer?.disconnect()
       window.removeEventListener("resize", measure)
     }
-  }, [scrollThreadToBottom])
+  }, [resizeThread, threadRef])
   useEffect(() => {
     setEffectivePlan(userPlan)
     if (!currentUser || currentUser === "User") return
