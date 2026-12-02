@@ -355,7 +355,9 @@ await check("large code streams from the first second; code answers get room to 
   assert.match(engine, /const largeCode = codeMode && budget >= 6_000/)
   // A premium (Claude) answer replaces the free-pool panel; the panel rules are unchanged.
   assert.match(engine, /const panel = (?:!premium && )?!resumed && !input\.wallMs && !deps\.lanes && !fastMode && !microCode && !largeCode && budget >= 2_500/)
-  assert.match(engine, /const quickPath = microCode \|\| \(fastMode && !wantsFullShape\(taskPrompt\)\)/, "small replies must bypass the costly expert panel")
+  assert.match(engine, /const quickPath = \(\) => microCode \|\| \(fastMode && !wantsFullShape\(taskPrompt\)\)/, "small replies must bypass the costly expert panel; the predicate is evaluated against current mode")
+  assert.match(engine, /deps\.lanes \|\| quickPath\(\) \? raceLanes : raceStrongFirst/, "the initial race must evaluate the predicate rather than treating the function as truthy")
+  assert.match(engine, /if \(!codeMode && answerContainsCode\(content\)\) \{ codeMode = true; fastMode = false \}/, "a reply detected as code must disable the fast path")
   const code = chatAnswerDeadline({ code: true, deep: false })
   assert.ok(code.hardMs - code.rescueAtMs >= 420_000, "several continuation rounds fit before the hard deadline")
   const route = fs.readFileSync("app/api/stream/route-impl.ts", "utf8")
