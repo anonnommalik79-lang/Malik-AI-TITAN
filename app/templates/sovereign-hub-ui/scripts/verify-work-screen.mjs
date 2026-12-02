@@ -49,7 +49,8 @@ check("the chat view flags the empty Work task and never scrolls it away", () =>
   const view = read("components/sovereign/chat-view.tsx")
   assert.match(view, /const workHome = workspaceMode === "work" && messages\.length === 0/)
   assert.match(view, /root\.dataset\.malikWorkHome = "1"/)
-  assert.match(view, /if \(workHomeRef\.current\) return/)
+  assert.match(view, /useChatFollow\(lastUserMessageId, workHome\)/)
+  assert.match(read("components/sovereign/useChatFollow.ts"), /if \(!thread \|\| workHomeRef\.current\) return/)
   assert.match(view, /Фото · Видео · Файл · Документ · Сайт · Код · Анализ · Презентация/)
 })
 

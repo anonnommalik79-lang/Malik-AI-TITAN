@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import ts from "typescript"
+import postcss from "postcss"
 
 let failures = 0
 function check(name, fn) {
@@ -95,9 +96,12 @@ check("the composer loses its gold without being filtered", () => {
 })
 
 check("no overlay or drawer is filtered, so nothing fixed gets re-anchored", () => {
-  for (const portal of ["sources-drawer", "attachment-menu", "-backdrop", "-layer"]) {
-    assert.ok(!css.includes(portal), `filtering ${portal} would tear the overlay off the viewport`)
-  }
+  postcss.parse(css).walkDecls(/^(?:-webkit-)?(?:backdrop-)?filter$/, ({ value, parent }) => {
+    if (value.trim() === "none") return
+    for (const portal of ["sources-drawer", "attachment-menu", "-backdrop", "-layer"]) {
+      assert.ok(!parent.selector?.includes(portal), `filtering ${portal} would tear the overlay off the viewport`)
+    }
+  })
 })
 
 check("grey type is grey to the pixel, not fringed by subpixel rendering", () => {
