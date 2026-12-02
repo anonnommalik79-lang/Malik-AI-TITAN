@@ -67,6 +67,23 @@ function storage() {
   }
 }
 
+/** Release rejected object responses without reading the object into memory. */
+async function discardBody(body: unknown) {
+  if (!body || typeof body !== "object") return
+  const stream = body as { destroy?: () => void; cancel?: () => Promise<void> }
+  try {
+    if (typeof stream.destroy === "function") stream.destroy()
+    else if (typeof stream.cancel === "function") await stream.cancel()
+  } catch { /* Preserve the authoritative object validation error. */ }
+}
+
+function missingObject(error: { name?: string; Code?: string; code?: string; $metadata?: { httpStatusCode?: number } }) {
+  const code = String(error?.Code || error?.code || error?.name || "")
+  if (code === "NoSuchKey" || code === "NotFound") return true
+  // A recognized service error, such as NoSuchBucket, is not a new account.
+  return Number(error?.$metadata?.httpStatusCode) === 404 && ["", "Error", "404"].includes(code)
+}
+
 async function bodyToBuffer(body: any) {
   if (!body) return Buffer.alloc(0)
   // Prefer the streaming interface so an absent or incorrect ContentLength
@@ -88,6 +105,22 @@ async function bodyToBuffer(body: any) {
   return Buffer.concat(chunks)
 }
 
+/** Object-store SDK calls can resolve at headers; keep the same deadline
+ * active during streaming, including byte-array adapters. */
+function readBodyWithSignal(body: unknown, signal: AbortSignal) {
+  return new Promise<Buffer>((resolve, reject) => {
+    const abort = () => {
+      void discardBody(body)
+      reject(signal.reason)
+    }
+    if (signal.aborted) { abort(); return }
+    signal.addEventListener("abort", abort, { once: true })
+    void bodyToBuffer(body).then(resolve, reject).finally(() => {
+      signal.removeEventListener("abort", abort)
+    })
+  })
+}
+
 export function privateJsonStoreConfigured() {
   return durablePostgresConfigured() || Boolean(config())
 }
@@ -106,21 +139,22 @@ export async function readPrivateJson<T>(keyValue: string, options?: { throwOnRe
   const key = normalizeKey(keyValue)
 
   try {
+    const signal = AbortSignal.timeout(5000)
     const result = await target.client.send(new GetObjectCommand({
       Bucket: target.cfg.bucket,
       Key: key,
-    }), { abortSignal: AbortSignal.timeout(5000) })
+    }), { abortSignal: signal })
 
     if (typeof result.ContentLength === "number" && result.ContentLength > MAX_PRIVATE_JSON_BYTES) {
+      await discardBody(result.Body)
       throw new Error("PRIVATE_STATE_TOO_LARGE")
     }
 
-    const buffer = await bodyToBuffer(result.Body)
-    if (!buffer.length || buffer.length > MAX_PRIVATE_JSON_BYTES) return null
+    const buffer = await readBodyWithSignal(result.Body, signal)
+    if (!buffer.length) throw new Error("INVALID_PRIVATE_STATE")
     return JSON.parse(buffer.toString("utf8")) as T
   } catch (error: any) {
-    const code = String(error?.name || error?.Code || error?.code || "")
-    if (code === "NoSuchKey" || code === "NotFound" || Number(error?.$metadata?.httpStatusCode) === 404) return null
+    if (missingObject(error)) return null
     // Account history must distinguish cloud downtime from a missing object.
     // Otherwise an empty GET may cause another device to overwrite its history.
     if (options?.throwOnReadError) throw error
@@ -193,20 +227,24 @@ export async function readPrivateJsonVersioned<T>(keyValue: string): Promise<{va
   if (!target) throw new Error("PRIVATE_STATE_NOT_CONFIGURED")
   const key = normalizeKey(keyValue)
   try {
+    const signal = AbortSignal.timeout(5000)
     const result = await target.client.send(new GetObjectCommand({
       Bucket: target.cfg.bucket, Key: key,
-    }), { abortSignal: AbortSignal.timeout(5000) })
+    }), { abortSignal: signal })
     if (typeof result.ContentLength === "number" && result.ContentLength > MAX_PRIVATE_JSON_BYTES) {
+      await discardBody(result.Body)
       throw new Error("PRIVATE_STATE_TOO_LARGE")
     }
     const etag = typeof result.ETag === "string" && result.ETag ? result.ETag : null
-    if (!etag) throw new Error("PRIVATE_STATE_NO_ETAG")
-    const buffer = await bodyToBuffer(result.Body)
+    if (!etag) {
+      await discardBody(result.Body)
+      throw new Error("PRIVATE_STATE_NO_ETAG")
+    }
+    const buffer = await readBodyWithSignal(result.Body, signal)
     if (!buffer.length || buffer.length > MAX_PRIVATE_JSON_BYTES) throw new Error("INVALID_PRIVATE_STATE")
     return { value: JSON.parse(buffer.toString("utf8")) as T, etag: postgres ? null : etag }
   } catch (error: any) {
-    const code = String(error?.name || error?.Code || error?.code || "")
-    if (code === "NoSuchKey" || code === "NotFound" || Number(error?.$metadata?.httpStatusCode) === 404) {
+    if (missingObject(error)) {
       return { value: null, etag: null }
     }
     throw error
@@ -222,7 +260,13 @@ export async function writePrivateJsonConditional(
   if (durablePostgresConfigured()) {
     const key = normalizeKey(keyValue)
     try { return await writePostgresPrivateJson(key, value, previousEtag) }
-    catch { console.warn("[MALIK_PRIVATE_STATE] database conditional write unconfirmed"); return { stored: false, conflict: false } }
+    catch (error) {
+      // The account synchronization API translates this into 413. Retrying
+      // an oversized snapshot as if the database were offline cannot work.
+      if (error instanceof Error && error.message === "PRIVATE_STATE_TOO_LARGE") throw error
+      console.warn("[MALIK_PRIVATE_STATE] database conditional write unconfirmed")
+      return { stored: false, conflict: false }
+    }
   }
   const target=storage()
   if (!target) return {stored:false,conflict:false}

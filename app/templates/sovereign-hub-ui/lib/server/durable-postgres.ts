@@ -111,12 +111,14 @@ export async function readPostgresAudit(ownerHash: string) {
   const pool = await ready()
   // Fetch bounded batches to avoid a single unbounded pg result allocation.
   const found: string[] = []
-  let last: { created_at: Date; request_id: string } | undefined
+  // pg's default timestamptz parser returns a JS Date (millisecond precision).
+  // Preserve PostgreSQL's microseconds exactly so a keyset page cannot repeat.
+  let last: { cursor_time: string; request_id: string } | undefined
   for (;;) {
-    const page = await pool.query<{ encrypted_payload: string; created_at: Date; request_id: string }>(
-      `SELECT encrypted_payload, created_at, request_id FROM malik_founder_audit_v1
-       WHERE owner_hash=$1 ${last ? "AND (created_at,request_id)>($2,$3)" : ""}
-       ORDER BY created_at,request_id LIMIT 250`, last ? [ownerHash, last.created_at, last.request_id] : [ownerHash])
+    const page = await pool.query<{ encrypted_payload: string; cursor_time: string; request_id: string }>(
+      `SELECT encrypted_payload, created_at::text AS cursor_time, request_id FROM malik_founder_audit_v1
+       WHERE owner_hash=$1 ${last ? "AND (created_at,request_id)>($2::timestamptz,$3)" : ""}
+       ORDER BY created_at,request_id LIMIT 250`, last ? [ownerHash, last.cursor_time, last.request_id] : [ownerHash])
     for (const row of page.rows) {
       if (Buffer.byteLength(row.encrypted_payload) > MAX_BYTES) throw new Error("HISTORY_RECORD_TOO_LARGE")
       found.push(row.encrypted_payload)
@@ -171,7 +173,9 @@ export async function readPostgresPrivateJson<T>(key: string): Promise<{ value: 
 }
 
 export async function writePostgresPrivateJson(key: string, value: unknown, previous?: string | null) {
-  const pool = await ready(), keyHash = hash(key), payload = seal(value, keyHash), revision = randomUUID()
+  // Reject an invalid payload locally, even if the database is disconnected.
+  const keyHash = hash(key), payload = seal(value, keyHash), revision = randomUUID()
+  const pool = await ready()
   const result = previous === undefined
     ? await pool.query(`INSERT INTO malik_private_state_v1 (key_hash,encrypted_payload,revision) VALUES ($1,$2,$3)
         ON CONFLICT (key_hash) DO UPDATE SET encrypted_payload=EXCLUDED.encrypted_payload,revision=EXCLUDED.revision,updated_at=now()`, [keyHash, payload, revision])

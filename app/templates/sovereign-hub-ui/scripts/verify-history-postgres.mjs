@@ -17,7 +17,7 @@ for (const key of Object.keys(process.env)) if (sensitive.test(key)) delete proc
 process.env.FOUNDER_DATABASE_URL = "postgres://fixture:fixture@localhost/history"
 process.env.FOUNDER_HISTORY_SECRET = "test-encryption-key-".repeat(4)
 process.env.FOUNDER_HISTORY_DIRECTORY = join(temporary, "emergency-copy")
-let database = await PGlite.create(join(temporary, "postgres")), offline = false, failNextConnection = false
+let database = await PGlite.create(join(temporary, "postgres")), offline = false, failNextConnection = false, auditPagesLeft
 const poolOptions = []
 class Pool {
   constructor(options) { poolOptions.push(options) }
@@ -27,6 +27,7 @@ class Pool {
     return { query: (...args) => this.query(...args), release() {} }
   }
   async query(sql, params) {
+    if (auditPagesLeft !== undefined && sql.includes("LIMIT 250") && --auditPagesLeft < 0) throw new Error("Audit cursor did not advance")
     if (offline) throw new Error("synthetic database outage")
     if (sql.includes("pg_advisory_xact_lock")) return { rows: [], rowCount: 1 }
     const result = await database.query(sql, params)
@@ -131,6 +132,26 @@ test("closing + reopening the database disk and modules preserves chats and audi
   const reload = workTestLoader(stubs)
   assert.equal((await reload("lib/server/founder-message-log.ts").readFounderMessageLog(entry.userId)).length, 31)
   assert.equal((await reload("lib/server/account-chat-state.ts").readAccountChatState("account-1")).state.chats[0].id, "chat-1")
+})
+
+test("history paging retains full timestamp precision at a page boundary", async () => {
+  const owner = "fixture-microsecond-audit";
+  await database.query(`INSERT INTO malik_founder_audit_v1 (owner_hash,request_id,created_at,status,encrypted_payload)
+    SELECT $1, 'fixture-' || lpad(n::text, 3, '0'), '2026-01-01 00:00:00.000123+00'::timestamptz, 'success', n::text
+    FROM generate_series(1,251) n`, [owner])
+  auditPagesLeft = 2
+  try {
+    const entries = await pg.readPostgresAudit(owner)
+    assert.deepEqual(entries, Array.from({ length: 251 }, (_, i) => String(i + 1)))
+  } finally { auditPagesLeft = undefined }
+})
+
+test("oversized merged state is a size error, not a database outage or a revision change", async () => {
+  const key = "private/test/bounded.json"
+  assert.equal((await store.writePrivateJsonConditional(key, { stable: true }, null)).stored, true)
+  const previous = await store.readPrivateJsonVersioned(key)
+  await assert.rejects(store.writePrivateJsonConditional(key, { content: "a".repeat(8 * 1024 * 1024) }, previous.etag), { message: "PRIVATE_STATE_TOO_LARGE" })
+  assert.deepEqual(await store.readPrivateJsonVersioned(key), previous)
 })
 
 test("outage is not an empty history or successful durable save", async () => {
