@@ -64,7 +64,7 @@ check("every media endpoint is routed to that controller", () => {
 check("starting a chat turn does not touch it", () => {
   // beginTurn aborts the previous turn. It must only ever reach the turn
   // controller, never the media one.
-  const begin = /const beginTurn = \(\) => \{([\s\S]*?)\n    \}/.exec(runtime)?.[1] || ""
+  const begin = /const beginTurn = \(\) => \{([\s\S]*?)\n {4}\}/.exec(runtime)?.[1] || ""
   assert.ok(begin, "beginTurn must still exist")
   assert.doesNotMatch(begin, /mediaControllerRef/, "a new message must not cancel a picture")
 })
@@ -80,7 +80,7 @@ check("unmounting does not cancel it either", () => {
 })
 
 check("the stop button is the one thing that does cancel it", () => {
-  const stop = /const stopTurn = \(\) => \{([\s\S]*?)\n  \}/.exec(runtime)?.[1] || ""
+  const stop = /const stopTurn = \(\) => \{([\s\S]*?)\n {2}\}/.exec(runtime)?.[1] || ""
   assert.ok(stop, "stopTurn must still exist")
   assert.match(stop, /mediaStopRequestedRef\.current = true/)
   assert.match(stop, /media\.abort\(\)/)
@@ -95,7 +95,7 @@ console.log("\ngeneration outlives the connection that asked for it")
 check("a dropped connection does not cancel the render", () => {
   // request.signal fires when the tab closes or the phone sleeps. Handing it to
   // the generator threw away both the work and the quota already spent on it.
-  const call = /routeImageGeneration\(\{([\s\S]*?)\n    \}\)/.exec(route)?.[1] || ""
+  const call = /routeImageGeneration\(\{([\s\S]*?)\n {4}\}\)/.exec(route)?.[1] || ""
   assert.ok(call, "the generation call must still exist")
   assert.doesNotMatch(call, /signal: request\.signal/, "generation must not be tied to the client connection")
 })

@@ -127,7 +127,7 @@ const WEIGHT_HEADER = /^(?:вес|веса|weight|weights|салмақ|важн�
 const TOTAL_ROW = /^(?:итог|итого|сумма|total|score|взвешенн|барлығы|жиыны)/iu
 
 function parseNumber(cell: string) {
-  const text = stripEmphasis(String(cell || "")).replace(/\s| /gu, "").replace(",", ".")
+  const text = stripEmphasis(String(cell || "")).replace(/\s|\u00a0/gu, "").replace(",", ".")
   const fraction = /^(-?\d+(?:\.\d+)?)\/(\d+(?:\.\d+)?)$/u.exec(text)
   if (fraction) return Number(fraction[1])
   const match = /^(-?\d+(?:\.\d+)?)(%)?$/u.exec(text)

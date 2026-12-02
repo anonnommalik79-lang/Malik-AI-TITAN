@@ -30,7 +30,7 @@ export function detectDelimiter(firstLine: string) {
 
 /** RFC 4180 CSV with quotes, escaped quotes and newlines inside quotes. */
 export function parseCsv(text: string, limits = TABLE_LIMITS): string[][] {
-  const source = text.replace(/^﻿/, "")
+  const source = text.replace(/^\ufeff/, "")
   const delimiter = detectDelimiter(source.slice(0, source.indexOf("\n") >= 0 ? source.indexOf("\n") : 2_000))
   const rows: string[][] = []
   let row: string[] = []
@@ -73,13 +73,13 @@ export function parseCsv(text: string, limits = TABLE_LIMITS): string[][] {
   return rows
 }
 
-const NUMBER = /^[-+]?(?:\d{1,3}(?:[   ]\d{3})+|\d+)(?:[.,]\d+)?%?$/
+const NUMBER = /^[-+]?(?:\d{1,3}(?:[ \u00a0\u202f]\d{3})+|\d+)(?:[.,]\d+)?%?$/
 const DATE = /^(?:\d{4}-\d{2}-\d{2}(?:[T ][\d:.]+Z?)?|\d{1,2}[./]\d{1,2}[./]\d{2,4})$/
 
 export function toNumber(value: string): number | null {
   const text = String(value || "").trim().replace(/[₸$€₽£]/g, "").trim()
   if (!text || !NUMBER.test(text)) return null
-  const normalized = text.replace(/[   ]/g, "").replace("%", "").replace(",", ".")
+  const normalized = text.replace(/[ \u00a0\u202f]/g, "").replace("%", "").replace(",", ".")
   const number = Number(normalized)
   return Number.isFinite(number) ? number : null
 }

@@ -106,7 +106,7 @@ export function parseTextTree(code: string): TreeNode[] | null {
 const HEATMAP_TITLE = /(?:теплов\S*\s+карт|heat\s*-?\s*map|интенсивност|корреляц|correlation|confusion|матриц\S*\s+(?:ошибок|корреляц|путаниц|интенсивн)|жылу\s+картасы)/iu
 
 function numeric(cell: string) {
-  const text = String(cell || "").replace(/[*_\s %]/gu, "").replace(",", ".")
+  const text = String(cell || "").replace(/[*_\s\u00a0%]/gu, "").replace(",", ".")
   return /^-?\d+(?:\.\d+)?$/u.test(text) ? Number(text) : null
 }
 

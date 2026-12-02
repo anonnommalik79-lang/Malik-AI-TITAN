@@ -89,12 +89,12 @@ const reset = () => { objects.clear(); etags = 0; configured = true; beforeNextC
 console.log("\nShare links: contract")
 
 await check("input is cleaned: controls and bidi overrides go, photo metadata goes, visuals stay", async () => {
-  const result = sanitizeShareInput(input({ question: "Вопрос‮\u0007 о выручке", answer: answer + "⁦x⁩﻿" }))
+  const result = sanitizeShareInput(input({ question: "Вопрос\u202e\u0007 о выручке", answer: answer + "\u2066x\u2069﻿" }))
   assert.equal(result.ok, true)
   assert.equal(result.value.question, "Вопрос о выручке")
   assert.ok(!result.value.answer.includes("malik-photos"), "photo hints are internal")
   assert.ok(result.value.answer.includes("```malik-visual"), "interactive blocks are kept for the page")
-  assert.ok(!/[‪-‮⁦-⁩﻿]/u.test(result.value.answer))
+  assert.ok(!/[\u202a-\u202e\u2066-\u2069\ufeff]/u.test(result.value.answer))
   assert.equal(result.value.discoverable, false, "hidden from search unless asked")
 })
 
@@ -131,7 +131,7 @@ await check("title and preview text read like the answer, not like Markdown or J
   const description = shareDescription(sanitizeShareInput(input()).value.answer)
   assert.ok(description.startsWith("Итог Malik AI считает выручку."), description)
   assert.ok(description.includes("Выручка по месяцам"), "a chart is described by its title")
-  assert.ok(!/[{}#*`\[]/u.test(description), description)
+  assert.ok(!/[{}#*`[]/u.test(description), description)
   const clipped = shareDescription("слово ".repeat(100))
   assert.ok(clipped.length <= 180 && clipped.endsWith("…"))
 })

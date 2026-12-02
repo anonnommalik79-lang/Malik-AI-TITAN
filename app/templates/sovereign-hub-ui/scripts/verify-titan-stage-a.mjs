@@ -207,7 +207,7 @@ await check("«Сравни два больших документа»: both are
   assert.ok(Math.abs(a.shown - b.shown) < 6_000, `shares must be fair (${a.shown} vs ${b.shown})`)
   assert.match(result.text, /^\[MALIK_DOCUMENT_EXCERPTS\]/)
   assert.match(result.text, /Не утверждай ничего о пропущенных частях/)
-  assert.match(result.text, /\[… пропущено ≈[\d\s ]+ символов/)
+  assert.match(result.text, /\[… пропущено ≈[\d\s\u00a0]+ символов/)
 })
 
 await check("many files and long names: every file keeps its start and end, the total stays in budget", () => {

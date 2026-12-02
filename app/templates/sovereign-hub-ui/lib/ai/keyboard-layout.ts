@@ -92,7 +92,7 @@ type Token = { text: string; word: boolean }
 
 function tokenize(text: string): Token[] {
   // Layout keys that turn into Russian letters (; ' [ ] , . `) belong to the word.
-  return (text.match(/[A-Za-z;'\[\]{}:"<>,.`~]+|[^A-Za-z;'\[\]{}:"<>,.`~]+/g) || []).map((part) => ({
+  return (text.match(/[A-Za-z;'[\]{}:"<>,.`~]+|[^A-Za-z;'[\]{}:"<>,.`~]+/g) || []).map((part) => ({
     text: part,
     word: /[A-Za-z]/.test(part),
   }))
@@ -134,7 +134,7 @@ export function fixWrongKeyboardLayout(input: string): LayoutFix | null {
     if (core.length < 2) continue
     if (keepsLatin(core)) { english += 1; decisions.set(token, false); continue }
     const cyr = convertWord(core)
-    const layoutKeys = /[;'\[\]{}:"<>`~]|[A-Za-z][,.][A-Za-z]/.test(core)
+    const layoutKeys = /[;'[\]{}:"<>`~]|[A-Za-z][,.][A-Za-z]/.test(core)
     const common = RU_COMMON.has(cyr.toLowerCase()) ? 0.6 : 0
     const ru = pairScore(cyr, RU_PAIRS) + (RU_VOWELS.test(cyr) || common ? 0.1 : -0.4) - (impossibleRussian(cyr) ? 0.6 : 0) + (mixed ? 0.15 : 0) + common
     const en = pairScore(core, EN_PAIRS) + (EN_VOWELS.test(core) ? 0.05 : -0.4) - (layoutKeys ? 0.5 : 0)

@@ -169,7 +169,7 @@ await check("a file that contains ``` can never break the document's fences", as
   assert.match(digest.markdown, /## Файлы\n\n### README\.md\n\n````markdown\nПример:\n```js/u)
   assert.match(digest.markdown, /\n````\n/u)
   assert.match(digest.markdown, /# Папка «app»/u)
-  assert.match(digest.markdown, /## Структура\n\n```\napp\/\n  README\.md\n```/u)
+  assert.match(digest.markdown, /## Структура\n\n```\napp\/\n {2}README\.md\n```/u)
 })
 
 await check("the document keeps to its budget and lists what did not fit", async () => {

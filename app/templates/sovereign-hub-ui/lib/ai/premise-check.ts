@@ -82,7 +82,7 @@ export function evidenceDigest(sources: readonly DigestSource[], limit = 3): str
   for (const source of sources) {
     const url = canonicalEvidenceUrl(source.url)
     if (!url || seen.has(url)) continue
-    const title = String(source.title || "").replace(/[\[\]\n]+/g, " ").trim().slice(0, 110)
+    const title = String(source.title || "").replace(/[[\]\n]+/g, " ").trim().slice(0, 110)
     const snippet = String(source.snippet || "").replace(/\s+/g, " ").trim().slice(0, 220)
     if (!title && !snippet) continue
     seen.add(url)

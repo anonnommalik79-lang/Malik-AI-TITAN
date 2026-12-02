@@ -242,7 +242,7 @@ check("cleanup removes hidden thought without flattening Markdown", () => {
   assert.ok(!clean.includes("private"))
   assert.match(clean, /^# Заголовок/m)
   assert.match(clean, /^- пункт/m)
-  assert.match(clean, /```ts\n  const value = 1\n```/)
+  assert.match(clean, /```ts\n {2}const value = 1\n```/)
 })
 
 console.log("\nanswers shaped like the question, not like a word count")
