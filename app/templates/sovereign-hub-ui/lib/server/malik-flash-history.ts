@@ -123,9 +123,9 @@ export async function saveFlashTurn(userId: string, turn: FlashTurnInput, result
       const previousMedia = Array.isArray(current?.flashMediaIds) ? current.flashMediaIds : []
       const mediaIds = [...new Set([...previousMedia, ...(result.mediaIds || [])])]
       enforceFlashMediaLimit(0, mediaIds.length)
-      const upsert = (id: string, value: FlashTranscriptMessage & Record<string, unknown>) => {
+      const upsert = (id: string, value: FlashTranscriptMessage & Record<string, unknown>, insertAt = messages.length) => {
         const index = messages.findIndex(item => item?.id === id)
-        if (index < 0) messages.push(value)
+        if (index < 0) messages.splice(insertAt, 0, value)
         else messages[index] = { ...messages[index], ...value }
       }
       // IDs are only a reconciliation hint. A client cannot repurpose a
@@ -149,7 +149,9 @@ export async function saveFlashTurn(userId: string, turn: FlashTurnInput, result
         isStreaming: false, modelId: "malik-flash", answerProvider: result.provider, answerModel: result.model, flashServerSaved: true,
         ...(result.sources.length ? { research: { status: "done", usedWeb: true, sources: result.sources, steps: [], startedAt: Date.parse(result.startedAt), webSourceCount: result.sources.length } } : {}),
         ...(result.generatedMedia ? { generatedMedia: result.generatedMedia } : {}),
-      })
+      // An account sync can already have saved the question and newer turns,
+      // without this response's placeholder. Restore the pair in place.
+      }, existingUserIndex < 0 ? messages.length : existingUserIndex + 1)
       const next = {
         ...current, id: turn.chatId, kind: current?.kind || "chat",
         title: current?.title || result.question.slice(0, 84), timestamp: current?.timestamp || result.startedAt,

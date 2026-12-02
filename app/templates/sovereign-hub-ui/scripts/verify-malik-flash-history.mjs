@@ -62,6 +62,37 @@ test("completed transcripts survive reload, preserve chronological order and rem
   assert.equal(await reader.canReadFlashAsset(users.alice.userId, "account-chat", "f".repeat(32)), false)
 })
 
+test("a late Flash answer is restored beside its own question, not another device's turn", async () => {
+  globalThis.__malikStoreConfigured = true
+  const chatId = "flash-overlapping-turns"
+  const put = (api, messages) => api.PUT(new Request("https://malik.test/api/chat/state", {
+    method: "PUT", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ state: { activeChatId: chatId, chats: [{ id: chatId, messages }] } }),
+  }))
+  const question = { id: "q10", role: "user", content: "First question", timestamp: created }
+  const nextQuestion = { id: "q11", role: "user", content: "Other device question", timestamp: created }
+  const nextAnswer = { id: "a11", role: "assistant", content: "Other device answer", timestamp: created }
+  const load = loadFixture()
+  const api = load("app/api/chat/state/route.ts")
+  const history = load("lib/server/malik-flash-history.ts")
+  assert.equal((await put(api, [question, nextQuestion, nextAnswer])).status, 200)
+  const turn = history.flashTurnInput(input(chatId, 10))
+  const result = { question: question.content, answer: "First answer", provider: "fixture-flash",
+    model: "fixture-model", sources: [], browserConversation: false, startedAt: created, completedAt: created }
+  await history.saveFlashTurn(users.alice.userId, turn, result)
+  // A stale tab can sync after the server has accepted the completed response.
+  assert.equal((await put(api, [question, nextQuestion, nextAnswer])).status, 200)
+  const reloaded = loadFixture()("app/api/chat/state/route.ts")
+  const response = await reloaded.GET(new Request("https://malik.test/api/chat/state"))
+  assert.equal(response.status, 200)
+  const { state } = await response.json()
+  const restored = state.chats.find(chat => chat.id === chatId)
+  assert.deepEqual(restored.messages.map(message => message.id), ["q10", "a10", "q11", "a11"])
+  assert.equal(restored.messages[1].content, result.answer)
+  assert.deepEqual(state.messages, restored.messages)
+  await history.saveFlashTurn(users.alice.userId, turn, result)
+})
+
 test("image receipts survive refresh, retain source lineage and honor authenticated deletion", async t => {
   globalThis.__malikStoreConfigured = true
   const restore = new Map(["NEXT_PUBLIC_MALIK_FLASH_PREVIEW", "NEXT_PUBLIC_MALIK_FLASH_BROWSER", "MALIK_FLASH_ISOLATED_WORKER", "MALIK_FLASH_WORKER_URL", "MALIK_FLASH_WORKER_SECRET"].map(key => [key, process.env[key]]))
