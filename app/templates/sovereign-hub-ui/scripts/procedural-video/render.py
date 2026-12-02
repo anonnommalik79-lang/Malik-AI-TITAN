@@ -13,6 +13,7 @@ import imageio_ffmpeg
 
 from motion_draw import FONT, disc, ellipse, glow, line, paint, rect, rgb, ring, text, wrap
 from motion_fx import EFFECTS, ton_frame
+from motion_shots import SHOTS
 
 W,H=720,1280
 # Free Render has 0.15 vCPU; budget the number and size of drawn frames.
@@ -217,22 +218,17 @@ def frame(surface, scene, idx, t, u, transition=0, art_only=False):
         for j, row in enumerate(wrap(scene["caption"], 24)):
             text(c, row, W / 2, 1057 + j * 48, 44)
     else:
-        if kind == "football":
-            football(c, t, u, 11, shot)
+        if kind in SHOTS:
+            SHOTS[kind](c, t, u, shot)
         elif kind == "ad":
             product_shot(c, t, u, shot)
-        elif kind == "wave":
-            for i in range(7):
-                line(c, 75, 390 + i * 70, 645, 390 + i * 70, "293F59", 215, 2)
-            for i in range(9):
-                line(c, 75 + i * 71, 390, 75 + i * 71, 810, "293F59", 215, 2)
-            wave_trace(c, 360, 600, 570, 155 + 65 * shot, "74E6FF", 255, t * 2)
         else:
             c.save()
             scale_around(c, 1 + .12 * shot + .05 * u, W / 2, 580)
             space(c, t, u, kind, 11)
             c.restore()
-        text(c, scene["caption"], W / 2, 1050, 46)
+        if not art_only:
+            text(c, scene["caption"], W / 2, 1050, 46)
     if transition:
         style = scene.get("transition", "fade")
         if style == "wipe":
@@ -279,7 +275,8 @@ def event(stage):
 
 def inspect_frames(surface, scenes, times, preview):
     event("executing")
-    previous_art = None
+    previous_art = []
+    motions = []
     for idx, scene in enumerate(scenes):
         start, stop = times[idx:idx + 2]
         try:
@@ -290,16 +287,22 @@ def inspect_frames(surface, scenes, times, preview):
         meaningful = any(np.any(sample.std(axis=(0, 1)) > 2.5) for sample in samples)
         if not meaningful:
             raise ValueError(f"MOTION_SCENE: shot {idx + 1} is visually blank")
-        if scene["kind"] in {"storyboard", "ton"}:
-            # Measure the pictures with the captions removed.
+        if scene["kind"] == "storyboard" or scene.get("shot") is not None:
+            # Sample real artwork with titles removed. Compare every prior shot,
+            # including non-adjacent repeats; never accept a text-only change.
             art = np.stack(samples).astype(np.int16)
-            comparable = previous_art is not None and np.mean(np.abs(previous_art - art)) < 3
-            if comparable:
+            if any(np.mean(np.abs(earlier - art)) < 3 for earlier in previous_art):
                 raise ValueError(f"MOTION_SCENE: shot {idx + 1} repeats the previous composition. Change the subject framing or action, not just the caption")
-            previous_art = art
+            previous_art.append(art)
+            motions.append(float(max(np.mean(np.abs(art[1] - art[0])),
+                                     np.mean(np.abs(art[2] - art[1])))))
         if idx == 0:
             frame(surface, scene, idx, (start + stop) / 2, .5)
             surface.makeImageSnapshot().save(str(preview), skia.kPNG)
+    # A short establishing still is allowed; a whole slideshow of title changes
+    # is not. Measure motion across the actual art, rather than text or fades.
+    if motions and max(motions) < .35:
+        raise ValueError("MOTION_SCENE: shot 1 has no visible artwork motion. Animate subjects, camera or effects, not just text")
     event("preview")
 
 

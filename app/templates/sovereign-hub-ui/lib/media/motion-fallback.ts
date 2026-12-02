@@ -78,7 +78,7 @@ export function localMotionProgram(prompt: string) {
       caption: shot === 1 && product ? product : caption,
       kind,
       shot,
-      ...(subject === "ton" ? { transition: shotTransitions[shot] } : {}),
+      transition: subject === "ton" ? shotTransitions[shot] : (["fade", "cut", "wipe"] as const)[shot % 3],
       ...(subject === "ton" && shot === 4 ? { labels: scaleLabels[lang] } : {}),
     })),
   }

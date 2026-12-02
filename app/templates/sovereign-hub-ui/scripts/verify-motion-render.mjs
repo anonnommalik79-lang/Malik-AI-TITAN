@@ -152,6 +152,17 @@ try {
   release()
   console.log("PASS queue waits behind CPU lock, deduplicates, isolates owners and cancels")
 
+  const staticArt = join(scratch, "static-art.json")
+  await writeFile(staticArt, JSON.stringify({
+    duration: 4,
+    scenes: [{ ...scene, objects: [circle, { ...title, toX: .8 }] }],
+  }))
+  assert.throws(() => execFileSync(resolve(".malik-motion/bin/python"), [
+    resolve("scripts/procedural-video/render.py"), staticArt, join(scratch, "static-art.mp4"),
+  ], { stdio: ["ignore", "pipe", "pipe"] }),
+  error => /no visible artwork motion/.test(String(error.stderr)))
+  console.log("PASS visual QA rejects a still image even when its text moves")
+
   const results = []
   for (const [name, prompt, seconds] of cases) {
     const intent = resolveCodeVideo(prompt)
@@ -207,6 +218,20 @@ try {
         }
       }
       console.log("PASS TON 618 has six visibly distinct compositions above the title area")
+    }
+    if (["magnetar", "football", "sine-wave", "aurora-ad"].includes(name)) {
+      const shots = Array.from({ length: 3 }, (_, shot) => execFileSync("ffmpeg", [
+        "-v", "error", "-ss", String((shot + .5) * seconds / 3), "-i", file,
+        "-frames:v", "1", "-vf", "crop=iw:ih*0.74:0:0,scale=48:64,format=gray",
+        "-f", "rawvideo", "-",
+      ]))
+      for (let i = 1; i < shots.length; i++) {
+        for (const earlier of shots.slice(0, i)) {
+          const difference = shots[i].reduce((sum, value, index) => sum + Math.abs(value - earlier[index]), 0) / earlier.length
+          assert.ok(difference > 3, name + ": repeated composition in shot " + (i + 1))
+        }
+      }
+      console.log("PASS", name, "distinct visual shots")
     }
     assert.equal(video.codec_name, "h264")
     assert.equal(audio.codec_name, "aac")
