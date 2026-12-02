@@ -70,7 +70,7 @@ async function inspectKey(base: string, source: string, key: string): Promise<Ke
         listed: false,
         models: [],
         status: response.status,
-        detail: String(payload?.error?.message || `HTTP ${response.status}`).replace(/AIza[0-9A-Za-z_\-]{10,}/g, "[key]").slice(0, 200),
+        detail: String(payload?.error?.message || `HTTP ${response.status}`).replace(/AIza[0-9A-Za-z_-]{10,}/g, "[key]").slice(0, 200),
       }
     }
     const visible = new Set<string>(

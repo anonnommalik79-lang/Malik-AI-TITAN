@@ -226,7 +226,7 @@ function localText(attachment: MalikMultimodalAttachment) {
 
   const data = decodeBase64(attachment)
   if (!data) return ""
-  return data.toString("utf8").replace(/\u0000/g, "").slice(0, MAX_FILE_READ_CHARS)
+  return data.toString("utf8").replaceAll("\u0000", "").slice(0, MAX_FILE_READ_CHARS)
 }
 
 function attachmentLabel(attachment: MalikMultimodalAttachment, index: number) {
@@ -502,6 +502,7 @@ export async function routeMalikAttachments(input: {
       const blockedKinds = [...new Set(remaining.map((item) => binaryKind(item)).filter(Boolean))]
       throw new Error(
         `Не удалось прочитать вложение (${blockedKinds.join(", ") || "file"}). Основной мультимодальный маршрут и резерв сейчас недоступны.`,
+        { cause: geminiError },
       )
     }
   }

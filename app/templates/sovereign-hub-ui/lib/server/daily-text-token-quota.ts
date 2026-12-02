@@ -93,7 +93,7 @@ function withQuotaLock<T>(userId: string, action: () => T): T {
     try {
       fd = openSync(lock, "wx", 0o600)
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw new Error("DAILY_TEXT_QUOTA_STORAGE_UNAVAILABLE")
+      if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw new Error("DAILY_TEXT_QUOTA_STORAGE_UNAVAILABLE", { cause: error })
       // Only remove a stale lock when the original process is confirmed gone.
       try {
         const ownerPid = Number(readFileSync(lock, "utf8"))

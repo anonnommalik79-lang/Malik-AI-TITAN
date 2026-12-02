@@ -12,6 +12,7 @@ import { reactQaBundle, reactQaRuntime } from "./qa-react-bundle.mjs"
 const require = createRequire(import.meta.url)
 const playwright = require(process.env.MALIK_QA_PLAYWRIGHT_PATH || "playwright")
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "malik-founder-browser-"))
+if (!path.resolve(temporary).startsWith(path.resolve(os.tmpdir()) + path.sep)) throw new Error("Unsafe fixture cleanup")
 const savedEnv = { ...process.env }
 for (const key of Object.keys(process.env)) if (/^(FOUNDER_HISTORY_|FOUNDER_DATABASE_URL$|DATABASE_URL$|PRIVATE_STATE_|MEDIA_STORAGE_|AWS_|R2_|CLOUDFLARE_R2_|S3_BUCKET$|STORAGE_BUCKET$)/.test(key)) delete process.env[key]
 Object.assign(process.env, { WORKOS_COOKIE_PASSWORD: "offline-founder-browser-".repeat(3), WORKOS_API_KEY: "fixture", MALIK_OWNER_EMAIL: "owner@example.test" })
@@ -112,7 +113,6 @@ try {
   server.closeAllConnections(); await new Promise(resolve => server.close(resolve))
   for (const key of Object.keys(process.env)) if (!(key in savedEnv)) delete process.env[key]
   Object.assign(process.env, savedEnv)
-  if (!path.resolve(temporary).startsWith(path.resolve(os.tmpdir()) + path.sep)) throw new Error("Unsafe fixture cleanup")
   fs.rmSync(temporary, { recursive: true, force: true })
 }
 console.log(`${passed}/4 browser flows PASS; fixture auth/directory/model, not live WorkOS or production deployment`)

@@ -247,7 +247,6 @@ export async function runHiddenGeminiMultimodal(input: {
         usage: result.usage,
       }
     } catch (interactionError) {
-      lastError = interactionError
       console.warn("[MALIK_MULTIMODAL] Gemini Interactions failed", model, interactionError instanceof Error ? interactionError.message : String(interactionError))
       try {
         const result = await callGeminiGenerateContent({

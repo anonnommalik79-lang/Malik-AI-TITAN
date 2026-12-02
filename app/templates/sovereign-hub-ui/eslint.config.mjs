@@ -1,7 +1,20 @@
+import { createHash } from "node:crypto";
+import { readFileSync } from "node:fs";
+import { Script } from "node:vm";
 import js from "@eslint/js";
 import globals from "globals";
 import reactHooks from "eslint-plugin-react-hooks";
 import tseslint from "typescript-eslint";
+
+// Lucide is upstream UMD, not first-party source. Validate the exact pinned bytes
+// and its JavaScript syntax without asking the TypeScript parser to walk the minified AST.
+const lucideBundle = "public/work-preview/lucide-react-0.564.0.min.js";
+const lucideBytes = readFileSync(new URL(lucideBundle, import.meta.url));
+const lucideSha256 = "19538ec766c2c4000bdbd2493c13f15aeebed114a1d53c764621e0f39a3f06d1";
+if (createHash("sha256").update(lucideBytes).digest("hex") !== lucideSha256) {
+  throw new Error(`Work preview vendor integrity check failed: ${lucideBundle}`);
+}
+new Script(lucideBytes.toString("utf8"), { filename: lucideBundle });
 
 export default [
   {
@@ -14,9 +27,10 @@ export default [
       "node_modules/**",
       "out/**",
       "coverage/**",
-      // Pinned third-party production bundles; lint first-party source, not React's minified distribution.
+      // Pinned third-party production bundles are not first-party lint targets.
       "public/work-preview/react-18.3.1.production.min.js",
       "public/work-preview/react-dom-18.3.1.production.min.js",
+      lucideBundle,
       "*.config.*.backup-*",
       "**/*.backup-*",
       "**/*.bak",

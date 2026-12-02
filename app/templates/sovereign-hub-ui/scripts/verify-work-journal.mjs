@@ -52,7 +52,15 @@ await check("reload during execution restores persisted journal and reconnects b
   try {
     const deadline = Date.now() + 3000
     let saved
-    do { saved = await store.getFlow(owner.userId, flow.id); if (saved?.events.some(event => event.type === "tool.started")) break; if (Date.now() > deadline) throw Error("Tool never started"); await new Promise(resolve => setTimeout(resolve, 5)) } while (true)
+    let started
+    do {
+      saved = await store.getFlow(owner.userId, flow.id)
+      started = saved?.events.some(event => event.type === "tool.started")
+      if (!started) {
+        if (Date.now() > deadline) throw Error("Tool never started")
+        await new Promise(resolve => setTimeout(resolve, 5))
+      }
+    } while (!started)
     for (let reconnect = 0; reconnect < 2; reconnect++) {
       store.configureOsBackend(backend)
       const response = await stream(new Request(`http://qa.invalid/api/os/flows/${flow.id}/events`), { params: Promise.resolve({ id: flow.id }) })

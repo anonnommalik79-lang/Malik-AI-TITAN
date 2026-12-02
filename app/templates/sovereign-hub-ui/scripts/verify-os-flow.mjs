@@ -178,12 +178,11 @@ await check("the showcase goal runs end to end, in dependency order, in parallel
   store.configureOsBackend(store.memoryBackend())
   const deps = makeDeps()
   const seen = []
-  let subscribed = null
   const { flow, created } = await executor.startFlow({ owner: OWNER, goal: SHOWCASE, clientRequestId: "req-1", deps })
-  subscribed = events.subscribe(flow.id, (event) => seen.push(event))
+  const unsubscribe = events.subscribe(flow.id, (event) => seen.push(event))
   assert.equal(created, true)
   const done = await waitDone(flow.id)
-  subscribed()
+  unsubscribe()
   assert.equal(done.status, "completed", JSON.stringify(done.tasks.map((t) => [t.label, t.status, t.error?.message])))
   for (const task of done.tasks) {
     assert.equal(task.status, "completed", task.label)

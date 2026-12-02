@@ -29,7 +29,7 @@ export const VISUAL_LIMITS = {
 
 // Built from an ASCII string so no invisible characters live in the source.
 // Includes bidi overrides (U+202A-U+202E, U+2066-U+2069), which can make text read backwards.
-export const CONTROL_CHARS = new RegExp("[\\u0000-\\u001f\\u007f-\\u009f\\u200b-\\u200f\\u2028-\\u202e\\u2060-\\u2069\\ufeff]", "gu")
+export const CONTROL_CHARS = /[\p{Cc}\u200b-\u200f\u2028-\u202e\u2060-\u2069\ufeff]/gu
 
 export function isVisualEngineType(value: unknown): value is VisualEngineType {
   return typeof value === "string" && (VISUAL_ENGINE_TYPES as readonly string[]).includes(value)

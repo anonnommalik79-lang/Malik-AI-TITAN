@@ -33,7 +33,7 @@ function redactCredentialLikeText(value: unknown) {
   return String(value ?? "")
     .replace(/\bsk-(?:proj-)?[a-z0-9_-]{12,}\b/gi, "sk-[REDACTED]")
     .replace(/\bgh[pousr]_[a-z0-9]{20,}\b/gi, "gh_[REDACTED]")
-    .replace(/\b(Bearer\s+)[a-z0-9._~+\/-]{20,}/gi, "$1[REDACTED]")
+    .replace(/\b(Bearer\s+)[a-z0-9._~+/-]{20,}/gi, "$1[REDACTED]")
     .replace(/((?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|token|secret|password|пароль|секрет|ключ)\s*[:=]\s*)[^\s,;]+/gi, "$1[REDACTED]")
 }
 

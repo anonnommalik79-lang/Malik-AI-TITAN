@@ -41,7 +41,7 @@ export async function POST(req: Request) {
   const theme=input?.theme
   const seconds=input?.seconds
   const title=typeof input?.title==="string"?input.title.trim():""
-  if(typeof theme!=="string"||!themes.has(theme)||!(seconds===5||seconds===10)||!title||title.length>64||/[\u0000-\u001f]/.test(title)) return json("Выберите сцену, длительность 5 или 10 секунд и заголовок до 64 символов.",400)
+  if(typeof theme!=="string"||!themes.has(theme)||!(seconds===5||seconds===10)||!title||title.length>64||/(?![\u007f-\u009f])\p{Cc}/u.test(title)) return json("Выберите сцену, длительность 5 или 10 секунд и заголовок до 64 символов.",400)
   const motion=await motionRuntime("legacy")
   if(!motion) return json("Skia недоступен на этом сервере. Используйте Render с установленным CPU-движком.",503)
   const day=new Date().toISOString().slice(0,10)

@@ -18,7 +18,7 @@ export async function POST(request: Request, context: RouteContext) {
     const project = await getProject(owner.userId, id)
     if (!project) throw new OsToolError("NOT_FOUND", "Проект не найден.", { retryable: false })
     const body = await readJsonBodyLimited<Record<string, unknown>>(request, 160 * 1024)
-    const name = String(body.name || "").replace(/[\\/\x00-\x1f]/g, "").slice(0, 120)
+    const name = String(body.name || "").replace(/[\\/]|(?![\u007f-\u009f])\p{Cc}/gu, "").slice(0, 120)
     const content = typeof body.content === "string" ? body.content : ""
     const source = String(body.source || "").slice(0, 20)
     const target = String(body.target || "").slice(0, 20)
