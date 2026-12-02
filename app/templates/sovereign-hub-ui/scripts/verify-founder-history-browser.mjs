@@ -39,8 +39,10 @@ modules["@/lib/auth/client-session"] = "module.exports={getStoredAuthSnapshot:()
 const mainView = bundle("app/founder/history/FounderHistoryClient.tsx")
 const legacyView = bundle("components/sovereign/FounderMessageHistoryRuntime.tsx")
 const boot = `${reactQaRuntime(modules)}require('react-dom/client').createRoot(document.getElementById('root')).render(React.createElement(require(location.pathname==='/legacy'?${JSON.stringify(legacyView)}:${JSON.stringify(mainView)}).default));`.replace(/<\/script/giu, "<\\/script")
-const cssDirectory = path.join(process.cwd(), ".next/static/css")
-const cssFiles = fs.readdirSync(cssDirectory).filter(file => file.endsWith(".css")).map(file => fs.readFileSync(path.join(cssDirectory, file), "utf8"))
+const cssFiles = [".next/static/css", ".next/static/chunks"].flatMap(directory => {
+  if (!fs.existsSync(directory)) return []
+  return fs.readdirSync(directory).filter(file => file.endsWith(".css")).map(file => fs.readFileSync(path.join(directory, file), "utf8"))
+})
 const css = cssFiles.find(text => text.includes("@layer utilities"))
 assert.ok(css, "Build CSS is required for real layout QA")
 const server = http.createServer(async (req, res) => {
@@ -66,6 +68,8 @@ let passed = 0
 try {
   browser = await playwright.chromium.launch({ headless: true, ...(process.env.MALIK_QA_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MALIK_QA_CHROMIUM_EXECUTABLE } : {}) })
   for (const [width, height] of [[1440, 1000], [320, 720], [390, 844], [430, 932]]) {
+    const pendingId = `pending-${width}`, pendingText = `Pending request ${width}`
+    await store.appendFounderMessage({ id: pendingId, userId: users[0].email, source: "chat", userText: pendingText, status: "pending" })
     const page = await browser.newPage({ viewport: { width, height } }), errors = []
     page.on("pageerror", error => errors.push(error.message))
     await page.clock.install()
@@ -86,9 +90,9 @@ try {
     await page.getByText("Alpha verified answer password=[REDACTED]", { exact: true }).filter({ visible: true }).waitFor()
     assert.doesNotMatch(await page.locator("body").innerText(), /Discarded draft|hidden123|Beta request/)
     assert.match(await page.locator("body").innerText(), /временном диске/)
-    if (!mobile) await page.getByRole("button").filter({ hasText: "Pending request" }).click()
+    if (!mobile) await page.getByRole("button").filter({ hasText: pendingText }).click()
     const completeText = `Pending completed ${width}`
-    await store.appendFounderMessage({ id: "pending-1", userId: users[0].email, source: "chat", userText: "Pending request", assistantText: completeText, status: "success" })
+    await store.appendFounderMessage({ id: pendingId, userId: users[0].email, source: "chat", userText: pendingText, assistantText: completeText, status: "success" })
     await page.clock.runFor(120_100)
     await page.getByText(completeText, { exact: true }).filter({ visible: true }).waitFor()
     if (!mobile) await page.getByRole("button").filter({ hasText: "Alpha request" }).click()
@@ -98,6 +102,7 @@ try {
     await page.getByRole("button", { name: "История сообщений пользователей", exact: true }).click()
     await page.locator("aside").getByRole("button").filter({ hasText: "alpha@example.test" }).click()
     await page.getByText("Alpha verified answer password=[REDACTED]", { exact: true }).waitFor()
+    if (width <= 768) await page.getByRole("button", { name: "← Все пользователи", exact: true }).click()
     await page.locator("aside").getByRole("button").filter({ hasText: "beta@example.test" }).click()
     await page.getByText("Beta answer", { exact: true }).waitFor()
     assert.equal(await page.getByText("Alpha request", { exact: true }).count(), 0)
