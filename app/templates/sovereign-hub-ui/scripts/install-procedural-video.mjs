@@ -26,5 +26,10 @@ if(!probe()){
  }
  if(!probe())unavailable("Skia import or CPU drawing still fails after GL extraction");
 }
+// Do not mark a broken renderer ready or ship a new build that only imports Skia.
+if(run(python,["scripts/procedural-video/verify_cinematic.py"],{env:{...env,OPENBLAS_NUM_THREADS:"1",OMP_NUM_THREADS:"1"}}).status!==0){
+  console.error("Malik Motion cinematic release gate failed");
+  process.exit(1);
+}
 writeFileSync(join(root,"ready"),"skia-runtime-v1\n");
 console.log("Malik Motion Skia runtime verified");

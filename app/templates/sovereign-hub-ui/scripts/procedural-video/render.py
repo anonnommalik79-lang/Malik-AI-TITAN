@@ -99,6 +99,29 @@ def product_shot(c, t, u, shot):
     backdrop, accent = palette[shot]
     c.clear(rgb(backdrop))
     y = 600 + 30 * math.sin(t * 2)
+    if shot == 1:
+        # Macro product detail: the circular emblem and material fill the frame.
+        c.save()
+        c.translate(360, 590)
+        c.rotate(15 * math.sin(t * .7))
+        rect(c, -340, -420, 680, 840, "100B27")
+        glow(c, 0, 0, 310, accent, 170)
+        for radius in (190, 155, 112):
+            ring(c, 0, 0, radius, accent, 210, 4)
+        c.rotate(t * 28)
+        for j in range(12):
+            a = j * TAU / 12
+            line(c, 125 * math.cos(a), 125 * math.sin(a), 175 * math.cos(a), 175 * math.sin(a), "F6EAFF", 215, 5)
+        disc(c, 0, 0, 80 + 5 * math.sin(t * 2), "E3CCFF")
+        c.restore()
+        return
+    if shot == 2:
+        # Hero reveal: silhouette on a pedestal, rays and a moving spotlight.
+        for j in range(7):
+            x = 360 + (j - 3) * 94
+            line(c, x, 155, 360, 910, accent, 85, 8)
+        rect(c, 80, 890, 560, 85, "0B2820")
+        ellipse(c, 360, 890, 280, 47, accent, 165)
     glow(c, W / 2, y, 330, accent, 170)
     ellipse(c, W / 2, y + 176, 158, 26, "030609", 185)
     c.save()
