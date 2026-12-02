@@ -376,6 +376,31 @@ await check("a continuation that restarts far back does not duplicate the answer
   assert.equal(result.incomplete, undefined, "a finished answer is not marked incomplete")
 })
 
+await check("a divergent replay cannot mix an old draft into the saved answer", async () => {
+  const shared = "Первый раздел описывает наблюдения, измеренные двумя независимыми способами. ".repeat(3)
+  const previous = shared + "Второй раздел содержит уже проверенные вычисления.\n"
+  const bad = shared + "Второй раздел: старую версию нужно заменить.\n"
+  const good = "Третий раздел приводит итог и завершает ответ."
+  for (const parts of [[bad], words(bad)]) {
+    let calls = 0
+    let visible = ""
+    const fetcher = async () => {
+      const chunks = ++calls === 1 ? parts : [good]
+      return new Response(sse([...chunks.map(w => openaiChunk(w)), openaiChunk("", "stop")], { delay: 0 }), {
+        headers: { "content-type": "text/event-stream" },
+      })
+    }
+    const result = await engine.runMalikMax({
+      prompt: "Напиши подробный отчёт.", systemPrompt: "Finish.", maxTokens: 4000,
+      resumeFrom: previous, emitResumedPrefix: false, onToken: chunk => { visible += chunk },
+    }, { fetcher, lanes: [lane("divergent-replay")] })
+    assert.equal(visible, good, "do not stream any part of a divergent restart")
+    assert.equal(result.content, previous + good)
+    assert.equal(result.incomplete, undefined)
+    assert.equal(calls, 2)
+  }
+})
+
 await check("an answer that never gets past its length limit is marked incomplete", async () => {
   let text = ""
   const result = await engine.runMalikMax(

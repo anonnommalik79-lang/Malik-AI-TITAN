@@ -7,6 +7,7 @@
 // bound, including a restart from the beginning of a long previous answer.
 const MAX_REPLAY_WINDOW = 1_500_000
 const MAX_CANDIDATES = 128
+const MIN_DIVERGENT_REPLAY = 96
 
 /** Exact longest suffix/prefix match in linear time (KMP). */
 export function trimSuffixPrefix(previous: string, next: string) {
@@ -49,6 +50,8 @@ export function createContinuationFilter(
   let candidates: number[] | null = null
   let compared = 0
   let nextProbe = probe
+  let divergentReplay = 0
+  let rejecting = false
 
   const release = (output: string, repeated: number) => {
     decided = true
@@ -57,9 +60,20 @@ export function createContinuationFilter(
     candidates = null
     if (output) emit(output)
   }
+  const rejectReplay = () => {
+    rejecting = true
+    release("", pending.length)
+  }
   const releaseAtSeam = () => {
     const trimmed = trimSuffixPrefix(tail, pending)
-    release(trimmed, pending.length - trimmed.length)
+    const matched = pending.length - trimmed.length
+    // A long interior replay that rewrites what came next is a new draft,
+    // not a continuation. A full match through the seam still wins.
+    if (divergentReplay >= MIN_DIVERGENT_REPLAY && divergentReplay > matched) {
+      rejectReplay()
+    } else {
+      release(trimmed, matched)
+    }
   }
 
   const evaluate = (final: boolean) => {
@@ -72,38 +86,45 @@ export function createContinuationFilter(
         releaseAtSeam()
         return
       }
+      const prefix = pending.slice(0, nextProbe)
       const matches: number[] = []
-      for (let at = tail.indexOf(pending); at >= 0; at = tail.indexOf(pending, at + 1)) {
-        if (at + pending.length < tail.length) matches.push(at)
-        if (matches.length > MAX_CANDIDATES) {
-          // Highly periodic text: grow the probe geometrically instead of
-          // maintaining thousands of positions on each individual token.
-          if (final) { release("", pending.length); return }
-          nextProbe = Math.min(tail.length + 1, Math.max(pending.length + 1, pending.length * 2))
-          return
-        }
+      for (let at = tail.indexOf(prefix); at >= 0; at = tail.indexOf(prefix, at + 1)) {
+        if (at + prefix.length < tail.length) matches.push(at)
+        if (matches.length > MAX_CANDIDATES) break
+      }
+      if (matches.length > MAX_CANDIDATES) {
+        // Grow the bounded search independently of upstream chunk boundaries.
+        if (prefix.length === pending.length && final) { rejectReplay(); return }
+        nextProbe = Math.min(tail.length + 1, nextProbe * 2)
+        evaluate(final)
+        return
       }
       candidates = matches
-      compared = pending.length
-    } else {
-      // Compare only newly arrived text. A suffix that ended early must not
-      // win while a longer matching replay remains possible.
-      const extra = pending.slice(compared)
+      compared = prefix.length
+    }
+    // Only compare new characters, but record the length matched before a
+    // mismatch, even if the provider delivered the entire answer at once.
+    if (pending.length > compared) {
+      const length = pending.length
       candidates = candidates.filter(at => {
-        const left = tail.length - at - compared
-        return left > extra.length && tail.startsWith(extra, at + compared)
+        const end = Math.min(length, tail.length - at)
+        let i = compared
+        while (i < end && pending[i] === tail[at + i]) i++
+        if (i < end) divergentReplay = Math.max(divergentReplay, i)
+        return i === length && i < tail.length - at
       })
-      compared = pending.length
+      compared = length
     }
     if (!candidates.length) { releaseAtSeam(); return }
     // An entire continuation that only repeated an interior portion made no
     // progress. The engine retains its incomplete status and can try another lane.
-    if (final) release("", pending.length)
+    if (final) rejectReplay()
   }
 
   return {
     push(chunk: string) {
       if (!chunk) return
+      if (rejecting) { dropped += chunk.length; return }
       if (decided) { emit(chunk); return }
       pending += chunk
       evaluate(false)

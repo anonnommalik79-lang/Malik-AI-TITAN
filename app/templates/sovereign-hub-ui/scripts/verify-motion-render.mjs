@@ -168,6 +168,20 @@ try {
   error => /no visible artwork motion/.test(String(error.stderr)))
   console.log("PASS visual QA rejects a still image even when its text moves")
 
+  const mostlyStill = join(scratch, "mostly-still.json")
+  await writeFile(mostlyStill, JSON.stringify({
+    duration: 4,
+    scenes: [
+      { ...scene, weight: 8 },
+      { ...scene, weight: 1, background: "132551", objects: [{ ...circle, x: .2, toX: .8 }, title] },
+    ],
+  }))
+  assert.throws(() => execFileSync(resolve(".malik-motion/bin/python"), [
+    resolve("scripts/procedural-video/render.py"), mostlyStill, join(scratch, "mostly-still.mp4"),
+  ], { stdio: ["ignore", "pipe", "pipe"] }),
+  error => /no visible artwork motion across enough of the timeline/.test(String(error.stderr)))
+  console.log("PASS a brief moving scene cannot conceal a mostly static video")
+
   const results = []
   for (const [name, prompt, seconds] of cases) {
     const intent = resolveCodeVideo(prompt)
@@ -209,7 +223,7 @@ try {
     await writeFile(file, data)
     const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-of", "json", file]))
     const [video, audio] = probe.streams
-    if (name === "ton-618") {
+    if (name === "ton-618" || name === "city-history") {
       assert.equal(+video.nb_frames, 360)
       const shotFrames = Array.from({ length: 6 }, (_, shot) => execFileSync("ffmpeg", [
         "-v", "error", "-ss", String(shot * 5 + 2.5), "-i", file, "-frames:v", "1",
@@ -219,10 +233,10 @@ try {
         for (const earlier of shotFrames.slice(0, i)) {
           const frame = shotFrames[i]
           const difference = frame.reduce((sum, value, index) => sum + Math.abs(value - earlier[index]), 0) / frame.length
-          assert.ok(difference > 7, `TON 618 shot ${i + 1} is too similar to an earlier shot`)
+          assert.ok(difference > (name === "ton-618" ? 7 : 4), `${name} shot ${i + 1} is too similar to an earlier shot`)
         }
       }
-      console.log("PASS TON 618 has six visibly distinct compositions above the title area")
+      console.log("PASS", name, "has six visibly distinct compositions above the title area")
     }
     if (["magnetar", "football", "sine-wave", "aurora-ad"].includes(name)) {
       const shots = Array.from({ length: 3 }, (_, shot) => execFileSync("ffmpeg", [

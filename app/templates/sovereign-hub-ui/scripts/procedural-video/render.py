@@ -299,7 +299,9 @@ def event(stage):
 def inspect_frames(surface, scenes, times, preview):
     event("executing")
     previous_art = []
-    motions = []
+    assessed_duration = 0.0
+    moving_duration = 0.0
+    still_shots = []
     for idx, scene in enumerate(scenes):
         start, stop = times[idx:idx + 2]
         try:
@@ -317,15 +319,22 @@ def inspect_frames(surface, scenes, times, preview):
             if any(np.mean(np.abs(earlier - art)) < 3 for earlier in previous_art):
                 raise ValueError(f"MOTION_SCENE: shot {idx + 1} repeats the previous composition. Change the subject framing or action, not just the caption")
             previous_art.append(art)
-            motions.append(float(max(np.mean(np.abs(art[1] - art[0])),
-                                     np.mean(np.abs(art[2] - art[1])))))
+            motion = max(np.mean(np.abs(art[1] - art[0])),
+                         np.mean(np.abs(art[2] - art[1])))
+            seconds = stop - start
+            assessed_duration += seconds
+            if motion >= .35:
+                moving_duration += seconds
+            else:
+                still_shots.append((seconds, idx + 1))
         if idx == 0:
             frame(surface, scene, idx, (start + stop) / 2, .5)
             surface.makeImageSnapshot().save(str(preview), skia.kPNG)
-    # A short establishing still is allowed; a whole slideshow of title changes
-    # is not. Measure motion across the actual art, rather than text or fades.
-    if motions and max(motions) < .35:
-        raise ValueError("MOTION_SCENE: shot 1 has no visible artwork motion. Animate subjects, camera or effects, not just text")
+    # Allow establishing stills, but require motion in at least half of
+    # the assessed timeline, weighted by playback time rather than shot count.
+    if moving_duration + 1e-8 < assessed_duration * .5:
+        _, longest_still = max(still_shots, key=lambda shot: shot[0])
+        raise ValueError(f"MOTION_SCENE: shot {longest_still}: no visible artwork motion across enough of the timeline. Animate subjects, camera or effects, not just text")
     event("preview")
 
 
