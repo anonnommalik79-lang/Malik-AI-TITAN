@@ -1,5 +1,6 @@
 import { actionableRequest, primaryNonMediaArtifact, isStructuredNonMediaRequest } from "./artifact-intent"
 import { withoutChatGreeting } from "./question-shape"
+import { isCodeVideoDiscussion } from "./code-video-intent"
 
 const IMAGE_COMMAND_PATTERN = /^\s*\/(?:image|img|photo|foto|фото|картинка)(?![\p{L}\p{N}_])/iu
 const VIDEO_COMMAND_PATTERN = /^\s*\/(?:video|veo|видео)(?![\p{L}\p{N}_])/iu
@@ -71,7 +72,7 @@ export function isTextOnlyMediaDiscussion(input: string): boolean {
 
 export function isExplicitVideoGenerationRequest(input: string): boolean {
   const text = String(input || "").trim()
-  if (!text || isTextOnlyMediaDiscussion(text) || EXPLANATION_START_PATTERN.test(text)) return false
+  if (!text || isCodeVideoDiscussion(text) || isTextOnlyMediaDiscussion(text) || EXPLANATION_START_PATTERN.test(text)) return false
   if (VIDEO_COMMAND_PATTERN.test(text)) return true
   if (primaryNonMediaArtifact(text) || isStructuredNonMediaRequest(text)) return false
   const actionable = actionableRequest(text)

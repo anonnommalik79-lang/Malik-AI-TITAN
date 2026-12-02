@@ -1,4 +1,5 @@
 import {planMotionStoryboard} from "@/lib/media/motion-storyboard"
+import {saveMediaAssetAsync} from "@/lib/media/asset-store"
 import {resolveMediaUser} from "@/lib/media/request"
 import {motionRuntime,runMotion,acquireMotionSlot,readMotionBody} from "@/lib/media/motion-runtime"
 import {mkdtemp,writeFile,readFile,rm,stat} from "node:fs/promises"
@@ -57,6 +58,12 @@ export async function POST(req:Request){
     if(info.size>32*1024*1024||info.size<1024)throw Error("Invalid output size")
     const data=await readFile(output)
     if(data.toString("ascii",4,8)!=="ftyp")throw Error("Invalid MP4 header")
+    if(body?.delivery==="chat"){
+      if(req.signal.aborted)return json("Запрос остановлен.",499)
+      const asset=await saveMediaAssetAsync({buffer:data,mime:"video/mp4",ownerUserId:user.userId})
+      if(!asset)return json("MP4 создан, но не удалось сохранить файл. Повторите запрос.",503)
+      return Response.json({ok:true,videoUrl:asset.url+"?file=motion.mp4",bytes:asset.bytes,provider:"Malik Motion"},{headers:{"Cache-Control":"private, no-store"}})
+    }
     return new Response(new Uint8Array(data),{headers:{"Content-Type":"video/mp4","Content-Disposition":"attachment; filename=malik-motion.mp4","Cache-Control":"private, no-store"}})
   }catch(e){console.error("Malik Motion render failed",e instanceof Error?e.message.slice(0,500):"unknown");perUser.delete(user.userId);return json(e instanceof Error&&e.message==="Render timed out"?"Сервер не успел завершить рендер. Попробуйте более короткое видео.":"Ошибка формирования MP4. Повторите запрос.",503)}
   finally{if(dir)await rm(dir,{recursive:true,force:true}).catch(()=>{});busy=false;release()}

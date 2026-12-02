@@ -3,6 +3,7 @@
 // «включите инструмент», a photo review failing with a false limit error.
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import { resolveCodeVideo, isCodeVideoDiscussion } from "@/lib/ai/code-video-intent"
 import {
   assessExecution,
   createOpeningCheck,
@@ -25,6 +26,19 @@ const check = (name, run) => {
   catch (error) { failures++; console.error(`FAIL ${name}\n     ${String(error.message).split("\n").slice(0, 6).join("\n     ")}`) }
 }
 
+check("code video routes separately from source-only or paid media", () => {
+  const ask="ты сможешь создать видео кодом"
+  assert.equal(isCodeVideoDiscussion(ask),true)
+  assert.equal(isExplicitVideoGenerationRequest(ask),false)
+  assert.equal(resolveCodeVideo(ask),null)
+  assert.equal(resolveCodeVideo("создай видео кодом про TON 618 на 20 секунд")?.duration,20)
+  assert.equal(resolveCodeVideo("напиши код для видео на Python"),null)
+  assert.equal(resolveCodeVideo("создай видео про город"),null)
+  assert.equal(resolveCodeVideo("нет ты тут создай",[{role:"user",content:ask},{role:"assistant",content:"Вот скрипт"}])?.prompt,ask)
+  assert.equal(resolveCodeVideo("тут создай",[{role:"user",content:ask},{role:"assistant",content:"Вот скрипт"},{role:"user",content:"создай"},{role:"assistant",content:"Вот код"}])?.prompt,ask)
+  assert.equal(resolveCodeVideo("создай",[{role:"user",content:ask},{role:"user",content:"напиши стих"}]),null)
+  assert.equal(resolveCodeVideo("создай видео кодом, только код"),null)
+})
 const REQUEST = "сделай мне фото для рекламного одеж"
 const lazyAnswer = "Я могу сгенерировать точный визуальный промпт для создания рекламного изображения одежды. Уточните:\n\n- Тип одежды (например, куртка, платье, джинсы)\n- Стиль (минимализм, streetwear, люкс и т.д.)"
 const promptAnswer = "Вот промпт для генерации рекламного изображения одежды:\n\n**Промпт:**\n\"Рекламный баннер, модель в [уточните тип одежды], 8K, HDR\"\n\nДля генерации изображения включите инструмент создания изображений в вашем интерфейсе."

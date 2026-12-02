@@ -195,6 +195,7 @@ import {
   ShieldCheck
 } from "lucide-react"
 import { clientFetchWithTimeout } from "@/lib/api-client"
+import { resolveCodeVideo, isCodeVideoDiscussion } from "@/lib/ai/code-video-intent"
 import { isExplicitImageGenerationRequest, isExplicitImageEditRequest, isExplicitVideoGenerationRequest, isReferenceImageRequest, isTextOnlyMediaDiscussion } from "@/lib/ai/image-intent"
 import { isBareMediaOrder, isMusicCreationRequest, mediaHandoffText, resolveMediaTurn, type MediaTurn } from "@/lib/ai/do-what-user-says"
 import {
@@ -6500,7 +6501,8 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   // сгенерируй как я говорю» points back at the picture already asked for.
   const mediaTurn: Pick<MediaTurn, "kind" | "prompt"> | null = options?.forcedMedia
     || (petroleumRoute.domain || parsedMediaCommand ? null : resolveMediaTurn(cleanContent, conversationBase, requestAttachments.length > 0))
-  const requestedInlineMediaKind = flashImage ? "image" : petroleumAnalytic ? null : petroleumRoute.domain && petroleumRoute.engine === "image" ? "image" : petroleumRoute.domain && petroleumRoute.engine === "video" ? "video" : forcedImageEdit
+  const codeVideo = !petroleumRoute.domain && !parsedMediaCommand && !requestAttachments.length && !options?.forcedMedia ? resolveCodeVideo(cleanContent, conversationBase) : null
+  const requestedInlineMediaKind = codeVideo ? "video" : flashImage ? "image" : petroleumAnalytic ? null : petroleumRoute.domain && petroleumRoute.engine === "image" ? "image" : petroleumRoute.domain && petroleumRoute.engine === "video" ? "video" : forcedImageEdit
     ? "image"
     : mediaTurn?.kind || detectInlineMediaGenerationRequest(cleanContent, requestAttachments, activeAiMode)
   const editingImage = flashSelected ? flashImage === "edit" : forcedImageEdit || (
@@ -6509,9 +6511,9 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   )
   // Asked for is done: the request itself is the consent, and the composer
   // already shows what a picture costs.
-  const inlineMediaKind = (codeMode && !options?.forcedMedia) || (!options?.forcedMedia && !parsedMediaCommand && isStructuredNonMediaRequest(cleanContent)) || (flashSelected && asksWhichModelGeneratedImage(cleanContent)) ? null : requestedInlineMediaKind
+  const inlineMediaKind = codeVideo ? "video" : isCodeVideoDiscussion(cleanContent) ? null : (codeMode && !options?.forcedMedia) || (!options?.forcedMedia && !parsedMediaCommand && isStructuredNonMediaRequest(cleanContent)) || (flashSelected && asksWhichModelGeneratedImage(cleanContent)) ? null : requestedInlineMediaKind
   // Shown in the chat card: without the slash command.
-  const inlineMediaPrompt = parsedMediaCommand ? parsedMediaCommand.prompt || cleanContent : mediaTurn?.prompt || cleanContent
+  const inlineMediaPrompt = codeVideo?.prompt || (parsedMediaCommand ? parsedMediaCommand.prompt || cleanContent : mediaTurn?.prompt || cleanContent)
   // Sent to the API: the server-side cost guard only accepts prompts that carry
   // the command, so a mode-selected request gets the prefix added here.
   const inlineMediaApiPrompt = parsedMediaCommand
@@ -6607,6 +6609,11 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   }
 
   const mediaSeed = inlineMediaKind ? createInlineMediaSeed(inlineMediaKind, inlineMediaPrompt) : undefined
+  if (mediaSeed && codeVideo) {
+    mediaSeed.provider = "Malik Motion"
+    mediaSeed.progress = undefined
+    mediaSeed.indeterminate = true
+  }
   if (mediaSeed?.kind === "image" && flashSelected) {
     mediaSeed.provider = undefined
     mediaSeed.progress = undefined
@@ -6956,7 +6963,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
 
   if (inlineMediaKind && assistantMessage.generatedMedia) {
     const flashImageRequest = flashSelected && inlineMediaKind === "image"
-    const mediaController = flashImageRequest ? new AbortController() : undefined
+    const mediaController = flashImageRequest || codeVideo ? new AbortController() : undefined
     if (mediaController) {
       activeStreamAbortRef.current = mediaController
       setStreamAbortable(true)
@@ -6965,6 +6972,24 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     const mediaCall = mediaActivity.start(inlineMediaKind === "video" ? "Генерация видео" : editingImage ? "Редактирование загруженного изображения" : "Генерация изображения", "media", inlineMediaKind === "video" ? "video.generate" : "image.generate", { prompt: inlineMediaPrompt, editing: Boolean(editingImage) })
     try {
       setIsGeneratingTerminal(false)
+      if (codeVideo) {
+        patchInlineMedia({ status: "rendering", provider: "Malik Motion", progress: undefined, indeterminate: true })
+        const response = await clientFetchWithTimeout("/api/procedural-video", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: mediaController?.signal,
+          body: JSON.stringify({ prompt: codeVideo.prompt, duration: codeVideo.duration, delivery: "chat" }),
+        }, 180_000)
+        const result = await response.json().catch(() => ({}))
+        if (!response.ok || result?.ok !== true || typeof result.videoUrl !== "string" ||
+            !/^\/api\/media\/asset\/[a-f0-9-]{36}\?file=motion\.mp4$/i.test(result.videoUrl)) {
+          throw new Error(typeof result?.error === "string" ? result.error : "Malik Motion не вернул проверенный MP4.")
+        }
+        mediaActivity.finish(mediaCall, { status: "ready", ready: true, bytes: result.bytes })
+        applyExecution(mediaActivity.settle("completed"))
+        finalizeInlineMedia({ ...assistantMessage.generatedMedia, status: "ready", provider: "Malik Motion", url: result.videoUrl, progress: 100, indeterminate: false })
+        return
+      }
       patchInlineMedia({ status: "thinking", progress: flashImageRequest ? undefined : 14 })
 
       // Step one of the visible flow: say what was understood before spending
@@ -7216,6 +7241,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     } catch (error) {
       const failedMedia: InlineMediaGeneration = {
         ...assistantMessage.generatedMedia,
+        ...(codeVideo ? { provider: "Malik Motion", indeterminate: false } : {}),
         status: "failed",
         progress: 100,
         error: mediaController?.signal.aborted && mediaController.signal.reason === "user"

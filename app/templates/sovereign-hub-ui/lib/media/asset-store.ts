@@ -246,6 +246,7 @@ export async function saveMediaAssetAsync(input: {
   buffer?: Buffer
   dataUrl?: string
   mime?: string
+  ownerUserId?: string
 }): Promise<StoredMediaAsset | null> {
   const prepared = prepareAssetInput(input)
   if (!prepared) return null
@@ -260,10 +261,9 @@ export async function saveMediaAssetAsync(input: {
     const fs = await import("node:fs/promises")
     await fs.mkdir(directory, { recursive: true, mode: 0o700 })
     await fs.writeFile(temporary, buffer, { mode: 0o600 })
-    await fs.rename(temporary, target)
-
     const createdAt = Date.now()
-    await fs.writeFile(metaFile(id), JSON.stringify({ id, mime, bytes: buffer.length, createdAt }), { mode: 0o600 })
+    await fs.writeFile(metaFile(id), JSON.stringify({ id, mime, bytes: buffer.length, createdAt, ownerUserId: input.ownerUserId }), { mode: 0o600 })
+    await fs.rename(temporary, target)
 
     // Retention bookkeeping is tiny compared with the master write and need not
     // sit on the response critical path.

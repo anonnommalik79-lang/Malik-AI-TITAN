@@ -1,0 +1,38 @@
+import { actionableRequest } from "./artifact-intent"
+type Turn = {role:string;content:string;generatedMedia?:{kind?:string;provider?:string;prompt?:string}}
+const medium=/(?:видео|ролик|анимаци\p{L}*|video|animation|clip|бейне)/iu
+const method=/(?:кодом|через\s+код|с\s+помощью\s+кода|на\s+(?:python|javascript|js)|skia|ffmpeg|manim|malik\s+motion|(?:using|with|via|by)\s+(?:code|python|javascript)|programmatic|procedural|код\s+арқылы)/iu
+const command=/(?:сделай|создай|сгенерируй|смонтируй|отрендери|рендери|делай|create|make|render|generate|produce|жаса)/iu
+const sourceOnly=/(?:напиши|покажи|дай|выдай|скинь|пришли|write|show|give|send)\s+(?:мне\s+|the\s+|a\s+)?(?:исходн\p{L}*\s+)?(?:код|скрипт|code|script)|(?:только\s+(?:код|скрипт)|без\s+(?:рендера|исполнения)|code\s+only|script\s+only|do\s+not\s+render)/iu
+const question=/^(?:(?:а|ну|брат)\s+)?(?:ты\s+(?:сможешь|можешь|умеешь)|(?:сможешь|можешь|умеешь)\s+(?:ли\s+)?(?:ты\s+)?|как\s+(?:мне\s+)?(?:создать|сделать|работает)|что\s+такое|объясни|расскажи|can\s+you|could\s+you|how\s+(?:to|do|does|can)|explain|what\s+is)/iu
+const bare=/^(?:(?:нет|да|ну|ок|окей|тут|здесь|прямо\s+тут|ты)\s*[,!.]?\s*){0,5}(?:создай|сделай|сгенерируй|начни|давай|делай|запускай|отрендери|create|make|render|go\s+ahead)(?:\s+(?:тут|здесь|прямо\s+тут|сам|самостоятельно|в\s+чате|here|it)){0,4}[.!?]*$/iu
+export function isCodeVideoTopic(input:string){
+  const t=actionableRequest(input)
+  return medium.test(t)&&method.test(t)&&!sourceOnly.test(t)
+}
+export function isCodeVideoDiscussion(input:string){
+  const t=actionableRequest(input)
+  return isCodeVideoTopic(t)&&question.test(t)
+}
+export function resolveCodeVideo(input:string,history:readonly Turn[]=[]):{prompt:string;duration:number}|null{
+  const t=actionableRequest(input)
+  if(!t||t.length>4000||sourceOnly.test(t)||question.test(t)||/^(?:не\s+|don't\s+|do\s+not\s+)/iu.test(t))return null
+  let prompt=""
+  if(/^\/(?:motion|code-video)(?:\s|$)/iu.test(t))prompt=t.replace(/^\/(?:motion|code-video)\s*/iu,"")
+  else if(isCodeVideoTopic(t)&&command.test(t))prompt=t
+  else if(bare.test(t)){
+    const recent=[...history]
+    if(recent.at(-1)?.role==="user"&&actionableRequest(recent.at(-1)!.content)===t)recent.pop()
+    for(let i=recent.length-1;i>=0&&i>=recent.length-8;i--){
+      const turn=recent[i]
+      if(turn.role==="assistant"&&turn.generatedMedia?.kind==="video"&&turn.generatedMedia.provider==="Malik Motion"&&turn.generatedMedia.prompt){prompt=turn.generatedMedia.prompt;break}
+      if(turn.role!=="user")continue
+      const prev=actionableRequest(turn.content)
+      if(isCodeVideoTopic(prev)){prompt=prev;break}
+      if(!bare.test(prev))break
+    }
+  }
+  if(!prompt)return null
+  const seconds=prompt.match(/(\d{1,3})\s*(?:секунд\p{L}*|сек\.?|seconds?|secs?)/iu)
+  return {prompt:prompt.slice(0,1600),duration:seconds?Math.min(30,Math.max(4,Number(seconds[1]))):10}
+}
