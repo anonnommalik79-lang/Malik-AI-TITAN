@@ -233,7 +233,7 @@ export async function acquireVideoDailySlot(userId = "anonymous"): Promise<Video
     }
 
     setMemoryState(state)
-    let durable = false
+    let durable: boolean
     try {
       durable = await writeCloudState(state)
     } catch {

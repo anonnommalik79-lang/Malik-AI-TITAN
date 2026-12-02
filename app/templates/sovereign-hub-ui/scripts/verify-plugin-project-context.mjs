@@ -71,13 +71,13 @@ globalThis.fetch = async (url, init) => {
   if (target === "https://api.github.com/repos/acme/demo") data = { full_name: "acme/demo", html_url: "https://github.com/acme/demo", description: "Real project", default_branch: "main", language: "TypeScript" }
   else if (target.endsWith("/readme")) data = { content: Buffer.from("# Demo project").toString("base64"), encoding: "base64", html_url: "https://github.com/acme/demo/blob/main/README.md" }
   else if (target.endsWith("/contents")) data = [{ path: "src", type: "dir" }, { path: "package.json", type: "file" }]
-  else if (target.includes("/issues?")) data = [{ number: 7, title: "Fix login", html_url: "https://github.com/acme/demo/issues/7" }]
+  else if (target.startsWith("https://api.github.com/") && target.includes("/issues?")) data = [{ number: 7, title: "Fix login", html_url: "https://github.com/acme/demo/issues/7" }]
   else if (target.includes("/pulls?")) data = []
   else if (target.includes("/user/repos?")) data = [{ full_name: "acme/demo", html_url: "https://github.com/acme/demo", description: "Real project" }]
   else if (target === "https://gitlab.com/api/v4/projects/acme%2Fdemo") data = { path_with_namespace: "acme/demo", web_url: "https://gitlab.com/acme/demo", visibility: "private", default_branch: "main" }
   else if (target.includes("/repository/tree?")) data = [{ path: "src", type: "tree" }]
   else if (target.includes("/repository/files/README.md/raw?")) return new Response("# GitLab project")
-  else if (target.includes("/issues?")) data = []
+  else if (target.startsWith("https://gitlab.com/api/v4/") && target.includes("/issues?")) data = []
   else throw new Error(`Unexpected provider URL: ${target}`)
   return Response.json(data)
 }
@@ -101,6 +101,8 @@ try {
   const gitlab = await runtime.runMalikPlugin("gitlab", "Проанализируй https://gitlab.com/acme/demo/-/tree/main")
   assert.match(gitlab.content, /GitLab project/)
   assert.match(gitlab.content, /acme\/demo/)
+  assert.doesNotMatch(gitlab.content, /Fix login/, "GitLab cannot inherit the mocked GitHub issues")
+  assert.ok(calls.some(({ target }) => target.startsWith("https://gitlab.com/api/v4/") && target.includes("/issues?")), "GitLab issues endpoint must be exercised")
 
   const result = await chat.POST(new Request("https://malik.example/api/ai/chat", {
     method: "POST", headers: { "content-type": "application/json" },

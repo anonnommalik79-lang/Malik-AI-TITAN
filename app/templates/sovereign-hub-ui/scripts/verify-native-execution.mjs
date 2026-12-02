@@ -31,6 +31,34 @@ for(const [name,prompt,kind,attachments=[],messages=[]]of cases)await check(name
  if(['SPREADSHEET','PRESENTATION','WEBSITE','DOCUMENT','CODE','MULTI_TOOL','CONVERSATION'].includes(kind))assert.equal(media.isExplicitImageGenerationRequest(prompt),false)
  if(kind==='MULTI_TOOL')assert.ok(plan.execution.steps.at(-1).dependsOn.length)
 })
+await check('ordered website document export is separate from website features and inputs',()=>{
+ for(const [prompt,format] of [
+  ['Создай сайт отеля, затем PDF инструкцию','pdf'],
+  ['Создай сайт отеля, потом составь инструкцию в DOCX','docx'],
+  ['Create a hotel website, then write a PDF guide','pdf'],
+  ['Создай сайт отеля, затем документ в формате PDF','pdf'],
+ ]){
+  const plan=resolveDomainPlan({prompt}).execution
+  assert.equal(plan.kind,'MULTI_TOOL')
+  assert.deepEqual(plan.outputs,[{type:'website'},{type:'document',format}])
+  assert.deepEqual(plan.steps.map(({tool,dependsOn})=>({tool,dependsOn})),[
+   {tool:'site.generate',dependsOn:[]},{tool:'document.export',dependsOn:[plan.steps[0].id]},
+  ])
+ }
+ for(const prompt of [
+  'Создай сайт отеля с загрузкой PDF',
+  'Создай сайт отеля, затем добавь просмотр PDF',
+  'Создай сайт отеля, затем инструкцию по загрузке PDF',
+  'Create a hotel website, then write a guide about importing PDF',
+  'Создай сайт отеля, затем не делай PDF инструкцию',
+  'Создай сайт отеля. Используй пример «затем PDF инструкцию»',
+ ]){
+  const plan=resolveDomainPlan({prompt}).execution
+  assert.equal(plan.kind,'WEBSITE')
+  assert.deepEqual(plan.outputs,[{type:'website'}])
+  assert.deepEqual(plan.steps.map(({tool})=>tool),['site.generate'])
+ }
+})
 await check('native XLSX: 24 months, 72 checked formulas, native chart and numeric caches',async()=>{
  const prompt=cases[0][1],contract=executionContract(intent.resolveConversationIntent({prompt}))
  const markdown='# Forecast\n\n## Revenue\n| Month | MRR USD | ARR USD | Profit USD |\n|---|---|---|---|\n'+Array.from({length:24},(_,i)=>`| ${i+1} | =100*${i+1} | =B${i+2}*12 | =B${i+2}-50 |`).join('\n')
@@ -63,7 +91,8 @@ const privateBoundary={
 }
 process.env.BACKGROUND_CHAT_SECRET='fixture-only-encryption-secret-32-characters'
 let account={userId:'restart-owner',authenticated:true,plan:'pro'}
-const inlineExercise = 'Python тапсырма:\n1-тапсырма. RSA алгоритмін орындаңыз.\n2-тапсырма. Нәтижені түсіндіріңіз.\ndef transfer(x):\n    if x < n:\n        print(x)'\nlet liveCalls=0
+const inlineExercise = 'Python тапсырма:\n1-тапсырма. RSA алгоритмін орындаңыз.\n2-тапсырма. Нәтижені түсіндіріңіз.\ndef transfer(x):\n    if x < n:\n        print(x)'
+let liveCalls=0
 const durableLoad=workTestLoader({
  './private-json-store':privateBoundary,
  '@/lib/server/request-entitlement':{resolveRequestEntitlement:async()=>account},

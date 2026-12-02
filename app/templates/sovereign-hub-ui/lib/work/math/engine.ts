@@ -475,7 +475,7 @@ function solve(task: { equation: string; variable?: string; interval?: [number, 
   let real: number[] = []
   const complexRoots: C[] = []
   let exactRoots: string[] | null = null
-  let method = ""
+  let method: string
   let identity = false
   let interval = task.interval
 
@@ -748,7 +748,7 @@ function derivative(task: { expression: string; variable?: string; order?: numbe
   const checks: MathCheck[] = []
   for (let level = 1; level <= order; level += 1) {
     const raw = derivativeNode(current, variable)
-    let next: MathNode = raw
+    let next: MathNode
     try { next = simplifyNode(raw) } catch { next = raw }
     // Check this level against a finite difference of the previous one.
     const previous = realFunction(current, variable)

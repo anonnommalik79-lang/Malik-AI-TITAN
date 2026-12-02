@@ -83,7 +83,7 @@ export function sharePath(id: string) {
  * page read differently from what was shared. Built from a string so no
  * transpiler ever sees a raw line separator inside a regex literal.
  */
-const CONTROL = new RegExp("[\\u0000-\\u0008\\u000b\\u000c\\u000e-\\u001f\\u007f-\\u009f\\u202a-\\u202e\\u2066-\\u2069\\ufeff]", "gu")
+const CONTROL = /(?![\t\n\r])\p{Cc}|[\u202a-\u202e\u2066-\u2069\ufeff]/gu
 
 export function cleanShareText(value: unknown, maxChars: number) {
   const text = String(value ?? "").replace(/\r\n?/gu, "\n").replace(CONTROL, "").trim()

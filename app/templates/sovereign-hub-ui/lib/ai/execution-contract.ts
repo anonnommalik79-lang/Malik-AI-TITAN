@@ -1,4 +1,4 @@
-import type { ConversationIntent, OutputFormat } from "./conversation-intent"
+import { orderedWebsiteDocumentFormat, type ConversationIntent, type OutputFormat } from "./conversation-intent"
 import { actionableRequest } from "./artifact-intent"
 
 export type ExecutionContract = {
@@ -27,8 +27,12 @@ export function executionContract(intent: ConversationIntent, attachments: unkno
   if (auxImage) dependency = [add("image.generate", dependency)]
   const tools = { text: "conversation.reply", document: "document.export", website: "site.generate", code: "code.project", image: count ? "image.edit" : "image.generate", video: "video.generate" }
   const main = add(tools[intent.target], dependency)
-  if (intent.target === "website" && intent.requirements.format && /(?:затем|потом|после|также|и\s+(?:сделай|создай|выдай)|then|after|also)/iu.test(text)) {
-    outputs.push({ type: "document", format: intent.requirements.format }); add("document.export", [main])
+  if (intent.target === "website") {
+    const explicitOrderedFormat = orderedWebsiteDocumentFormat(text)
+    const format = explicitOrderedFormat ?? (/(?:затем|потом|после|также|и\s+(?:сделай|создай|выдай)|then|after|also)/iu.test(text) ? intent.requirements.format : undefined)
+    if (format) {
+      outputs.push({ type: "document", format }); add("document.export", [main])
+    }
   }
   const slides = /(?:(\d{1,2})\s*(?:слайд\p{L}*|slides?)|(?:на\s+)?(\d{1,2})[- ]слайд\p{L}*)/iu.exec(text)
   const months = /(\d{1,3})\s*(?:месяц\p{L}*|months?)/iu.exec(text)

@@ -23,7 +23,7 @@ export async function POST(request: Request, context: RouteContext) {
     if (!project) throw new OsToolError("NOT_FOUND", "Проект не найден.", { retryable: false })
     const body = await readJsonBodyLimited<Record<string, unknown>>(request, 4 * 1024)
     const requestId = String(body.requestId || "").trim().slice(0, 500)
-    const title = String(body.title || "Музыка Malik AI").replace(/[\x00-\x1f]/g, " ").trim().slice(0, 120) || "Музыка Malik AI"
+    const title = String(body.title || "Музыка Malik AI").replace(/(?![\u007f-\u009f])\p{Cc}/gu, " ").trim().slice(0, 120) || "Музыка Malik AI"
     if (!requestId || !(await musicJobBelongsTo(requestId, owner.userId))) {
       throw new OsToolError("NOT_FOUND", "Трек этого аккаунта не найден.", { retryable: false })
     }

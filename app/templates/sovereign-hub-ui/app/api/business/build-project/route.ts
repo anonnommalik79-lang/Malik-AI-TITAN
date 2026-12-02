@@ -160,7 +160,7 @@ async function validateProject(files: ProjectFile[]) {
   if (!/export\s+default\s+(?:function|async\s+function|class|[A-Za-z_$])/m.test(layout)) issues.push("app/layout.tsx must export a default layout")
   else checks.push("layout default export")
 
-  if (!/import\s+[\"']\.\/globals\.css[\"']/.test(layout)) issues.push("app/layout.tsx must import ./globals.css")
+  if (!/import\s+["']\.\/globals\.css["']/.test(layout)) issues.push("app/layout.tsx must import ./globals.css")
   else checks.push("global CSS wired")
 
   if (css.trim().length < 300) issues.push("app/globals.css is too small for a finished product")
@@ -175,7 +175,7 @@ async function validateProject(files: ProjectFile[]) {
   if (/process\.env\.[A-Z0-9_]+/.test(combined)) issues.push("Demo requires environment secrets")
   else checks.push("no required secrets")
 
-  if (/from\s+[\"'](?!react(?:\/|[\"'])|next(?:\/|[\"'])|\.|@\/)[^\"']+[\"']/.test(combined)) {
+  if (/from\s+["'](?!react(?:\/|["'])|next(?:\/|["'])|\.|@\/)[^"']+["']/.test(combined)) {
     issues.push("Generated source imports a third-party package outside React/Next")
   } else checks.push("dependency surface locked")
 

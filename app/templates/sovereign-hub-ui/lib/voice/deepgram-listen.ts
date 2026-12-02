@@ -201,7 +201,7 @@ export class DeepgramListener {
     this.stopped = false
     this.setPhase("connecting")
 
-    let token = ""
+    let token: string
     try {
       const response = await fetch("/api/voice/deepgram-token", { cache: "no-store", credentials: "same-origin" })
       const payload = await response.json().catch(() => null) as { ok?: boolean; accessToken?: string } | null

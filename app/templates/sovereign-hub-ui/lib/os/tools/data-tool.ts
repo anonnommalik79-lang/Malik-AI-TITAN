@@ -25,7 +25,7 @@ export const dataTool: ToolDefinition = {
     const computed = profileMarkdown(profile)
     const question = clip(String(context.task.input.question || context.flow.goal || ""), 1_500)
     const language = languageOf(question || dataset.title)
-    let insights = ""
+    let insights: string
     let provider = "computed"
     try {
       context.activity("Объясняю, что показывают цифры", 0.6)

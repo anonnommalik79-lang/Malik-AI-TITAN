@@ -55,7 +55,7 @@ test("every complete html document in an answer is upgraded, prose and other fil
   assert.match(out, /^Готово — сайт ниже\.\n\n```html index\.html\n<!doctype html>/)
   assert.match(out, /id="malik-cinema"/)
   assert.match(out, /```css\nbody\{margin:0\}\n```\n\nОткройте предпросмотр\.$/)
-  const longFence = `\`\`\`\`html\n${page('<pre>\`\`\`</pre><div data-reveal>x</div>')}\n\`\`\`\``
+  const longFence = `\`\`\`\`html\n${page('<pre>```</pre><div data-reveal>x</div>')}\n\`\`\`\``
   assert.match(withSiteCinemaInAnswer(longFence), /id="malik-cinema"[\s\S]*\n````$/)
 })
 

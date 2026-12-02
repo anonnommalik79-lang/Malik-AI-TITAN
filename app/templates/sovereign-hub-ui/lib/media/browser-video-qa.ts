@@ -99,10 +99,10 @@ export async function deliverGeneratedVideo(input: {
   if (input.taskId) {
     try {
       return { video: await verify(malikVideoStreamUrl(input.taskId)), via: "malik", originalUrl: direct || input.url }
-    } catch (error) {
-      lastError = error
+    } catch {
+      // The probe below determines the next action if browser playback fails.
     }
-    let probe: VideoProbe | null = null
+    let probe: VideoProbe | null
     try {
       const response = await fetcher(`/api/media/video/probe?taskId=${encodeURIComponent(input.taskId)}`, { credentials: "same-origin", cache: "no-store" })
       const payload = await response.json().catch(() => ({}))
