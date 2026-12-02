@@ -11,6 +11,8 @@ export function workspaceRoot(id: string) {
   if (!validProjectId(id)) throw new Error("INVALID_PROJECT_ID")
   return `projects/${id}`
 }
+const reservedReceiptPath = /(?:^|\/)MALIK-(?:VERIFICATION|ASSETS)\.md(?:\/|$)/i
+
 export function projectFiles(input: ProjectFile[]) {
   if (!Array.isArray(input) || input.length > 80) throw new Error("WORKSPACE_FILE_LIMIT")
   const result = normalizeProjectFiles(input, { stripRoot: false })
@@ -19,7 +21,7 @@ export function projectFiles(input: ProjectFile[]) {
   assertNoProjectPathConflicts(result.files.map(file => file.path))
   const seen = new Set<string>()
   for (const file of result.files) {
-    if (/(?:^|\/)MALIK-(?:VERIFICATION|ASSETS)\.md$/i.test(file.path)) throw new Error("RESERVED_RECEIPT_PATH")
+    if (reservedReceiptPath.test(file.path)) throw new Error("RESERVED_RECEIPT_PATH")
     const key = file.path.toLowerCase()
     if (file.path.split("/").some(part => /[:<>"|?*]|[. ]$/.test(part) || /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(part))) throw new Error("WINDOWS_UNSAFE_PATH")
     if (seen.has(key)) throw new Error("WORKSPACE_CASE_COLLISION")
@@ -79,6 +81,15 @@ export function validateSources(files: ProjectFile[]) {
   return { ...analysis, diagnostics, counts: { ...analysis.counts, errors: diagnostics.filter(d => d.severity === "error").length } }
 }
 
+// The order of properties in a dependency map has no bearing on npm ci.
+function sameDependencyMap(a: unknown, b: unknown) {
+  const left = a ?? {}, right = b ?? {}
+  if (typeof left !== "object" || typeof right !== "object" || Array.isArray(left) || Array.isArray(right)) return false
+  const lhs = left as Record<string, unknown>, rhs = right as Record<string, unknown>
+  const names = Object.keys(lhs)
+  return names.length === Object.keys(rhs).length && names.every(name => Object.hasOwn(rhs, name) && lhs[name] === rhs[name])
+}
+
 /** Installation is never performed on the Malik web host. These checks form
  * an explicit contract for an isolated executor, not a claim of npm success. */
 export function dependencyProblems(files: ProjectFile[]): string[] {
@@ -96,14 +107,14 @@ export function dependencyProblems(files: ProjectFile[]): string[] {
     try {
       const parsed = JSON.parse(lock.content)
       if (parsed.lockfileVersion < 2 || !parsed.packages?.[""]) issues.push("INVALID_LOCKFILE")
-      else for (const group of ["dependencies", "devDependencies"]) if (JSON.stringify(parsed.packages[""][group] || {}) !== JSON.stringify(pkg[group] || {})) issues.push(`STALE_LOCKFILE:${group}`)
+      else for (const group of ["dependencies", "devDependencies"]) if (!sameDependencyMap(parsed.packages[""][group], pkg[group])) issues.push(`STALE_LOCKFILE:${group}`)
       for (const value of Object.values(parsed.packages || {}) as Array<{ resolved?: string }>) if (value.resolved && !/^https:\/\/registry\.npmjs\.org\//.test(value.resolved)) issues.push("UNTRUSTED_LOCKFILE_REGISTRY")
     } catch { issues.push("INVALID_LOCKFILE") }
   }
   return [...new Set(issues)]
 }
 export function safeManifestPath(path: string) {
-  return safeProjectPath(path) === path && !isIgnoredPath(path) && !isSecretPath(path) && isTextPath(path) && !/(?:^|\/)MALIK-(?:VERIFICATION|ASSETS)\.md$/i.test(path)
+  return safeProjectPath(path) === path && !isIgnoredPath(path) && !isSecretPath(path) && isTextPath(path) && !reservedReceiptPath.test(path)
 }
 
 export function environmentDiagnosis(log: string) {

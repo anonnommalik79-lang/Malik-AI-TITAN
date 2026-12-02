@@ -23,7 +23,7 @@ const load = workTestLoader({
 const { WebsiteStore } = load("lib/website/engine/store.ts")
 const { stepProject } = load("lib/website/engine/runner.ts")
 const { websiteIntent, lastWebsiteJob } = load("lib/website/engine/intent.ts")
-const { projectFiles, applyFiles, missingJsxBindings, validateSources, dependencyProblems, sourceHash, environmentDiagnosis } = load("lib/website/engine/workspace.ts")
+const { projectFiles, applyFiles, missingJsxBindings, validateSources, dependencyProblems, sourceHash, environmentDiagnosis, safeManifestPath } = load("lib/website/engine/workspace.ts")
 const { designConstraints, parseDesign } = load("lib/website/engine/design.ts")
 const { websiteProjectsRequest } = load("lib/website/engine/http.ts")
 const { assetUrl, discoverAssets } = load("lib/website/engine/media.ts")
@@ -109,6 +109,30 @@ test("Compass missing import is detected by TypeScript bindings", () => {
 })
 test("dependency scripts, unpinned versions and untrusted tarballs fail", () => {
   assert.ok(dependencyProblems([{ path: "package.json", content: JSON.stringify({ dependencies: { next: "latest", react: "https://bad.test/x.tgz" }, scripts: { postinstall: "rm -rf /" } }) }]).length >= 3)
+})
+test("npm lock validation compares dependency maps, not JSON property order", () => {
+  const manifest = { dependencies: { zod: "3.25.76", next: "16.2.7" } }
+  const lockRoot = { dependencies: { next: "16.2.7", zod: "3.25.76" } }
+  const files = [
+    { path: "package.json", content: JSON.stringify(manifest) },
+    { path: "package-lock.json", content: JSON.stringify({ lockfileVersion: 3, packages: { "": lockRoot } }) },
+  ]
+  assert.deepEqual(dependencyProblems(files), [])
+  lockRoot.dependencies.zod = "3.25.75"
+  files[1].content = JSON.stringify({ lockfileVersion: 3, packages: { "": lockRoot } })
+  assert.deepEqual(dependencyProblems(files), ["STALE_LOCKFILE:dependencies"])
+})
+test("a generated source directory cannot collide with a website ZIP report", async () => {
+  const path = "malik-verification.md/setup.md"
+  assert.equal(safeManifestPath(path), false)
+  assert.throws(() => projectFiles([{ path, content: "Source documentation" }]), /RESERVED_RECEIPT_PATH/)
+  const job = await create()
+  await store.update(job.owner, job.id, current => {
+    current.files = [fixtureFiles[0], { path, content: "Old invalid workspace" }]
+  })
+  const response = await websiteProjectsRequest(new Request(`https://app.test/api/website/projects/${job.id}?export=zip`), job.id)
+  assert.notEqual(response.status, 200)
+  assert.notEqual(response.headers.get("content-type"), "application/zip")
 })
 test("design directions differ without forcing one composition", () => {
   assert.notEqual(designConstraints("Создай космический сайт").direction, designConstraints("Сайт премиального отеля").direction)
