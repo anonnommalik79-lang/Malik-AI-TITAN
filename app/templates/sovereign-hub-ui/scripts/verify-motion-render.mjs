@@ -84,7 +84,11 @@ globalThis.fetch = async (input, init) => {
   providerCalls.push(url.hostname)
   const body = JSON.parse(init.body)
   if (url.hostname === "api.groq.com" && reply) {
-    assert.equal(body.response_format.type, "json_object")
+    if (body.response_format) {
+      assert.equal(body.response_format.type, "json_schema")
+      assert.equal(body.response_format.json_schema.strict, true)
+    }
+    assert.equal(body.max_completion_tokens, 5500)
     assert.match(body.messages[0].content, /vertical 2D/)
     const content = reply(body)
     return Response.json({ choices: [{ message: { content } }] })

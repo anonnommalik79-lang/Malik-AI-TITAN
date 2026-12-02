@@ -22,6 +22,12 @@ try{
   assert.ok(parseMotionStoryboard("Here is the JSON:\n"+json))
   assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{...plan.scenes[0],objects:[{...shape,type:"eval"},shape]}]})),null)
   assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{...plan.scenes[0],objects:[{...shape,x:20},shape]}]})),null)
+  const strictShape={...shape,toX:null,toY:null,endScale:null,spin:null,text:null}
+  const strictProgram={audio:"cinematic",scenes:[{caption:"City",background:"001122",objects:[strictShape,{...strictShape,x:.7}]}]}
+  const normalized=parseMotionStoryboard(JSON.stringify(strictProgram))
+  assert.ok(normalized)
+  assert.equal(normalized[0].objects[0].toX,undefined)
+  assert.equal(parseMotionStoryboard(JSON.stringify({...strictProgram,scenes:[{...strictProgram.scenes[0],objects:[{...strictShape,type:"eval"},strictShape]}]})),null)
   let calls=[]
   const provider=(id,output)=>({id,healthCheck:()=>({configured:true}),sendMessage:async request=>{calls.push(id);assert.equal(request.task,"chat");assert.equal(request.plan,"owner");return {success:true,output,usage:{total_tokens:100}}}})
   globalThis.motionProviders=[provider("cerebras","invalid"),provider("groq",json)]
@@ -30,6 +36,14 @@ try{
   assert.equal(scenes[0].kind,"storyboard");assert.deepEqual(calls,["cerebras","groq"])
   assert.equal(globalThis.motionQuota.allowLocalChatLimit,true)
   assert.deepEqual(globalThis.motionUsage,["test","owner","chat",100])
+  let formats=[]
+  globalThis.motionProviders=[{id:"groq",healthCheck:()=>({configured:true}),sendMessage:async request=>{
+    formats.push(request.metadata.motionPlain?"plain":request.metadata.motionSchema?"strict":"object")
+    if(formats.length===1)throw Object.assign(new Error("fixture 400"),{status:400})
+    return {success:true,output:JSON.stringify(strictProgram),usage:{total_tokens:100}}
+  }}]
+  assert.ok(await planMotionStoryboard("Create a new city",15,"test","owner",new AbortController().signal))
+  assert.deepEqual(formats,["strict","plain"])
   globalThis.motionAllowed=false;calls=[]
   assert.equal(await planMotionStoryboard("TON 618",15,"test","owner",new AbortController().signal),null)
   assert.deepEqual(calls,[])

@@ -24,8 +24,15 @@ export const groqProvider: AIProvider = {
         model,
         messages: input.messages?.length ? input.messages : [{ role: "user", content: input.prompt }],
         temperature: input.temperature ?? 0.35,
-        ...(input.metadata?.motionJson ? { response_format: { type: "json_object" }, ...(model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}) } : {}),
-        max_tokens: input.maxTokens || Number(process.env.MAX_OUTPUT_TOKENS || 1200),
+        ...(input.metadata?.motionJson ? {
+          ...(!input.metadata.motionPlain ? {
+            response_format: input.metadata.motionSchema && model.includes("gpt-oss")
+              ? { type: "json_schema", json_schema: { name: "malik_motion", strict: true, schema: input.metadata.motionSchema } }
+              : { type: "json_object" },
+          } : {}),
+          ...(model.includes("gpt-oss") ? { reasoning_effort: "low" } : {}),
+          max_completion_tokens: input.maxTokens || 5500,
+        } : { max_tokens: input.maxTokens || Number(process.env.MAX_OUTPUT_TOKENS || 1200) }),
       }),
       signal: input.signal,
     })
