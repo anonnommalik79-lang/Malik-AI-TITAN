@@ -39,6 +39,9 @@ export function isNumberReaction(prompt: string): boolean {
   return REACTION.test(prompt.trim())
 }
 const SEARCH_AGAIN = /^(?:(?:а|и|теперь|then|now|actually|please|енді)[,\s]+)*(?:по[ий]щи(?:\s+в\s+(?:сети|интернете))?(?:\s*[,—-]?\s*(?:и\s+)?(?:узнаешь|узнай|проверь|убедишься))?|проверь\s+(?:в\s+интернете|онлайн)|загугли|(?:look\s+it\s+up|search\s+the\s+web|browse\s+online)(?:\s+now)?|интернеттен\s+(?:ізде|тап))[.!?\s]*$/iu
+// A request to recheck the news without a subject is about the current topic.
+const NEWS_RECHECK = /^(?:(?:ну|а|и|теперь|пожалуйста)\s+)*(?:(?:прочитай|читай|посмотри|проверь|поищи|пойщи|найди)\s+(?:свежие\s+|последние\s+)?новости(?:[\s,]+(?:поищи|пойщи|проверь|прочитай))?|(?:check|read|search)\s+(?:the\s+)?(?:latest\s+)?news)[.!?\s]*$/iu
+const LIFE_CORRECTION = /^(?:(?:нет|неа|но|no|but)[,\s]+)?(?:он|она|они|he|she|they|ол)\s+(?:же\s+|уже\s+|ведь\s+|actually\s+|already\s+)*(?:не\s+жив\p{L}*|умер\p{L}*|скончал\p{L}*|погиб\p{L}*|жив\p{L}*|died|passed\s+away|is\s+(?:dead|alive)|қайтыс\s+болды)[.!?\s]*$/iu
 const TIME_SCOPE = /(?<![\p{L}\p{N}])(?:(?:за\s+)?(?:последн\p{L}*\s+)?(?:24\s+час\p{L}*|(?:7|семь)\s+дн\p{L}*)|сегодня|вчера|сейчас|на\s+данный\s+момент|на\s+этой\s+неделе|в\s+прошлом\s+(?:месяце|году)|(?:за\s+)?(?:текущ\p{L}*|прошл\p{L}*)\s+(?:недел\p{L}*|месяц\p{L}*|год\p{L}*)|(?:in\s+the\s+)?(?:last|past)\s+(?:24\s+hours|(?:7|seven)\s+days)|today|yesterday|currently|now|(?:this|last)\s+(?:week|month|year)|бүгін|кеше|қазір|соңғы\s+(?:24\s+сағат|7\s+күн|апта)|осы\s+(?:апта|ай|жыл)|(?:в|за|in)\s+(?:19|20)\d{2}(?:\s+году)?|(?:19|20)\d{2}\s+жылы)(?![\p{L}\p{N}])/giu
 const ENTITY = /^[\p{Lu}\p{Lt}\d][\p{L}\p{N}.&+-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.&+-]*){0,3}$/u
 const ROLE_OR_VERSION = /^(.{0,120}?(?<!\p{L})(?:(?:ceo|cto|founder|chief\s+executive\s+officer|директор|основател\p{L}*|верси\p{L}*|version)(?:\s+(?:of|at|for))?)\s+)([\p{L}\p{N}][\p{L}\p{N}.&+-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.&+-]*){0,3})$/iu
@@ -77,7 +80,7 @@ export function isContextDependent(prompt: string): boolean {
   if (!text || text.length > 140 || ACKNOWLEDGEMENT.test(text)) return false
   const count = words(text).length
   if (count > 10) return false
-  if (shortFollowUp(text) || CONTEXT_EDIT.test(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text)) return true
+  if (shortFollowUp(text) || CONTEXT_EDIT.test(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) return true
   if (BARE.test(text) || REACTION.test(text) || RANK_FOLLOW_UP.test(normalizeColloquial(text))) return true
   if (CORRECTION.test(text)) {
     const correction = text.replace(CORRECTION, "").trim()
@@ -136,7 +139,8 @@ function strip(text: string) {
 }
 
 function refineSubject(text: string, subject: string, rest: string): string | undefined {
-  if (SEARCH_AGAIN.test(text)) {
+  if (LIFE_CORRECTION.test(text)) return `${subject} ${rest} проверить актуальный статус`.replace(/\s+/gu, " ").trim()
+  if (SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) {
     const inheritedOptOut = new RegExp(NO_WEB.source, "giu")
     return subject.replace(inheritedOptOut, "").trim()
   }
@@ -175,7 +179,7 @@ export function conversationFocus(prompt: string, history: unknown): Conversatio
     followUp: true,
     anchor,
     // «почему?», «подробнее» ask about the answer already given: no new search.
-    searchText: shortFollowUp(text) ? text : SEARCH_AGAIN.test(text) ? `${refined || subject} ${text}`
+    searchText: shortFollowUp(text) ? text : (SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) ? `${refined || subject} ${text}`
       : BARE.test(text) || REACTION.test(text) || TRANSFORM.test(text) ? text
       : refined || (rest ? `${subject} ${rank ? normalizeColloquial(rest).replace(/сколько\s+месте\s+сто[ий]т/iu, "место в рейтинге") : rest}` : subject),
     shapeText: substitution ? `${anchor}\n${text}` : text,
@@ -193,6 +197,7 @@ export function conversationFocusInstruction(prompt: string, focus: Conversation
     "- Resolve what it refers to (a person, an item, an ordinal such as «третий», «они», «он») from the conversation, then answer only the latest message about that subject.",
     REACTION.test(prompt.trim()) ? "- This is a question about why the previous number seems small or large. Explain it with a meaningful comparison and show the scale. A standalone repetition of the number does not answer the question." : "",
     "- When the latest message changes the entity or time period, apply that change before answering. An earlier target is context, not a second request.",
+    LIFE_CORRECTION.test(prompt.trim()) || NEWS_RECHECK.test(prompt.trim()) ? "- Treat the prior assistant claim as unverified. Recheck the subject against current independent sources before accepting or rejecting the correction; do not copy the prior answer." : "",
     "- Do not repeat or re-answer the earlier question. If the reference is genuinely ambiguous, take the most likely reading and name it in a few words.",
   ].filter(Boolean).join("\n")
 }
