@@ -1,3 +1,5 @@
+import { coordinateMapRequest } from "./coordinate-map-visual"
+import { validateCoordinateMapPoints } from "./coordinate-map"
 import { exprVariables, parseExpr } from "./expr"
 import { collectControlRules, restoreControlScope } from "./control-scope"
 import { evidenceUrlMatches } from "../ai/source-evidence"
@@ -126,6 +128,19 @@ function block(raw: unknown, ctx: Ctx, depth: number, where: string): Block | nu
         return { label: str(item.label, 180), detail: str(item.detail, 400), state }
       }).filter(item => item.label)
       return items.length ? { ...base, type, items } : null
+    }
+    case "coordinate-map": {
+      const confirmed = coordinateMapRequest(ctx.userText || "")
+      const given = validateCoordinateMapPoints(data.points)
+      if (!confirmed || !given || given.length !== confirmed.points.length || !given.every((point, index) => {
+        const expected = confirmed.points[index]
+        return point.label === expected.label && point.lat === expected.lat && point.lon === expected.lon
+      })) {
+        ctx.issues.push(`${where}: coordinate map needs the exact user-supplied points`)
+        return null
+      }
+      return { ...base, type, title: str(data.title, 100) || "Карта по координатам",
+        language: confirmed.language, points: confirmed.points }
     }
     case "drawing": {
       const width = Math.max(160, Math.min(1200, finite(data.width) ?? 640))

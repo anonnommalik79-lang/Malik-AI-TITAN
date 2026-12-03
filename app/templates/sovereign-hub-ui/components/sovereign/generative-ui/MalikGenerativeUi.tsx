@@ -16,6 +16,7 @@ import { isSafeVisualUrl, type MalikVisualImage } from "@/lib/media/reference-ca
 import { suppressesConversationPhotos, type ReferenceVisualPlan } from "@/lib/ai/reference-visual-policy"
 import { citationName, hostOf, safeHttps, type MalikCitation } from "@/lib/ai/citation-names"
 import { MalikAnswerChecklist } from "../MalikAnswerChecklist"
+import { UiCoordinateMap } from "./UiCoordinateMap"
 import { ChartView, pieSlices } from "../visual-engine/VisualChart"
 import { SERIES_COLORS, VisualBoundary, useVisualField } from "../visual-engine/shared"
 import "../visual-engine/visual-engine.css"
@@ -177,6 +178,7 @@ function UiBlock({ block }: { block: Block }) {
     case "divider": return <hr className="mgu-divider" />
     case "row": return <div className="mgu-flex-row"><UiBlocks blocks={block.items} /></div>
     case "status": return <ul className="mgu-status-list">{block.items.map((item,index) => <li key={index}><span className={"mgu-status-icon is-"+item.state} aria-hidden="true">{item.state === "done" ? <CheckCircle2 /> : item.state === "failed" ? <AlertTriangle /> : item.state === "running" ? "◷" : "○"}</span><div><strong>{item.label}</strong>{item.detail ? <p>{item.detail}</p> : null}<span className="mgu-status-label">{{done:"Готово",running:"В процессе",pending:"Ожидает",failed:"Ошибка"}[item.state]}</span></div></li>)}</ul>
+    case "coordinate-map": return <UiCoordinateMap block={block} />
     case "drawing": return <UiDrawing block={block} />
     case "list": {
       const Tag = block.style === "number" ? "ol" : "ul"

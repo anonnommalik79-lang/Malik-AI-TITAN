@@ -1,6 +1,7 @@
 import "server-only"
 
 import { asksWhichModelGeneratedImage, flashHistoryQuery, flashReceiptTarget, retrieveFlashMessages } from "@/lib/ai/malik-flash-memory"
+import { coordinateMapAnswer } from "@/lib/generative-ui/coordinate-map-visual"
 import { functionVisualSuffix } from "@/lib/generative-ui/function-visual"
 import { pendulumExampleSuffix } from "@/lib/visual/pendulum-visual"
 import { userDataVisualSuffix } from "@/lib/generative-ui/user-data-visual"
@@ -34,7 +35,8 @@ export async function runFlashChat(input: {
   const historyQuery = flashHistoryQuery(question)
   const provenance = asksWhichModelGeneratedImage(question)
   const uploads = Array.isArray(body.attachments) ? body.attachments : []
-  if (!provenance && !historyQuery) {
+  const mapAnswer = uploads.length || historyQuery || provenance ? "" : coordinateMapAnswer(question)
+  if (!provenance && !historyQuery && !mapAnswer) {
     if (flashImageOperation(question, uploads.length > 0)) {
       throw new FlashBrowserError("FLASH_IMAGE_ROUTE_REQUIRED", "Выполните запрос через создание или редактирование изображения в чате.", 409)
     }
@@ -49,6 +51,15 @@ export async function runFlashChat(input: {
     if (input.maxOutputTokens !== undefined && estimateGeneratedTokens(text) > input.maxOutputTokens) {
       throw new FlashBrowserError("FLASH_TEXT_LIMIT", "Дневного лимита текста недостаточно для полного ответа.", 429)
     }
+  }
+
+  if (mapAnswer) {
+    signal?.throwIfAborted()
+    checkBudget(mapAnswer)
+    const answer = { content: mapAnswer, provider: "malik-coordinate-map", model: "MALIKII", selectedModelId: "malik-flash" as const, usedWeb: false, sources: [], attempts: [] }
+    await saveFlashTurn(account.userId, turn, { question, answer: mapAnswer, provider: answer.provider, model: answer.model, sources: [], browserConversation: false,
+      startedAt, completedAt: new Date().toISOString() })
+    return { ...answer, flashAttachments: [] }
   }
 
   if (provenance || historyQuery) {

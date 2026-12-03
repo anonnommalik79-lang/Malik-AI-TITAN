@@ -118,6 +118,7 @@ new Function("require", "module", "exports", "React", js.replace(/require\("reac
       MalikVisualPending: ({ type }) => React.createElement("section", { "data-test-visual-pending": type }),
     }
     // Generative UI compositions have their own suite (test:generative-ui).
+    if (name === "@/lib/generative-ui/coordinate-map-visual") return loadPure("lib/generative-ui/coordinate-map-visual.ts")
     if (name === "@/lib/generative-ui/presentation-policy") return loadPure("lib/generative-ui/presentation-policy.ts")
     if (name === "@/lib/generative-ui/protocol") return loadPure("lib/generative-ui/protocol.ts")
     if (name === "./generative-ui/MalikGenerativeUi") return { MalikGenerativeUi: ({ closed }) => React.createElement("section", { "data-test-generative-ui": closed ? "closed" : "open" }) }

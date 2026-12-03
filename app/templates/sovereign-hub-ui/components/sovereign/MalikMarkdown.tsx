@@ -22,6 +22,7 @@ import { isPendulumSimulationRequest } from "@/lib/visual/intent"
 import { MalikVisualEngineBlock, MalikVisualPending } from "./visual-engine/MalikVisualBlock"
 import { MalikGenerativeUi } from "./generative-ui/MalikGenerativeUi"
 import { UI_FENCE } from "@/lib/generative-ui/protocol"
+import { coordinateMapLanguage } from "@/lib/generative-ui/coordinate-map-visual"
 import { plainVisualReason, visualPhotosAllowed } from "@/lib/generative-ui/presentation-policy"
 
 /**
@@ -1312,7 +1313,7 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
   const question = visualContext?.question || ""
   const hasAttachment = Boolean(visualContext?.hasAttachment)
   const plainVisual = Boolean(question && plainVisualReason(question))
-  const canShowPhotos = visualPhotosAllowed(question, hasAttachment)
+  const canShowPhotos = !coordinateMapLanguage(question) && visualPhotosAllowed(question, hasAttachment)
   const photosOn = (referencePhotos ?? allowImages) && canShowPhotos
   const streaming = Boolean(visualContext?.streaming)
   // FAQ sections fold into questions only once the answer is complete, so a
