@@ -528,6 +528,7 @@ for (const width of WIDTHS) {
   })
 
   await check("MVIE calculators keep inputs and labels separate", width, async (page) => {
+    await page.route("**/api/chat/reference-images?*", route => route.fulfill({ json: { images: [] } }))
     const block = { version: 2, type: "calculator", title: "Тестовый расчёт подписки", dataKind: "example", model: "saas", currency: "USD",
       inputs: { users: { value: 650, min: 0, max: 1500, step: 10 }, price: { value: 17, min: 1, max: 50 }, fixedCosts: { value: 1120, min: 0, max: 3000 }, variableCost: { value: 1.8, min: 0, max: 10, step: 0.1 } } }
     const answer = "Демонстрационный расчёт.\n\n" + "```malik-visual\n" + JSON.stringify(block) + "\n```"
@@ -547,10 +548,12 @@ for (const width of WIDTHS) {
     }))
     assert.equal(new Set(labels.map(label => label.target)).size, 2, "slider IDs must be unique across answers")
     assert.ok(labels.every(label => label.matches), "each label must address its own slider")
+    await exact(1).click()
     await exact(1).fill("20")
     await exact(1).press("Enter")
     await result(1).filter({ hasText: /^\$13,000$/u }).waitFor()
     for (const value of ["", "oops", "2oops5"]) {
+      await exact(1).click()
       await exact(1).fill(value)
       await exact(1).press("Enter")
       assert.equal(await result(1).innerText(), "$13,000", "invalid input must leave the last valid price unchanged")
