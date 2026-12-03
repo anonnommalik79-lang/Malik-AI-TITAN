@@ -1,3 +1,4 @@
+import "./prepare-auth-video.mjs";
 import {rmSync} from "node:fs";
 import {resolve} from "node:path";
 // Only generated Python environments: Next must never traverse venv symlinks.

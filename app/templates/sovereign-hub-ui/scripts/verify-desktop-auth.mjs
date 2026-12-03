@@ -1,28 +1,25 @@
+import "./prepare-auth-video.mjs"
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { createHash } from "node:crypto"
 import ts from "typescript"
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8")
 const auth = read("components/sovereign/SovereignVideoAuth.tsx")
-const isolation = read("app/auth/auth-isolation.css")
 const guard = read("components/sovereign/NoBlueUiGuard.tsx")
-
-// Only the desktop scene is brand-safe; mobile stays outside that subtree.
-assert.match(auth, /<SovereignMobileRegister\s*\/>[\s\S]*?<main className="sva-root sva-desktop-only" data-preserve-brand-color="true">/)
-assert.match(read("lib/brand-assets.ts"), /AUTH_DRAGON_JPG\s*=\s*"\/images\/sovereign-auth-founder\.png"/)
-assert.match(auth, /useState\(AUTH_DRAGON_JPG\)/)
-assert.match(auth, /\.sva-root\s*\{\s*position: fixed;/)
-assert.match(auth, /\.sva-shell\s*\{\s*position: absolute;/)
-assert.match(auth, /@media \(max-width: 980px\)\s*\{\s*\.sva-desktop-only\s*\{ display: none !important;/)
-assert.doesNotMatch(isolation, /position:\s*relative\s*!important/)
-assert.doesNotMatch(isolation, /opacity:\s*\.92\s*!important/)
-assert.match(auth, /Math\.min\(window\.innerWidth \/ 1717, window\.innerHeight \/ 916\)/)
-assert.match(auth, /<div className="sva-scene" ref=\{sceneRef\}>/)
-assert.match(isolation, /object-fit: contain;/)
-assert.match(isolation, /left: 49px;\s*top: 159px;\s*width: 440px;\s*height: 510px;/)
-assert.doesNotMatch(isolation, /--auth-art-width|--auth-art-height/)
-
-assert.ok(isolation.includes("background: linear-gradient(168deg, #080c1c 0%, #060816 38%, #0a0618 100%) !important;"), "The real form must cover the printed form in the artwork")
+assert.match(auth, /<SovereignMobileRegister\s*\/>[\s\S]*?<main className="malik-cinema-auth" data-preserve-brand-color="true"/)
+assert.match(auth, /href="\/sign-in\?provider=google"/)
+assert.match(auth, /href="\/sign-in\?provider=apple"/)
+assert.equal([...auth.matchAll(/href="\/sign-in\?provider=/g)].length, 2)
+assert.match(auth, /desktop && !failed && <video/)
+assert.match(auth, /loop muted playsInline/)
+assert.match(auth, /prefers-reduced-motion: reduce/)
+assert.match(auth, /\.malik-cinema-auth\{display:none\}/)
+assert.match(auth, /@media\(min-width:981px\)/)
+assert.match(auth, /filter:none/)
+const video = readFileSync(new URL("../public/videos/malik-auth-original.mp4", import.meta.url))
+assert.equal(video.length, 13164104)
+assert.equal(createHash("sha256").update(video).digest("hex"), "e6871d4fca30f70965c32ee9cae2a64326fa4adfcbabeb3ec2fcc13244825874", "Original MP4 bytes must not change")
 
 // Exercise the real guard in memory. No browser, credentials or network needed.
 const compiled = ts.transpileModule(`${guard}\nexport { neutralizeElement };`, {
@@ -64,4 +61,4 @@ const normalUi = new TestElement(false)
 module.exports.neutralizeElement(normalUi)
 assert.equal(normalUi.writes.get("background-image"), "none")
 assert.equal(normalUi.writes.get("background-color"), "#1b1b1d", "The neutral guard must still work outside desktop auth")
-console.log("PASS desktop auth: original dragon/layout, isolated glass card, mobile boundary, brand-safe guard")
+console.log("PASS desktop auth: original video SHA-256, desktop-only media, Google/Apple, brand-safe guard")
