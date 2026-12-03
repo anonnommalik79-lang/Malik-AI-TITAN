@@ -14,11 +14,13 @@ import { answerCardsToText } from "@/lib/ai/answer-cards"
 import { answerQuizzesToText } from "@/lib/ai/answer-quiz"
 import { oilReportBlocksToText } from "@/lib/work/petroleum/visual-report"
 import { MalikTapGuide } from "./MalikTapGuide"
+import { isScreenshotTutorial, readScreenshotTutorial, screenshotSource, splitScreenshotTutorial } from "@/lib/ai/screenshot-tutorial"
 import type { SuperflowRef } from "./os/os-client"
 import { AnswerDownloadButton, FollowUpChips, ReadAloudButton, UserMessageActions, VersionPager, useChatShortcuts, type FollowUpSendOptions } from "./chat-extras"
 import "./chat-live.css"
 
 // The live Superflow block loads only when a conversation has one.
+const MalikScreenshotTutorial = dynamic(() => import("./MalikScreenshotTutorial"), { ssr: false, loading: () => null })
 const SuperflowBlock = dynamic(() => import("./os/SuperflowBlock").then((mod) => mod.SuperflowBlock), { ssr: false, loading: () => null })
 import {
   ArrowDown,
@@ -634,6 +636,15 @@ function useStoredAttachmentUrl(reference?: string) {
   return isStoredGeneratedImageUrl(reference)
     ? (resolved.key === reference ? resolved.url : "")
     : reference || ""
+}
+
+function ScreenshotTutorialForAttachment({ item, answer, question }: { item: ChatAttachment; answer: string; question: string }) {
+  const resolved = useStoredAttachmentUrl(item.url)
+  const src = isStoredGeneratedImageUrl(item.url) ? resolved : attachmentPreviewSrc(item)
+  const { marks } = readScreenshotTutorial(answer, question, item)
+  if (!marks.length || !src || !/^(?:https:\/\/|\/(?!\/)|blob:|data:image\/(?:png|jpeg|webp);base64,)/iu.test(src)) return null
+  const locale = /[әіңғүұқөһ]/iu.test(question) ? "kk" : /[а-яё]/iu.test(question) ? "ru" : "en"
+  return <MalikScreenshotTutorial key={src} src={src} name={item.name} marks={marks} locale={locale} />
 }
 
 function UserAttachmentPreview({ item }: { item: ChatAttachment }) {
@@ -1820,6 +1831,7 @@ function MessageBubble({
   previousQuestion = "",
   previousAnswer = "",
   questionHasAttachment = false,
+  questionAttachments,
   onEditPrompt,
   onFollowUp,
   showFollowUps = false,
@@ -1838,6 +1850,7 @@ function MessageBubble({
   previousQuestion?: string
   previousAnswer?: string
   questionHasAttachment?: boolean
+  questionAttachments?: ChatAttachment[]
   generationType?: GenerationStatusType
 
   thinkingQuery?: string
@@ -1893,7 +1906,10 @@ function MessageBubble({
   const compactTurn = isTextAnswer && workspaceMode === "chat" && !videoAnalysis
   const notice = !streaming && isTextAnswer ? chatAnswerNotice(rawAnswer) : null
   const answerText = notice ? stripIncompleteNote(rawAnswer) : rawAnswer
-  const displayContent = isUser ? answerText : cleanResearchDisplayText(answerText, visibleResearch)
+  const tutorialQuestion = isScreenshotTutorial(question)
+  const originalScreenshot = screenshotSource(question, questionAttachments)
+  const displayContent = isUser ? answerText : cleanResearchDisplayText(
+    answerText.includes("malik-screenshot") ? splitScreenshotTutorial(answerText).text : answerText, visibleResearch)
   const responseModel = !isUser && visibleModelId ? getMalikModel(visibleModelId) : null
   // The answer actions read the settled text and keep UI notices separate.
   const actionContent = useMemo(() => !isUser && !streaming
@@ -2070,7 +2086,8 @@ function MessageBubble({
           {notice ? <p className="malik-answer-notice" data-malik-answer-notice={notice.kind} role="status">{notice.label}</p> : null}
           {/* Grounded UI how-to: interactive arrow navigator only after the answer is complete. */}
           {isTextAnswer && !message.textOnly && !streaming && !notice && !olderVersion && Boolean(displayContent) ? (
-            <MalikTapGuide question={question} answer={displayContent} />
+            originalScreenshot ? <ScreenshotTutorialForAttachment item={originalScreenshot} question={question} answer={answerText} />
+              : tutorialQuestion ? null : <MalikTapGuide question={question} answer={displayContent} />
           ) : null}
           {/* The verdict on the text above comes before the reading list it was
               written from. */}
@@ -3189,6 +3206,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
                   previousQuestion={message.role === "assistant" ? readableQuestion(messages.slice(0, index).filter((item) => item.role === "user").at(-2)?.content || "") : ""}
                   previousAnswer={message.role === "assistant" ? messages.slice(0, index).filter((item) => item.role === "assistant").at(-1)?.content || "" : ""}
                   questionHasAttachment={message.role === "assistant" && Boolean(messages.slice(0, index).reverse().find((item) => item.role === "user")?.attachments?.length)}
+                  questionAttachments={message.role === "assistant" ? messages.slice(0, index).reverse().find((item) => item.role === "user")?.attachments : undefined}
                   onCopy={handleCopy}
                   copied={copiedId === message.id}
                   generationType={activeGenerationType}
@@ -3438,7 +3456,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
       {sheet && sheetMessage && sheetAnswer ? (
         <AnswerSheet
           key={sheet.id}
-          content={stripAnswerPhotoHints(answerCardsToText(cleanResearchDisplayText(sheetAnswer.content, sheetAnswer.research), { sources: sheetAnswer.research?.sources, userText: sheetRequest || undefined }))}
+          content={stripAnswerPhotoHints(answerCardsToText(cleanResearchDisplayText(sheetAnswer.content.includes("malik-screenshot") ? splitScreenshotTutorial(sheetAnswer.content).text : sheetAnswer.content, sheetAnswer.research), { sources: sheetAnswer.research?.sources, userText: sheetRequest || undefined }))}
           streaming={Boolean(sheetMessage.isStreaming)}
           request={sheetRequest}
           auto={sheet.auto}

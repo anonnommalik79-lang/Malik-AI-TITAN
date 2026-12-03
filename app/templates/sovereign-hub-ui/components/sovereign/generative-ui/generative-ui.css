@@ -338,3 +338,26 @@
 .mgu-drawing { margin:0; min-width:0; max-width:100%; display:grid; gap:8px; }
 .mgu-drawing svg { display:block; width:100%; height:auto; border:1px solid var(--mgu-line); border-radius:14px; background:#080808; }
 .mgu-drawing text { font-family:inherit; }
+
+/* The existing checklist in a declarative card, with one outer surface. */
+.mgu .malik-answer-checklist.is-compact { margin: 2px 0 0; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--mgu-ink); }
+.mgu .malik-answer-checklist.is-compact .malik-answer-checklist__header { justify-content: flex-end; }
+.mgu .malik-answer-checklist.is-compact h3 {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%);
+  overflow: hidden; white-space: nowrap; border: 0;
+}
+.mgu .malik-answer-checklist.is-compact .malik-answer-checklist__header > span { color: var(--mgu-ink-2); font-size: 12px; }
+.mgu .malik-answer-checklist.is-compact .malik-answer-checklist__progress { margin: 5px 0; background: var(--mgu-line-2); }
+.mgu .malik-answer-checklist.is-compact .malik-answer-checklist__progress > span { background: var(--mgu-ink); }
+.mgu .malik-answer-checklist.is-compact .malik-answer-checklist__items { gap: 0; }
+.mgu .malik-answer-checklist.is-compact .malik-answer-checklist__items label { align-items: center; gap: 9px; padding: 5px 0; }
+.mgu .malik-answer-checklist.is-compact .malik-answer-checklist__check { width: 22px; height: 22px; flex-basis: 22px; color: var(--mgu-card); border-color: var(--mgu-ink-3); }
+.mgu .malik-answer-checklist.is-compact .malik-answer-checklist__items input:checked + span { background: var(--mgu-ink); border-color: var(--mgu-ink); }
+.mgu .malik-answer-checklist.is-compact .malik-answer-checklist__items input:focus-visible + span { outline-color: var(--mgu-ink); outline-offset: 2px; }
+.mgu .malik-answer-checklist.is-compact .malik-answer-checklist__text > strong { font-size: 14px; font-weight: 560; }
+.mgu .malik-answer-checklist.is-compact .malik-answer-checklist__copy { min-height: 44px; margin-top: 6px; padding: 5px 9px; width: auto; background: transparent; color: var(--mgu-ink-2); border: 0; font-size: 12px; }
+.mgu .malik-answer-checklist.is-compact .malik-answer-checklist__copy svg { width: 14px; height: 14px; }
+@media (forced-colors: active) {
+  .mgu .malik-answer-checklist.is-compact .malik-answer-checklist__items input { position: static; opacity: 1; flex: 0 0 22px; height: 22px; }
+  .mgu .malik-answer-checklist.is-compact .malik-answer-checklist__check { display: none; }
+}

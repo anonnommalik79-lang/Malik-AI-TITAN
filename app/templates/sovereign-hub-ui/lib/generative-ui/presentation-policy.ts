@@ -1,0 +1,23 @@
+import { actionableRequest } from "../ai/artifact-intent"
+import { sentenceFormat } from "../ai/sentence-format"
+
+const GREETING = /^(?:привет\p{L}*|салам\p{L}*|сәлем\p{L}*|здравствуй\p{L}*|здоров\p{L}*|хай|ассалам\p{L}*|добр\p{L}+\s+(?:утро|день|вечер)|hi|hello|hey|yo)(?:[\s,!.?)]|$)/iu
+const SMALL_TALK = /^(?:как\s+(?:дела|ты|сам|жизнь)|спасибо|благодарю|рахмет|ок(?:ей)?|понял|ясно|хорошо|отлично|супер|класс|thanks|thank you|ok(?:ay)?|cool|nice|great)[\s,!.?)]*$/iu
+const PLAIN_ONLY = /(?:без\s+(?:визуал|графи|таблиц|карточ|оформлен)\p{L}*|только\s+текст\p{L}*|просто\s+текст\p{L}*|обычным\s+текстом|plain\s+text|text\s+only|no\s+(?:visuals?|charts?|tables?)|тек\s+мәтін\p{L}*|кестесіз|графиксіз)/iu
+const NO_PHOTOS = /(?:без\s+(?:картин|фото|изображен)\p{L}*|не\s+(?:добавляй|показывай|ищи)\s+(?:фото|изображени|картин)\p{L}*|\b(?:no|without)\s+(?:photos?|pictures?|images?)\b|суретсіз|фотосыз)/iu
+const PLAIN_TASK_OPENING = /^(?:переведи\p{L}*|переведите|перефразируй\p{L}*|translate|paraphrase|(?:мәтінді\s+)?аудар\p{L}*)(?!\p{L})/iu
+export const UI_LOCATION = /(?:куда\s+(?:мне\s+)?(?:нажать|кликнуть)|где\s+(?:нажать|кликнуть)|(?:where|what)\s+(?:do\s+i|should\s+i|to)\s+(?:click|tap)|қайда\s+бас|қай\s+жерді\s+бас)/iu
+
+/** Hard modality constraints, used before generation and again at rendering. */
+export function plainVisualReason(prompt: string): string | undefined {
+  const text = actionableRequest(prompt).replace(/\s+/gu, " ").trim()
+  if (sentenceFormat(text) || PLAIN_ONLY.test(text)) return "user asked for plain text"
+  if (PLAIN_TASK_OPENING.test(text)) return "text task"
+  if (SMALL_TALK.test(text)) return "small talk"
+  const greeting = GREETING.exec(text)
+  if (greeting && /^(?:[,!.?)]|\s)*$/u.test(text.slice(greeting[0].length))) return "greeting"
+  return undefined
+}
+export function visualPhotosAllowed(prompt: string, hasAttachment = false): boolean {
+  return !hasAttachment && !plainVisualReason(prompt) && !NO_PHOTOS.test(actionableRequest(prompt)) && !UI_LOCATION.test(actionableRequest(prompt))
+}

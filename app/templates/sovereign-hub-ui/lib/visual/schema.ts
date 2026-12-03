@@ -77,7 +77,7 @@ const scatterSeries = z.object({
 
 export type ChartDataset = z.infer<typeof dataset>
 
-function checkDataset(data: ChartDataset, chart: ChartKind, ctx: z.RefinementCtx, path: (string | number)[]) {
+function checkDataset(data: ChartDataset, chart: ChartKind, ctx: z.RefinementCtx, path: (string | number)[], unit?: string) {
   const names = new Set<string>()
   for (const [index, item] of data.series.entries()) {
     if (item.values.length !== data.labels.length) ctx.addIssue({ code: "custom", path: [...path, "series", index, "values"], message: "values must align with labels" })
@@ -86,10 +86,15 @@ function checkDataset(data: ChartDataset, chart: ChartKind, ctx: z.RefinementCtx
     names.add(key)
   }
   if (data.labels.length * data.series.length > VISUAL_LIMITS.pointsPerChart) ctx.addIssue({ code: "custom", path, message: "too many points" })
+  if (!data.series.some(item => item.values.some(value => value !== null))) ctx.addIssue({ code: "custom", path, message: "no numeric observations" })
   if (chart === "pie" || chart === "donut") {
     if (data.series.length !== 1) ctx.addIssue({ code: "custom", path: [...path, "series"], message: "pie needs one series" })
     const values = data.series[0]?.values || []
     if (values.some((value) => value !== null && value < 0)) ctx.addIssue({ code: "custom", path, message: "pie values must be non-negative" })
+    if (values.some(value => value === null)) ctx.addIssue({ code: "custom", path, message: "pie cannot imply unknown shares are zero" })
+    if (unit === "%" && Math.abs(values.reduce<number>((sum, value) => sum + (value ?? 0), 0) - 100) > 0.5) {
+      ctx.addIssue({ code: "custom", path, message: "pie percentages must add to 100 (allowing rounding)" })
+    }
     if (!values.some((value) => (value || 0) > 0)) ctx.addIssue({ code: "custom", path, message: "pie needs a positive total" })
   }
   if (chart === "radar" && data.labels.length < 3) ctx.addIssue({ code: "custom", path, message: "radar needs 3+ axes" })
@@ -112,14 +117,14 @@ const chartBlock = z.object({
     return
   }
   if (block.periods) {
-    block.periods.forEach((item, index) => checkDataset(item, block.chart, ctx, ["periods", index]))
+    block.periods.forEach((item, index) => checkDataset(item, block.chart, ctx, ["periods", index], block.unit))
     return
   }
   if (!block.labels || !block.series) {
     ctx.addIssue({ code: "custom", path: ["series"], message: "labels and series required" })
     return
   }
-  checkDataset({ labels: block.labels, series: block.series }, block.chart, ctx, [])
+  checkDataset({ labels: block.labels, series: block.series }, block.chart, ctx, [], block.unit)
 })
 
 /* -------------------------------------------------------------- dashboard */

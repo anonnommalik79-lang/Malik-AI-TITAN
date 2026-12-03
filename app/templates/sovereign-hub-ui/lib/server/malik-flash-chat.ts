@@ -1,8 +1,11 @@
 import "server-only"
 
 import { asksWhichModelGeneratedImage, flashHistoryQuery, flashReceiptTarget, retrieveFlashMessages } from "@/lib/ai/malik-flash-memory"
+import { userDataVisualSuffix } from "@/lib/generative-ui/user-data-visual"
 import { isExplicitVideoGenerationRequest } from "@/lib/ai/image-intent"
 import { flashImageOperation } from "@/lib/ai/malik-flash-intent"
+import { screenshotInstruction, screenshotSource } from "@/lib/ai/screenshot-tutorial"
+import { finishScreenshotTutorial } from "./screenshot-tutorial-verification"
 import { estimateGeneratedTokens } from "./daily-text-token-quota"
 import type { RequestEntitlement } from "./request-entitlement"
 import { FlashBrowserError, requireMalikFlashBrowser, runMalikFlashBrowser } from "./malik-flash-browser-bridge"
@@ -80,11 +83,12 @@ export async function runFlashChat(input: {
   if (uploads.length) requireFlashAssetStorage()
   enforceFlashMediaLimit(history.mediaCount, uploads.length)
   const images = await Promise.all(uploads.map(validateFlashImage))
+  const screenshot = question.length <= 4_500 ? screenshotSource(question, uploads) : null
   let streamed = ""
   const answer = await runMalikFlashBrowser({
-    question, userId: account.userId, chatId: turn.chatId, images: uploads,
+    question: screenshot ? question + "\n\n" + screenshotInstruction() : question, userId: account.userId, chatId: turn.chatId, images: uploads,
     context: history.context, requireExisting: history.requireExisting, isolatedTurn: turn.isolatedTurn,
-    onText: input.onText ? chunk => {
+    onText: input.onText && !screenshot ? chunk => {
       streamed += chunk
       checkBudget(streamed)
       input.onText?.(chunk)
@@ -92,6 +96,21 @@ export async function runFlashChat(input: {
   })
   checkBudget(answer.content)
   signal?.throwIfAborted()
+  if (screenshot) {
+    answer.content = await finishScreenshotTutorial({
+      answer: answer.content, question, source: screenshot, signal,
+      verify: async (prompt, crops, verificationSignal) => (await runMalikFlashBrowser({
+        question: prompt, userId: account.userId, chatId: turn.chatId, images: crops,
+        isolatedTurn: true, signal: verificationSignal,
+      })).content,
+    })
+  }
+  const visualSuffix = uploads.length ? "" : userDataVisualSuffix(question, answer.content)
+  // The chart is derived locally, not billed as worker output. Keep the answer
+  // within the same delivery envelope and persist what this turn emits.
+  const chartFits = visualSuffix && (input.maxOutputTokens === undefined
+    || estimateGeneratedTokens(answer.content + visualSuffix) <= input.maxOutputTokens)
+  const content = chartFits ? answer.content + visualSuffix : answer.content
 
   const attachments = []
   try {
@@ -104,7 +123,7 @@ export async function runFlashChat(input: {
     }
     signal?.throwIfAborted()
     await saveFlashTurn(account.userId, turn, {
-      question, answer: answer.content, provider: answer.provider, model: answer.model, sources: answer.sources,
+      question, answer: content, provider: answer.provider, model: answer.model, sources: answer.sources,
       browserConversation: true, startedAt, completedAt: new Date().toISOString(),
       attachments, mediaIds: attachments.map(attachment => attachment.assetId),
     })
@@ -112,5 +131,6 @@ export async function runFlashChat(input: {
     await deleteFlashAssets(account.userId, turn.chatId, attachments.map(attachment => attachment.assetId)).catch(() => {})
     throw error
   }
-  return { ...answer, flashAttachments: attachments.map(attachment => ({ ...attachment, kind: "image" })) }
+  if (chartFits && streamed && !signal?.aborted) input.onText?.(visualSuffix)
+  return { ...answer, content, flashAttachments: attachments.map(attachment => ({ ...attachment, kind: "image" })) }
 }

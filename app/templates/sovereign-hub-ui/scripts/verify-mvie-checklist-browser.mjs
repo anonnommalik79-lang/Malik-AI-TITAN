@@ -1,0 +1,120 @@
+// Real Markdown entry point. Install esbuild and Playwright into MALIK_BROWSER_QA_DEPS
+// when not present in the project; set CHROMIUM_PATH for an existing Chromium.
+import assert from "node:assert/strict"
+import { createServer } from "node:http"
+import { mkdir } from "node:fs/promises"
+import { createRequire } from "node:module"
+import { resolve } from "node:path"
+
+const require = createRequire(import.meta.url)
+const app = resolve(import.meta.dirname, "..")
+const qaModules = process.env.MALIK_BROWSER_QA_DEPS ? resolve(process.env.MALIK_BROWSER_QA_DEPS, "node_modules") : undefined
+const dependency = name => require(qaModules ? require.resolve(name, { paths: [qaModules, app] }) : name)
+const { build } = dependency("esbuild")
+const { chromium } = dependency("playwright")
+const items = ["Проверить исходные данные", "Собрать прототип", "Проверить на телефоне", "Сверить результат"]
+const controls = items.map((label, index) => ({ type: "control", kind: "toggle", bind: `t${index}`, label }))
+const card = { type: "card", title: "План разработки", items: controls }
+const raw = doc => "```malik-ui\n" + JSON.stringify(doc) + "\n```"
+const state = Object.fromEntries(controls.map(item => [item.bind, false]))
+const typed = raw({ v: 1, blocks: [card, { type: "text", text: { expr: 't0 ? "Данные готовы" : "Данные не проверены"' } }], state })
+const simulation = raw({ v: 1, blocks: [card], state })
+const repeated = raw({ v: 1, blocks: [{ ...card, items: [controls[0], { ...controls[0], label: "Дублирующий переключатель" }] }], state })
+
+const bundle = await build({
+  stdin: {
+    resolveDir: app, loader: "tsx", contents: `
+      import React from "react"
+      import { createRoot } from "react-dom/client"
+      import { MalikMarkdown } from "./components/sovereign/MalikMarkdown"
+      const root = createRoot(document.getElementById("root"))
+      window.qaRender = entries => root.render(entries.map(([text, question, messageId], index) =>
+        <article key={index} data-turn={index}>
+          <MalikMarkdown text={text} allowImages={false} referencePhotos={false} visualContext={{ question, messageId }} />
+        </article>))
+    `,
+  },
+  bundle: true, write: false, outfile: "fixture.js", jsx: "automatic", jsxDev: false,
+  define: { "process.env.NODE_ENV": '"production"' }, ...(qaModules ? { nodePaths: [qaModules] } : {}),
+})
+const js = bundle.outputFiles.find(file => file.path.endsWith(".js")).text
+const css = bundle.outputFiles.find(file => file.path.endsWith(".css"))?.text || ""
+const server = createServer((req, res) => {
+  if (req.url === "/fixture.js") { res.setHeader("Content-Type", "application/javascript"); return res.end(js) }
+  if (req.url === "/fixture.css") { res.setHeader("Content-Type", "text/css"); return res.end(css) }
+  res.setHeader("Content-Type", "text/html; charset=utf-8")
+  res.end('<!doctype html><html lang="ru"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/fixture.css"><body style="margin:0;background:#000;font-family:system-ui,sans-serif"><main id="root" style="max-width:760px;padding:12px;margin:auto"></main><script src="/fixture.js"></script>')
+})
+await new Promise(resolve => server.listen(0, "127.0.0.1", resolve))
+let browser
+try {
+  browser = await chromium.launch({
+    headless: true, ...(process.env.CHROMIUM_PATH ? { executablePath: process.env.CHROMIUM_PATH } : {}),
+    args: ["--no-sandbox", "--disable-dev-shm-usage"],
+  })
+  const page = await browser.newPage({ viewport: { width: 320, height: 720 }, permissions: ["clipboard-read", "clipboard-write"] })
+  const browserErrors = []
+  page.on("pageerror", error => browserErrors.push(error.message))
+  const url = `http://127.0.0.1:${server.address().port}/`
+  const question = "Сделай интерактивный чек-лист разработки на неделю"
+  const turn = index => page.locator(`[data-turn="${index}"]`)
+  const render = async entries => {
+    await page.evaluate(data => window.qaRender(data), entries)
+    await turn(0).waitFor()
+  }
+  await page.goto(url)
+  await render([[typed, question, "msg-a"], [typed, question, "msg-b"], [simulation, "Сделай интерактивный калькулятор", "msg-c"], [repeated, question, "msg-d"]])
+  const check = turn(0).getByRole("checkbox", { name: items[0] })
+  const progress = turn(0).getByRole("progressbar")
+  await check.waitFor()
+  assert.equal(await progress.getAttribute("aria-valuenow"), "0")
+  await check.focus()
+  await page.keyboard.press("Space")
+  assert.equal(await check.isChecked(), true)
+  await turn(0).getByText("Данные готовы", { exact: true }).waitFor()
+  assert.equal(await progress.getAttribute("aria-valuenow"), "1")
+  assert.equal(await turn(1).getByRole("checkbox", { name: items[0] }).isChecked(), false)
+  assert.equal(await turn(2).getByRole("switch").count(), 4)
+  assert.equal(await turn(3).getByRole("switch").count(), 2)
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ["malik-visual-v1:ui:msg-a:b0"])
+  assert.equal(await page.evaluate(() => JSON.stringify(localStorage).includes("Проверить")), false)
+
+  await page.reload()
+  await render([[typed, question, "msg-a"], [typed, question, "msg-b"]])
+  await turn(0).getByText("Данные готовы", { exact: true }).waitFor()
+  assert.equal(await check.isChecked(), true)
+  assert.equal(await progress.getAttribute("aria-valuenow"), "1")
+  assert.equal(await turn(1).getByRole("checkbox", { name: items[0] }).isChecked(), false)
+  await turn(0).getByText(items[1], { exact: true }).click()
+  assert.equal(await progress.getAttribute("aria-valuenow"), "2")
+  for (const width of [320, 375, 390, 430, 768, 1440]) {
+    await page.setViewportSize({ width, height: 820 })
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `page exceeds ${width}px`)
+    const row = turn(0).getByText(items[0], { exact: true }).locator("xpath=ancestor::label")
+    assert.ok((await row.boundingBox()).height >= 44, `target is too small at ${width}px`)
+  }
+  if (process.env.MVIE_CHECKLIST_QA_OUTPUT) {
+    await mkdir(process.env.MVIE_CHECKLIST_QA_OUTPUT, { recursive: true })
+    await page.setViewportSize({ width: 390, height: 820 })
+    await turn(0).screenshot({ path: resolve(process.env.MVIE_CHECKLIST_QA_OUTPUT, "mvie-checklist-mobile.png") })
+  }
+  await turn(0).getByRole("button", { name: "Копировать чек-лист" }).click()
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  assert.ok(copied.includes(`- [x] ${items[0]}`) && copied.includes(`- [x] ${items[1]}`) && copied.includes(`- [ ] ${items[2]}`))
+  const live = turn(0).getByRole("status")
+  await turn(0).getByRole("button", { name: "Скопировано" }).waitFor()
+  assert.equal(await live.textContent(), "Скопировано")
+  assert.equal(await live.evaluate(node => getComputedStyle(node).clipPath), "inset(50%)")
+  await render([[typed, question], [typed, question]])
+  assert.equal(await check.isChecked(), false)
+  await check.focus()
+  await page.keyboard.press("Space")
+  assert.equal(await check.isChecked(), true)
+  assert.equal(await turn(1).getByRole("checkbox", { name: items[0] }).isChecked(), false)
+  assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ["malik-visual-v1:ui:msg-a:b0"])
+  assert.deepEqual(browserErrors, [])
+  console.log("PASS real chat Markdown → checklist; reactive sibling; keyboard and full-row touch; restore and isolation; unsupported controls unchanged; 320/375/390/430/768/1440")
+} finally {
+  await browser?.close()
+  server.close()
+}

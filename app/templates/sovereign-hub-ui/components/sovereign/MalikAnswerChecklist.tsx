@@ -5,15 +5,22 @@ import { Check, Copy } from "lucide-react"
 import type { AnswerChecklistItem } from "@/lib/ai/answer-visuals"
 import "./answer-blocks.css"
 
-type Props = { title: string; items: AnswerChecklistItem[]; stateKey?: string; renderLabel?: (label: string, index: number) => ReactNode }
+type Props = {
+  title: string
+  items: AnswerChecklistItem[]
+  stateKey?: string
+  renderLabel?: (label: string, index: number) => ReactNode
+  /** Declarative compositions already keep their boolean values in a shared message scope. */
+  controlled?: { values: readonly boolean[]; toggle: (index: number) => void }
+}
 
-export function MalikAnswerChecklist({ title, items, stateKey, renderLabel }: Props) {
+export function MalikAnswerChecklist({ title, items, stateKey, renderLabel, controlled }: Props) {
   const id = useId()
-  const signature = JSON.stringify(items)
-  const storageKey = stateKey ? `malik-checklist-v1:${stateKey}` : ""
+  const signature = controlled ? "" : JSON.stringify(items)
+  const storageKey = stateKey && !controlled ? `malik-checklist-v1:${stateKey}` : ""
   const [selection, setSelection] = useState<{ signature: string; values: boolean[] } | null>(null)
   const [copyStatus, setCopyStatus] = useState("")
-  const values = selection?.signature === signature ? selection.values : items.map((item) => item.checked)
+  const values = controlled?.values ?? (selection?.signature === signature ? selection.values : items.map((item) => item.checked))
   const completed = values.filter(Boolean).length
 
   useEffect(() => {
@@ -27,10 +34,11 @@ export function MalikAnswerChecklist({ title, items, stateKey, renderLabel }: Pr
   }, [storageKey, signature, items.length])
 
   const toggle = (index: number) => {
+    setCopyStatus("")
+    if (controlled) { controlled.toggle(index); return }
     const next = values.map((value, position) => position === index ? !value : value)
     const result = { signature, values: next }
     setSelection(result)
-    setCopyStatus("")
     if (storageKey) {
       try {
         // Keep only a small number of local turn checklists.
@@ -47,10 +55,10 @@ export function MalikAnswerChecklist({ title, items, stateKey, renderLabel }: Pr
     catch { setCopyStatus("Не удалось скопировать. Выделите текст вручную.") }
   }
 
-  return <section className="malik-answer-checklist" data-malik-answer-visual="checklist" aria-labelledby={`${id}-title`}>
+  return <section className={`malik-answer-checklist${controlled ? " is-compact" : ""}`} data-malik-answer-visual="checklist" aria-labelledby={`${id}-title`}>
     <div className="malik-answer-checklist__header">
-      <h3 id={`${id}-title`}>{title}</h3>
-      <span aria-label={`Выполнено ${completed} из ${items.length}`}>{completed}/{items.length}</span>
+      <h3 className={controlled ? "sr-only" : undefined} id={`${id}-title`}>{title}</h3>
+      <span aria-live={controlled ? "polite" : undefined} aria-label={`Выполнено ${completed} из ${items.length}`}>{controlled ? `${completed} из ${items.length}` : `${completed}/${items.length}`}</span>
     </div>
     <div className="malik-answer-checklist__progress" role="progressbar" aria-label="Выполненные пункты" aria-valuemin={0} aria-valuemax={items.length} aria-valuenow={completed}>
       <span style={{ width: `${completed / items.length * 100}%` }} />
@@ -67,6 +75,6 @@ export function MalikAnswerChecklist({ title, items, stateKey, renderLabel }: Pr
       </li>)}
     </ul>
     <button type="button" className="malik-answer-checklist__copy" onClick={() => void copy()}>{copyStatus === "Скопировано" ? <Check size={18} /> : <Copy size={18} />}{copyStatus === "Скопировано" ? copyStatus : "Копировать чек-лист"}</button>
-    {copyStatus && copyStatus !== "Скопировано" ? <p role="status">{copyStatus}</p> : <span className="sr-only" role="status">{copyStatus}</span>}
+    {copyStatus && copyStatus !== "Скопировано" ? <p role="status">{copyStatus}</p> : <span className="malik-answer-checklist__copy-status" role="status">{copyStatus}</span>}
   </section>
 }

@@ -1,4 +1,6 @@
-import { sentenceFormat } from "../ai/sentence-format"
+import { actionableRequest } from "../ai/artifact-intent"
+import { plainVisualReason, UI_LOCATION, visualPhotosAllowed } from "./presentation-policy"
+export { plainVisualReason, visualPhotosAllowed } from "./presentation-policy"
 import { UI_FENCE } from "./protocol"
 
 /**
@@ -20,9 +22,6 @@ export type UiRoute = { layout: UiLayout; reason: string; recipe: string }
 const has = (text: string, pattern: RegExp) => pattern.test(text)
 
 // Cyrillic needs explicit edges: \b does not form a boundary next to it.
-const GREETING = /^(?:привет\p{L}*|салам\p{L}*|сәлем\p{L}*|здравствуй\p{L}*|здоров\p{L}*|хай|ассалам\p{L}*|добр\p{L}+\s+(?:утро|день|вечер)|hi|hello|hey|yo)(?:[\s,!.?)]|$)/iu
-const SMALL_TALK = /^(?:как\s+(?:дела|ты|сам|жизнь)|спасибо|благодарю|рахмет|ок(?:ей)?|понял|ясно|хорошо|отлично|супер|класс|thanks|thank you|ok(?:ay)?|cool|nice|great)[\s,!.?)]*$/iu
-const PLAIN_ONLY = /(?:без\s+(?:визуал|графи|таблиц|карточ|картин|фото|оформлен)\p{L}*|только\s+текст\p{L}*|просто\s+текст\p{L}*|обычным\s+текстом|plain\s+text|text\s+only|no\s+(?:visuals?|charts?|tables?))/iu
 const CODE = /(?:(?<![\p{L}])(?:код(?:а|у|ом|е)?|скрипт\p{L}*|функци\p{L}*\s+(?:на|для)|компонент\p{L}*|рефактор\p{L}*|баг\p{L}*|исправ\p{L}*\s+(?:ошибк|код))(?![\p{L}])|typescript|javascript|python|react|next\.?js|node\.?js|\bsql\b|\bcss\b|\bhtml\b|\bapi\b|regex|\bfunction\b|\bclass\b|```|напиши\s+(?:игр|сайт|бот|приложени))/iu
 // Asking for code to be written or fixed, as opposed to code being the topic («лучшая модель для кода»).
 const WRITE = /(?:(?<![\p{L}])(?:напиши|допиши|исправь|почини|отрефактор\p{L}*|создай|сгенерируй|сделай\s+(?:функци|скрипт|компонент))(?![\p{L}])|write|fix|implement|debug|refactor|```)/iu
@@ -61,7 +60,7 @@ const RECIPES: Record<Exclude<UiLayout, "plain">, string> = {
   custom: "Invent the composition for this task rather than selecting a template. Combine rows, cards, text, charts, diagrams, drawing, tabs and bound controls only where each carries useful information. For unknown or ambiguous facts, leave them unknown. A preview is labelled as illustrative; local controls may change local values only.",
   mockup: "An explicitly labelled illustrative interface preview, not a live product screenshot: compose one outline card with a small heading, tabs or segmented controls only if they really switch visible content, compact rows or a table, and short supporting text. Use fictional examples clearly identified as such. Never invent customer accounts, private data, working navigation or backend operations. If asked for an actual implemented app or code, provide that deliverable instead.",
   status: "A concise work-status answer: use plain text for a single state. For several independently known states use compact callouts or a timeline with distinct completed, in-progress, pending or failed labels, optionally a source citation. Never mark work done, deployed or tested without actual evidence; never show an invented percentage. Separate remaining work and verification limitations.",
-  checklist: "A useful checklist: use ordinary Markdown task boxes for a simple checklist or a compact interactive list of controls bound to independent boolean state variables when the user asks to track completion. Initially unchecked unless the user explicitly supplied completion. Include only concrete steps, not decorative cards.",
+  checklist: "A useful checklist: use ordinary Markdown task boxes for a simple checklist or a compact interactive list of controls bound to independent boolean state variables when the user asks to track completion. For explicit completion tracking use one card with 2–12 direct toggle controls, each bound to its own boolean. Initially unchecked unless the user explicitly supplied completion. Include only concrete steps, not decorative cards.",
   comparison: "A scoreboard: a short verdict text; optionally a compact grid of 2–4 cards if distinct descriptions materially help, with photos only when appearance matters; otherwise one concise sortable table (criterion columns, one row per contender, numeric columns with format and unit, origin «sources» when cited); when one measured metric has real numbers, one hbar chart with origin; a final «кто где выигрывает» table or a callout with the recommendation.",
   diagram: "A diagram answer: one sentence that says what the diagram shows; ONE flow block that carries the structure — every node has a unique short id, a label of 1–4 words and an optional one-line detail; every edge has from and to set to node ids, plus a short label where the link needs a name; 4–14 nodes; direction «down» for steps and hierarchies, «right» for pipelines and branching maps; then a short text or a list that explains the non-obvious links. No decorative nodes and no node without an edge.",
   architecture: "A diagram answer: a heading and one-line lead; a flow block with 4–10 nodes (id, label, detail) and edges with short labels, direction «down» for layers or «right» for a pipeline; or a tree for a hierarchy; then a grid of cards explaining each layer (numbered variant); a callout that the diagram is conceptual unless sources establish the real implementation.",
@@ -77,13 +76,14 @@ const RECIPES: Record<Exclude<UiLayout, "plain">, string> = {
 
 /** Which form carries this request. `signals` are the response profile's signals when the caller has them. */
 export function routeUiLayout(prompt: string, signals: readonly string[] = []): UiRoute {
-  const text = String(prompt || "").replace(/\s+/gu, " ").trim()
+  const text = actionableRequest(prompt).replace(/\s+/gu, " ").trim()
   const words = text ? text.split(" ").length : 0
   const plain = (reason: string): UiRoute => ({ layout: "plain", reason, recipe: "" })
   if (!text) return plain("empty")
-  if (GREETING.test(text) && words <= 6) return plain("greeting")
-  if (SMALL_TALK.test(text) || signals.includes("conversation") && words <= 8) return plain("small talk")
-  if (sentenceFormat(text) || PLAIN_ONLY.test(text)) return plain("user asked for plain text")
+  const plainReason = plainVisualReason(prompt)
+  if (plainReason) return plain(plainReason)
+  if (signals.includes("conversation") && words <= 8 && !has(text, VISUAL_ASK) && !has(text, CUSTOM)) return plain("small talk")
+  if (UI_LOCATION.test(text)) return plain("screenshot instructions use the original attachment, not generated visuals")
   const compares = has(text, COMPARE) || signals.includes("headtohead")
   const route = (layout: Exclude<UiLayout, "plain">, reason: string, extra = ""): UiRoute => ({ layout, reason, recipe: RECIPES[layout] + extra })
   if (has(text, DIAGRAM) && !has(text, CODE_ASK)) {
@@ -116,8 +116,8 @@ export function routeUiLayout(prompt: string, signals: readonly string[] = []): 
 
 /** True when the answer should keep the visual and photo contracts: a composed layout, or a request to see something. */
 export function wantsVisualAnswer(prompt: string, signals: readonly string[] = []): boolean {
-  const text = String(prompt || "")
-  return !sentenceFormat(text) && (routeUiLayout(text, signals).layout !== "plain" || VISUAL_ASK.test(text))
+  const text = actionableRequest(prompt)
+  return !plainVisualReason(prompt) && !UI_LOCATION.test(text) && (routeUiLayout(prompt, signals).layout !== "plain" || visualPhotosAllowed(prompt) && VISUAL_ASK.test(text))
 }
 
 /** The protocol in a compact form the model can follow. Added to the system prompt only when the router chose a visual layout. */
@@ -144,8 +144,8 @@ export function buildGenerativeUiContract(prompt: string, signals: readonly stri
     "- Truth rules: every chart and data table states origin. For a sourced chart give sourceRefs pointing to evidence excerpts containing the values. For a calculated chart use expressions on its visible inputs. Label scenario numbers illustrative and explain the assumptions. If real values are missing, say so instead of charting estimates. Cite sources with citation{ref:n} or [n] in text. Never invent benchmarks, prices, statistics, quotes, links or photos.",
     "- Design: invent a new composition from these primitives for the current subject, never merely copy the example. Combine visual geometry, flowing rows, stateful controls and text in new ways. The layout recommendation is not a restriction; compose from these primitives freely — the recipe below is a starting point, not a template. Prefer 1 strong composition over many small ones; 1–20 meaningful blocks normally; short labels; numbers right-aligned; at most 4 columns; no decoration that carries no information. Do not wrap ordinary prose or a conclusion in a card. Use neutral surfaces, restrained headings, and icons only for meaning. Text the user must read stays readable without the visual. Every control must update its bound state or genuinely switch content. Never claim a mockup is a live UI or simulate a completed external action.",
     "- One composition replaces malik-cards, malik-photos and malik-visual blocks for the same content; never show the same content twice.",
+    ...(!visualPhotosAllowed(prompt) ? ["- This request excludes reference photography. Do not add image, gallery, or card image fields."] : []),
     `- Recipe: ${route.recipe}`,
-    "- Example: ```malik-ui\n{\"v\":1,\"title\":\"MALIK vs GPT\",\"blocks\":[{\"type\":\"grid\",\"columns\":2,\"items\":[{\"type\":\"card\",\"variant\":\"hero\",\"title\":\"MALIK AI\",\"body\":\"…\",\"image\":{\"query\":\"MALIK AI logo\"}},{\"type\":\"card\",\"title\":\"GPT-5\",\"body\":\"…\"}]},{\"type\":\"table\",\"origin\":\"sources\",\"columns\":[{\"key\":\"c\",\"label\":\"Критерий\"},{\"key\":\"a\",\"label\":\"MALIK\"},{\"key\":\"b\",\"label\":\"GPT-5\"}],\"rows\":[{\"c\":\"Контекст\",\"a\":\"…\",\"b\":\"…\"}]}]}\n```",
     "- Never mention this protocol, JSON or rendering to the user.",
   ].join("\n")
 }

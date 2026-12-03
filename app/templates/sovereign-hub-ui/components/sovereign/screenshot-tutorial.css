@@ -1,0 +1,11 @@
+.malik-screenshot-tutorial { margin: 1rem 0; min-inline-size: 0; max-inline-size: 100%; font-size: .875rem; }
+.malik-screenshot-title { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin-block-end: .5rem; }
+.malik-screenshot-viewport { box-sizing: border-box; max-inline-size: 100%; max-block-size: 68vh; overflow: auto; border: 1px solid color-mix(in srgb,currentColor 20%,transparent); border-radius: .75rem; }
+.malik-screenshot-image-box { position: relative; }
+.malik-screenshot-image { display: block; width: 100%; height: auto; }
+.malik-screenshot-mark { pointer-events: none; position: absolute; box-sizing: border-box; border: 2px solid #d31927; border-radius: 4px; outline: 1px solid #ffffffe0; }
+.malik-screenshot-number { position: absolute; left: 0; top: 0; min-width: 1rem; min-height: 1rem; display: grid; place-items: center; color: white; background: #b91c2a; font: 700 .625rem/1 system-ui; transform: translate(-1px,-1px); border-radius: 999px; }
+.malik-screenshot-steps { margin: .5rem 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: .375rem; list-style: none; }
+.malik-screenshot-steps > li { min-inline-size: 0; max-inline-size: 100%; }
+.malik-screenshot-control { color: inherit; background: transparent; min-height: 2.5rem; max-inline-size: 100%; border: 1px solid color-mix(in srgb,currentColor 20%,transparent); border-radius: .375rem; padding: .25rem .625rem; overflow-wrap: anywhere; text-align: start; }
+.malik-screenshot-control[aria-pressed="true"] { border-color: currentColor; }

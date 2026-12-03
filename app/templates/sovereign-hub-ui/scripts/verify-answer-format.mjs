@@ -117,6 +117,7 @@ new Function("require", "module", "exports", "React", js.replace(/require\("reac
       MalikVisualPending: ({ type }) => React.createElement("section", { "data-test-visual-pending": type }),
     }
     // Generative UI compositions have their own suite (test:generative-ui).
+    if (name === "@/lib/generative-ui/presentation-policy") return loadPure("lib/generative-ui/presentation-policy.ts")
     if (name === "@/lib/generative-ui/protocol") return loadPure("lib/generative-ui/protocol.ts")
     if (name === "./generative-ui/MalikGenerativeUi") return { MalikGenerativeUi: ({ closed }) => React.createElement("section", { "data-test-generative-ui": closed ? "closed" : "open" }) }
     throw new Error(`unexpected require(${name})`)
@@ -125,6 +126,15 @@ new Function("require", "module", "exports", "React", js.replace(/require\("reac
 const { MalikMarkdown } = box.exports
 const render = (text, props = {}) => renderToStaticMarkup(React.createElement(MalikMarkdown, { text, ...props }))
 
+
+// Latest formatting constraints are applied even when a provider ignores them.
+{
+  const ui = 'Мой ответ.\n\n```malik-ui\n{"v":1,"blocks":[{"type":"card","title":"Лишняя карточка"}]}\n```'
+  const plain = render(ui, { visualContext: { question: "Переведи «покажи схему» на английский." } })
+  assert.match(plain, /Мой ответ/)
+  assert.doesNotMatch(plain, /data-test-generative-ui|Лишняя карточка|malik-ui/)
+  assert.match(render(ui, { visualContext: { question: "Сделай интерактивный план." } }), /data-test-generative-ui/)
+}
 let failures = 0
 function check(name, fn) {
   try {

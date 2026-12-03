@@ -1,6 +1,6 @@
 import { exprVariables, parseExpr } from "./expr"
 import { evidenceUrlMatches } from "../ai/source-evidence"
-import { chartSourceEvidence, checkedSourceRefs, evidenceNumbers, type UiEvidenceSource } from "./evidence"
+import { chartSourceEvidence, chartTextEvidence, type UiEvidenceSource } from "./evidence"
 import { BLOCK_TYPES, UI_LIMITS, UI_VERSION, type Block, type BlockType, type DataOrigin, type DrawingShape, type Format, type ImageRef, type UiDocument, type Value } from "./protocol"
 
 /**
@@ -250,16 +250,16 @@ function block(raw: unknown, ctx: Ctx, depth: number, where: string): Block | nu
       const observations = shownSeries.flatMap(item => item.values)
       const numeric = observations.filter((entry): entry is number => typeof entry === "number")
       const hasExpressions = observations.some(entry => entry !== null && typeof entry === "object")
-      const refs = origin === "sources" && !hasExpressions
-        ? chartSourceEvidence(numeric, checkedSourceRefs(data.sourceRefs, ctx.sources), ctx.sources) : []
-      const inputNumbers = origin === "user" && ctx.userText !== undefined ? evidenceNumbers(ctx.userText) : null
-      const computedNumbers = origin === "computed" && numeric.length ? evidenceNumbers(ctx.trustedCalculationText || "") : null
+      const chartUnit = data.format === "percent" ? "%" : str(data.unit, 16)
+      const points = shownSeries.flatMap(item => item.values.flatMap((entry, index) => typeof entry === "number"
+        ? [{ label: labels[index], ...(shownSeries.length > 1 ? { series: item.name } : {}), value: entry, unit: chartUnit }] : []))
+      const refs = origin === "sources" && !hasExpressions ? chartSourceEvidence(points, data.sourceRefs, ctx.sources) : []
       const unsupported = origin === "sources" && !refs.length
-        || inputNumbers !== null && (hasExpressions || !numeric.every(entry => inputNumbers.has(entry)))
-        || computedNumbers !== null && !numeric.every(entry => computedNumbers.has(entry))
+        || origin === "user" && (hasExpressions || !chartTextEvidence(points, ctx.userText || ""))
+        || origin === "computed" && numeric.length > 0 && !chartTextEvidence(points, ctx.trustedCalculationText || "")
       if (unsupported) {
-        ctx.issues.push(`${at("origin")}: numeric claims lack matching evidence`)
-        return { ...base, type: "callout", tone: "warning", title: str(data.title, 120) || "График", text: "Недостаточно подтверждённых данных для графика. Нужны исходные значения или источники с этими числами." }
+        ctx.issues.push(`${at("origin")}: numeric claims lack matching labels, units or evidence`)
+        return { ...base, type: "callout", tone: "warning", title: str(data.title, 120) || "График", text: "Недостаточно подтверждённых данных для графика. Нужны исходные значения с подписями и единицами или подтверждающий источник." }
       }
       if (pie && (hasExpressions || numeric.some(entry => entry < 0) || observations.some(entry => entry === null) || !numeric.some(entry => entry > 0))) {
         ctx.issues.push(`${at("series")}: a part-to-whole chart needs complete, non-negative data and a positive total`)
