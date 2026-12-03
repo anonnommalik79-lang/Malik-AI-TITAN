@@ -8,6 +8,8 @@
     5,
     6,
     7,
+    11,
+    13,
     17,
     18
   ],
@@ -22,9 +24,9 @@
     "8": "NOT_STARTED",
     "9": "NOT_STARTED",
     "10": "NOT_STARTED",
-    "11": "NOT_STARTED",
+    "11": "TESTING",
     "12": "NOT_STARTED",
-    "13": "NOT_STARTED",
+    "13": "TESTING",
     "14": "NOT_STARTED",
     "15": "NOT_STARTED",
     "16": "NOT_STARTED",
@@ -34,12 +36,12 @@
     "20": "BLOCKED"
   },
   "nextActions": [
-    "Follow exact GitHub Actions for the current Project OMEGA PR and verify merge if clean.",
-    "Trace current file intake and choose a reproducible integrity or format defect.",
-    "Continue production gates only with an isolated Flash/MAX test account and explicit deployment authorization."
+    "Verify CI for the original Flash upload fix.",
+    "Trace text file truncation and whether the user/model see that only a prefix was read.",
+    "Keep live Flash/MAX acceptance blocked until a permitted test account and deployment are available."
   ],
   "publication": {
-    "mergeVerified": false,
+    "mergeVerified": true,
     "renderStarted": false,
     "liveFlashPassed": false,
     "liveMaxPassed": false
@@ -64,5 +66,12 @@
       "total": 16
     },
     "providerMode": "offline-fixtures"
-  }
+  },
+  "integratedBatches": [
+    {
+      "pr": 227,
+      "commit": "9ea3c9d58b0ff228e3aa291db228d8fb95d98316",
+      "prChecksPassed": 6
+    }
+  ]
 }
