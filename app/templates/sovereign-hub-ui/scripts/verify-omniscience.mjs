@@ -5,6 +5,7 @@ import { workTestLoader } from "./work-test-loader.mjs"
 const load = workTestLoader()
 const { classifyFreshness, publicSearchText } = load("lib/ai/freshness-intent.ts")
 const { conversationFocus } = load("lib/ai/conversation-focus.ts")
+const { planIntelligenceTurn, planIntelligenceEvidence } = load("lib/ai/intelligence-engine.ts")
 const { shouldUseWeb } = load("lib/ai/web-search-policy.ts")
 const { assessSources, finalizeFreshAnswer, unavailableFreshAnswer } = load("lib/live-intelligence/evidence.ts")
 const { sufficientReadEvidence, independentReadEvidence } = load("lib/live-intelligence/read-evidence.ts")
@@ -97,6 +98,24 @@ for (const [prior, question, expected] of [
     assert.doesNotMatch(result.searchText, /UNVERIFIED-PRIVATE/u)
   })
 }
+for (const [prior, prompt, expected] of [
+  ["Кто такой Уоррен Баффет?", "Перепроверь.", /Баффет/u],
+  ["Кто такой Уоррен Баффет?", "Это неправда.", /Баффет/u],
+  ["Кто такой Уоррен Баффет?", "Поищи нормально.", /Баффет/u],
+  ["Кто директор OpenAI?", "Кто теперь директор?", /OpenAI/u],
+  ["Who is Jane Walker?", "Double-check.", /Jane Walker/u],
+  ["Atlas Energy директоры кім?", "Қайта тексер.", /Atlas Energy/u],
+]) {
+  test(`public factual recheck reaches chat search: ${prompt}`, () => {
+    const messages = [{ role: "user", content: prior }, { role: "assistant", content: "Previous unsupported answer." }]
+    const { domain } = planIntelligenceTurn({ prompt, messages })
+    const { focus, freshness } = planIntelligenceEvidence({ prompt, messages, domain, now })
+    assert.match(focus.searchText, expected)
+    assert.equal(freshness.needsSearch, true)
+    assert.equal(shouldUseWeb(focus.searchText, { research: false }, domain), true)
+  })
+}
+
 for (const prompt of ["Привет", "Реши 43 + 19", "Напиши сказку", "Напиши Python функцию сложения", "Hello", "Calculate 43 + 19", "Write a poem", "Сәлем", "Өлең жаз", "Без интернета: свежие новости", "Without browsing, check the latest news", "Интернетсіз бүгінгі жаңалықтар"]) {
   test(`offline task: ${prompt}`, () => assert.equal(shouldUseWeb(prompt), false))
 }

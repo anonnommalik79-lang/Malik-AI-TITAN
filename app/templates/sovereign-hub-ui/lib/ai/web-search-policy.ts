@@ -21,7 +21,7 @@ export function shouldUseWeb(prompt: string, options: WebSearchOptions = {}, ser
   const text = normalizeColloquial(prompt.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim())
   if (!text || options.disableResearch || asksAssistantModel(prompt)) return false
   const plan = serverPlan || resolveDomainPlan({ prompt, messages: options.history || options.messages })
-  if (NO_WEB.test(prompt) || NO_WEB.test(plan.request) || plan.evidence.web === "off") return false
+  if (NO_WEB.test(plan.request) || plan.evidence.web === "off") return false
   // A build brief may contain «современный», «2026» or ask for photos/video.
   // Those are project requirements, not a news-research answer. Any factual
   // content research belongs to a separate project stage.

@@ -5,7 +5,7 @@ import fs from "node:fs"
 import path from "node:path"
 import { workTestLoader } from "./work-test-loader.mjs"
 
-const source = { title: "Next.js v99.1.0 TEST FIXTURE", url: "https://github.com/vercel/next.js/releases/tag/fixture-v99", domain: "github.com", snippet: "Stable software release TEST FIXTURE", publishedAt: new Date(Date.now() - 3600000).toISOString(), freshness: "recent", authority: "primary", checkedAt: new Date().toISOString() }
+const source = { title: "Next.js v99.1.0 TEST FIXTURE", url: "https://github.com/vercel/next.js/releases/tag/fixture-v99", domain: "github.com", snippet: "Stable software release TEST FIXTURE", publishedAt: new Date(Date.now() - 3600000).toISOString(), freshness: "recent", authority: "primary", readAt: new Date().toISOString(), checkedAt: new Date().toISOString() }
 const forbidden = () => { throw Error("unexpected external boundary in stream lane fixture") }
 let queries = [], modelInputs = [], fileInputs = [], godInputs = [], fail = false, fileKind = "answer", draft = "Current stable release [1].", checks = 0
 let incomplete, continuations = 0, continuedDraft = "", godDraft = "God answer fixture"
