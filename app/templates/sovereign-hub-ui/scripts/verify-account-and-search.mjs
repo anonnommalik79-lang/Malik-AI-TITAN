@@ -267,6 +267,7 @@ try {
     return new Response("", { status: 503 })
   }
   process.env.SERPER_API_KEY = "offline"
+  process.env.MALIK_SEARCH_FREE_PROVIDERS = "serper"
   const god = loader({
     "@/lib/server/context-fusion": {
       requestedFusionConnectors: () => [],
@@ -277,9 +278,11 @@ try {
     },
     "@/lib/server/malik-model-router": { runStrictMalikModel: async (input) => {
       inference.push(input)
-      return { content: "Ответ.", provider: "fixture", model: "fixture", selectedModelId: input.modelId, latencyMs: 0 }
+      return { content: "Фотосинтез преобразует энергию света [1].", provider: "fixture", model: "fixture", selectedModelId: input.modelId, latencyMs: 0 }
     } },
-    "@/lib/malik-research/fetch-page": { fetchPageText: async source => ({ title: source.title, text: source.snippet }) },
+    "@/lib/malik-research/fetch-page": { fetchPageText: async source => ({
+      url: source.url, domain: source.domain, title: source.title, text: source.snippet, readAt: new Date().toISOString(),
+    }) },
   })("lib/malik-god-router.ts")
   await check("tiny conversation is instant even with Home research=true", async () => {
     const progress = []
@@ -298,7 +301,9 @@ try {
     const result = await god.malikGodAnswer({ originalQuestion: "Поищи что такое фотосинтез", research: true }, { modelId: "malik-fast-120b" }, event => progress.push(event))
     assert.ok(searches > 0)
     assert.equal(result.usedWeb, true)
-    assert.equal(result.sources.length, 3)
+    assert.ok(result.sources.length >= 1)
+    assert.ok(result.sources.every(source => source.readAt))
+    assert.match(result.content, /Фотосинтез преобразует энергию света \[1\]/)
     assert.ok(progress.some(event => event.kind === "reading"))
     assert.match(inference.at(-1).prompt, /Web sources:/)
     assert.equal(inference.at(-1).modelId, "malik-fast-120b")

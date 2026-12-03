@@ -215,6 +215,33 @@ export function datasetsOf(block: ChartBlock): Array<ChartDataset & { label: str
   return [{ label: "", labels: block.labels || [], series: block.series || [] }]
 }
 
+/** Exact coordinates remain readable without a pointer or a CSV download. */
+function ScatterValues({ block, hidden }: { block: ChartBlock; hidden: readonly string[] }) {
+  const [open, setOpen] = useState(false)
+  const bubble = block.chart === "bubble"
+  const visible = (block.scatter || []).filter(series => !hidden.includes(series.name))
+  return <details className="mv-scatter-values" onToggle={event => setOpen(event.currentTarget.open)}>
+    <summary>Данные точек</summary>
+    {open ? <div className="mv-tablewrap" tabIndex={0} role="region" aria-label="Таблица координат">
+      <table className="mv-table" aria-label={`Данные точек: ${block.title}`}>
+        <thead><tr>
+          <th scope="col">Серия</th><th scope="col">Точка</th>
+          <th scope="col" className="is-num">{block.xLabel || "X"}</th>
+          <th scope="col" className="is-num">{block.yLabel || "Y"}</th>
+          {bubble ? <th scope="col" className="is-num">Размер</th> : null}
+        </tr></thead>
+        <tbody>{visible.flatMap((series, seriesIndex) => series.points.map((point, index) =>
+          <tr key={`${seriesIndex}:${index}`}>
+            <td>{series.name}</td><td>{point.label || `#${index + 1}`}</td>
+            <td className="is-num">{String(point.x)}</td><td className="is-num">{String(point.y)}</td>
+            {bubble ? <td className="is-num">{point.size === undefined ? "—" : String(point.size)}</td> : null}
+          </tr>
+        ))}</tbody>
+      </table>
+    </div> : null}
+  </details>
+}
+
 function ChartBody({ block, storeKey, persist, big }: { block: ChartBlock; storeKey: string; persist: boolean; big?: boolean }) {
   const datasets = useMemo(() => datasetsOf(block), [block])
   const [period, setPeriod] = useVisualField(storeKey, persist, "period", 0, isIndex(datasets.length))
@@ -256,6 +283,7 @@ function ChartBody({ block, storeKey, persist, big }: { block: ChartBlock; store
         </div> : null}
       </div>
     </div>
+    {scatter ? <ScatterValues block={block} hidden={hidden} /> : null}
     <div style={{ display: "flex", justifyContent: "flex-end", gap: 6, marginTop: 6, position: "relative" }}>
       <button type="button" className="mv-btn" onClick={() => setMenu(!menu)} aria-expanded={menu}><Download />Экспорт</button>
       {menu ? <div role="menu" style={{ position: "absolute", right: 0, bottom: 36, zIndex: 4, display: "grid", gap: 4, padding: 6, border: "1px solid #2c2c2c", borderRadius: 12, background: "#0d0d0d" }}>

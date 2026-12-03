@@ -94,9 +94,9 @@ check("the model can use cards or the selected composed UI for relevant answers,
 check("wiring: page pictures reach the model, the client and the audit", () => {
   const router = fs.readFileSync("lib/malik-god-router.ts", "utf8")
   assert.match(router, /Page picture: available/)
-  assert.match(router, /\.\.\.\(page\.image \? \{ image: page\.image \} : \{\}\)/)
+  assert.match(router, /\bimage: page\.image\b/)
   assert.match(router, /auditGroundedAnswer\(answerCardsToText\(content, \{ sources/)
-  assert.match(fs.readFileSync("lib/malik-research/fetch-page.ts", "utf8"), /const image = extractPageImage\(html, target\)/)
+  assert.match(fs.readFileSync("lib/malik-research/fetch-page.ts", "utf8"), /const image = extractPageImage\(html, url\)/)
   assert.match(fs.readFileSync("components/sovereign/dashboard.tsx", "utf8"), /return normalizeWebSource\(value\)/)
   const now = Date.parse("2026-11-12T08:30:00Z")
   const read = normalizeWebSource({ ...sources[0], image: "https://example.com/photo.jpg", readAt: "2026-11-12T08:25:00Z" })
