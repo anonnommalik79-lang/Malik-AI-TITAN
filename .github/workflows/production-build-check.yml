@@ -173,38 +173,27 @@ jobs:
           echo "Live Malik AI health did not recover during the verification window."
           exit 1
 
-      - name: Smoke test live free Malik models
+      - name: Verify live MAX smoke assertions without network
+        run: node --experimental-strip-types --test scripts/verify-production-chat-smoke.test.mjs
+
+      # Flash's personal lane requires an authenticated QA account. The guest
+      # request below verifies MAX only and must not be credited as Flash coverage.
+      - name: Smoke test live guest MalikLLM MAX
         if: github.event_name == 'workflow_dispatch' && inputs.live_smoke == true
-        working-directory: .
         shell: bash
         run: |
-          set -e
-          rm -f /tmp/malik-cookies.txt
-          # Use the same supported guest flow as a real browser so Compute auth,
-          # quotas and model routing are exercised instead of bypassed.
-          curl -sS --max-time 20 -D /tmp/malik-guest-headers.txt \
-            -c /tmp/malik-cookies.txt \
-            -o /dev/null \
-            https://malikaiworld.world/guest
-          grep -q 'malik-guest' /tmp/malik-cookies.txt
+          set -euo pipefail
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          curl -fsS --max-time 20 -c "$tmp/cookies" -o /dev/null https://malikaiworld.world/guest
+          grep -q 'malik-guest' "$tmp/cookies"
 
-          for model in malik-20b malik-fast-120b malik-27b; do
-            echo "Testing $model"
-            rm -f /tmp/malik-model.txt
-            code=$(curl -L -sS --max-time 60 \
-              -b /tmp/malik-cookies.txt \
-              -c /tmp/malik-cookies.txt \
-              -o /tmp/malik-model.txt \
-              -w '%{http_code}' \
-              -X POST https://malikaiworld.world/api/stream \
-              -H 'content-type: application/json' \
-              --data "{\"prompt\":\"Ответь только одним словом: OK\",\"model\":\"$model\",\"stream\":false}")
-            echo "http=$code"
-            head -c 800 /tmp/malik-model.txt || true
-            echo
-            if [ "$code" != "200" ] || [ ! -s /tmp/malik-model.txt ]; then
-              echo "$model failed live smoke test"
-              exit 1
-            fi
-          done
-          echo "All three free Malik models returned live responses through guest auth."
+          nonce="MALIKQA$(node -e 'process.stdout.write(require("node:crypto").randomBytes(6).toString("hex").toUpperCase())')"
+          node -e 'process.stdout.write(JSON.stringify({ prompt: "Reply with exactly this verification token, without quotes: " + process.argv[1], model: "malik-max", stream: true }))' "$nonce" > "$tmp/request.json"
+          status=$(curl -sS --max-time 75 --max-filesize 1048576 \
+            -b "$tmp/cookies" -D "$tmp/headers" -o "$tmp/stream.sse" -w '%{http_code}' \
+            -H 'content-type: application/json' -H 'accept: text/event-stream' \
+            --data-binary "@$tmp/request.json" https://malikaiworld.world/api/stream)
+          test "$status" = 200 || { echo "MAX smoke returned HTTP $status"; exit 1; }
+          grep -Eiq '^content-type:[[:space:]]*text/event-stream([;[:space:]]|$)' "$tmp/headers"
+          node --experimental-strip-types scripts/verify-production-chat-smoke.mjs "$tmp/stream.sse" "$nonce"
