@@ -1,7 +1,8 @@
 // Offline tests for the real map parser, restored block points and viewport.
 import test from "node:test"
 import assert from "node:assert/strict"
-import { parseCoordinateMap, projectCoordinateMap, validateCoordinateMapPoints } from "../lib/generative-ui/coordinate-map.ts"
+import { workTestLoader } from "./work-test-loader.mjs"
+const { parseCoordinateMap, projectCoordinateMap, validateCoordinateMapPoints } = workTestLoader()("lib/generative-ui/coordinate-map.ts")
 
 const close = (a, b, tolerance = 1e-7) => assert(Math.abs(a - b) <= tolerance, `${a} not close to ${b}`)
 const point = (label, lat, lon) => ({ label, lat, lon })
