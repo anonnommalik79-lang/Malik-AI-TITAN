@@ -439,7 +439,12 @@ def main():
     event("rendering")
     try:
         for rendered in timeline_frames(surface, scenes, times, fps, frame_count, draw_scene, rgba):
-            proc.stdin.write(rendered.tobytes())
+            # Keep the HD NumPy frame alive while writing directly to FFmpeg,
+            # rather than allocating an additional 8 MiB copy for each frame.
+            if hd and rendered.flags.c_contiguous:
+                proc.stdin.write(memoryview(rendered).cast("B"))
+            else:
+                proc.stdin.write(rendered.tobytes())
         proc.stdin.close()
         event("encoding")
         if proc.wait() != 0:
