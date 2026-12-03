@@ -39,7 +39,8 @@ for (const badPath of ["../escape.mjs", "/abs.mjs", "a/../../b.mjs", ".env", "CO
 })
 test("source gate rejects private URLs and deduplicates before handoff", () => {
   const found = [...sources(), sources()[0], { ...sources()[0], url: "http://127.0.0.1/secret" }, { ...sources()[0], url: "https://user:pass@example.org/secret" }]
-  assert.equal(boundedSources("fixture evidence", found).length, 3)
+  // This tests URL eligibility, not lookup of a possibly named public entity.
+  assert.deepEqual(boundedSources("Summarize the supplied materials", found).map(item => item.url), sources().map(item => item.url))
 })
 test("stale sources cannot prove fresh news", () => {
   assert.equal(boundedSources("Latest news today", sources().map(s => ({ ...s, publishedAt: "2020-01-01" }))).length, 0)

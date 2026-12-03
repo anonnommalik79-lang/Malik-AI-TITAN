@@ -214,6 +214,27 @@ await check("contextual search commands with colloquial spelling keep the prior 
     resolveUsage(); resolveHistory(); await finish
     assert.equal(saved, true)
   })
+  await check("missing PDF streams a reupload error without rescue or retry", async () => {
+    const { MalikPdfAttachmentMissingError } = load("lib/server/multimodal-router.ts")
+    let calls = 0
+    modelRun = async () => { calls++; throw new MalikPdfAttachmentMissingError(["expired.pdf"]) }
+    const response = liveSseResponse({
+      prompt: "Read the PDF", attachments: [{ kind: "document", name: "expired.pdf" }],
+    }, null, { userId: "offline-test", plan: "owner" })
+    let timeout
+    const text = await Promise.race([
+      response.text(),
+      new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error("missing PDF stream did not close")), 1000) }),
+    ]).finally(() => clearTimeout(timeout))
+    const frame = text.split("\n\n").find(item => item.startsWith("event: error\n"))
+    assert.ok(frame, text)
+    const error = JSON.parse(frame.split("\ndata: ")[1])
+    assert.equal(error.code, "PDF_ATTACHMENT_MISSING")
+    assert.equal(error.retryable, false)
+    assert.match(error.message, /загрузите PDF повторно.*expired\.pdf/i)
+    assert.doesNotMatch(text, /event: (?:content|done)\n/)
+    assert.equal(calls, 1)
+  })
   await check("cancelling the SSE stream aborts model generation", async () => {
     modelRun = (...args) => { modelSignal = args[6]; return new Promise((_, reject) => modelSignal.addEventListener("abort", () => reject(modelSignal.reason), { once: true })) }
     const response = liveSseResponse({ prompt: "stop" }, null, { userId: "offline-test", plan: "owner" })

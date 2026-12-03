@@ -51,7 +51,7 @@ import { malikIdentityAnswer, withVerifiedOwnerChatContext } from "@/lib/server/
 import { asksAssistantModel } from "@/lib/ai/question-shape"
 import { putProjectArtifact } from "@/lib/server/project-artifact-store"
 import { isFeatureDisabled, MAX_CHAT_BODY_BYTES, readChatBody, RequestSafetyError } from "@/lib/server/request-safety"
-import { estimateMultimodalTokens, hasMalikAttachments, MalikPdfAttachmentMissingError, routeMalikAttachments } from "@/lib/server/multimodal-router"
+import { estimateMultimodalTokens, hasMalikAttachments, routeMalikAttachments } from "@/lib/server/multimodal-router"
 import {
   DAILY_MULTIMODAL_TOKEN_LIMIT,
   getDailyMultimodalQuota,
@@ -1575,12 +1575,14 @@ function liveSseResponse(
       }).catch((error) => {
         stopHeartbeat()
         if (workReceipt) failedWorkRefund = refundWorkQuota(entitlement.userId, workReceipt).catch((reason) => console.error("[MALIK_WORK_QUOTA_REFUND]", reason))
-        const payload = error instanceof FlashBrowserError || error instanceof MalikPdfAttachmentMissingError ? { error: error.code, message: error.message }
+        const missingPdf = error instanceof Error && "code" in error && error.code === "PDF_ATTACHMENT_MISSING"
+        const payload = error instanceof FlashBrowserError || missingPdf ? { error: error.code, message: error.message }
           : error instanceof SkillError ? { error: error.code, message: error.code } : malikModelErrorPayload(error)
         activity.finish(responseCall, undefined, "failed", payload.message || payload.error)
         send("error", {
           type: "error",
-          ...(error instanceof SkillError || error instanceof MalikPdfAttachmentMissingError ? { code: error.code, retryable: error.retryable } : {}),
+          ...(error instanceof SkillError ? { code: error.code, retryable: error.retryable } : {}),
+          ...(missingPdf ? { code: error.code, retryable: false } : {}),
           ...(error instanceof FlashBrowserError ? { code: error.code, retryable: error.status >= 500 || error.status === 429 } : {}),
           message: payload.message || payload.error || "Malik AI temporarily unavailable.",
           execution: activity.settle("failed"),
@@ -1832,7 +1834,7 @@ async function handlePOST(request: Request, json = false) {
     if (error instanceof SkillError) return Response.json({ ok: false, error: error.code, retryable: error.retryable }, { status: error.status, headers: { "cache-control": "private, no-store" } })
     if (error instanceof WorkQuotaError) return Response.json({ ok: false, error: error.code, message: error.message }, { status: error.status, headers: { "cache-control": "private, no-store" } })
     if (error instanceof FlashBrowserError) return Response.json({ ok: false, error: error.code, message: error.message, retryable: error.status >= 500 || error.status === 429 }, { status: error.status, headers: { "cache-control": "private, no-store" } })
-    if (error instanceof MalikPdfAttachmentMissingError) return Response.json({ ok: false, error: error.code, message: error.message, retryable: error.retryable }, { status: error.status, headers: { "cache-control": "private, no-store" } })
+    if (error instanceof Error && "code" in error && error.code === "PDF_ATTACHMENT_MISSING") return Response.json({ ok: false, error: error.code, message: error.message, retryable: false }, { status: 400, headers: { "cache-control": "private, no-store" } })
     const payload = malikModelErrorPayload(error)
     const status = error instanceof MalikModelRouteError ? error.status : 503
     return Response.json(payload, {
