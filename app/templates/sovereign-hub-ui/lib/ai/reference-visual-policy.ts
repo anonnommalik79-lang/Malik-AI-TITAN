@@ -164,9 +164,13 @@ const NON_VISUAL = /^(?:привет|салам|сәлем|спасибо|рах
 const HELP_REQUEST = /^(?:(?:привет|здравствуйте|пожалуйста|ну|слушай|hi|hello|please)[\s,.!?]+)*(?:(?:(?:ты|вы)\s+)?(?:можешь|можете)\s+(?:мне\s+)?помочь|помоги(?:те)?|(?:мне|нам)\s+(?:нужна\s+помощь|что\s+делать)|мне\s+(?:плохо|грустно|тяжело)|не\s+знаю[\s,]+что\s+делать|что\s+мне\s+делать|(?:can|could)\s+you\s+help(?:\s+me)?|help\s+me|i\s+need\s+(?:your\s+)?help|көмектес\p{L}*|маған\s+көмек)(?![\p{L}\p{N}_])/iu
 const CAPABILITIES_QUESTION = /^(?:что (?:ты |вы )?(?:умеешь|умеете|можешь|можете)(?: делать)?|чем (?:ты |вы )?(?:можешь|можете) помочь|what can you do|how can you help(?: me)?|сен не істей аласың)[.!?\s]*$/iu
 
+// "Show a revenue calculator" asks for a working widget, not a picture.
+const ASKS_FOR_CALCULATOR = /^(?:покажи(?:те)?|дай(?:те)?|show|give)(?:\s+[\p{L}-]{1,32}){0,5}\s+(?:калькулятор\p{L}*|calculator)(?!\p{L})|(?<!\p{L})калькулятор(?:ды|ын)?\s+көрсет(?:іңіз)?(?!\p{L})/iu
+
 export function suppressesConversationPhotos(question: string): boolean {
   const text = withoutChatGreeting(question).replace(/\s+/gu, " ")
   if ((question.trim() && !text) || asksAssistantModel(text) || NON_VISUAL.test(text) || CAPABILITIES_QUESTION.test(text)) return true
+  if (ASKS_FOR_CALCULATOR.test(text) && !isReferenceImageRequest(text)) return true
   return HELP_REQUEST.test(text) && !isReferenceImageRequest(text) && !planTutorialVisuals(text)
 }
 const STRUCTURED_TASK = /(?:чек[ -]?лист|checklist|таблиц|spreadsheet|\btable\b|дв[еу]\s+колонк|two\s+columns|\b(?:python|javascript|typescript|sql)\b|\bкод\b|\bcode\b)/iu

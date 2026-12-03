@@ -178,6 +178,17 @@ for (const question of ["Сравни Python и JavaScript в таблице", "
   assert.equal(policy.planReferenceVisuals(question), null, "structured answers should not request decorative photos: " + question)
 }
 assert.ok(policy.planReferenceVisuals("Сравни горы Казахстана в таблице с фото"), "explicit photos remain available in structured answers")
+for (const question of [
+  "Покажи отдельный пример калькулятора выручки для сервиса Б",
+  "Покажи интерактивный калькулятор прибыли",
+  "Show me a revenue calculator",
+  "Пайда калькуляторын көрсет",
+]) {
+  assert.equal(policy.planReferenceVisuals(question), null, "a calculator is an interactive answer, not a photo subject: " + question)
+  assert.equal(policy.allowsAnswerPhotoHints(question), false, "response photo hints must not turn a calculator into an image lookup")
+}
+assert.ok(policy.planReferenceVisuals("Покажи фото калькулятора Casio"), "an explicit photo of a physical calculator still works")
+
 
 assert.equal(intent.isExplicitImageGenerationRequest("сгенерируй фото кота"), true)
 assert.equal(intent.isExplicitImageEditRequest("убери человека на фото", true), true)
