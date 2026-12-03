@@ -181,7 +181,7 @@ try {
       { url: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Photo.jpg/1000px-Photo.jpg", alt: "Photo large", sourceUrl: source },
       { url: "https://upload.wikimedia.org/wikipedia/commons/a/ab/Photo.jpg", alt: "Photo original", sourceUrl: source },
     ]).length, 1)
-    for (const request of ["Куда нажать на моём скриншоте iPhone, чтобы включить уведомления?", "Where do I click on this screenshot to enable notifications on iPhone?", "Осы скриншотта iPhone хабарландыруларын қалай қосамын?"]) {
+    for (const request of ["Куда нажать на моём скриншоте iPhone, чтобы включить уведомления?", "Where do I click on this screenshot to enable notifications on iPhone?", "Осы скриншотта iPhone хабарландыруларын қалай қосамын?", "Куда здесь жать на iPhone, чтобы включить уведомления?", "Where do I click on this screen to enable notifications on iPhone?", "Мына экранда iPhone хабарландыруларын қосу үшін қай түймені басамын?"]) {
       for (const hasAttachment of [true, false]) {
         assert.equal(planReferenceVisuals(request, "How to enable notifications on iPhone?", hasAttachment), null)
         assert.equal(allowsAnswerPhotoHints(request, hasAttachment), false)

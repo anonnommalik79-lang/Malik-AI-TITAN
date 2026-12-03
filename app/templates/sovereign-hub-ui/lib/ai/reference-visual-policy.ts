@@ -7,6 +7,8 @@ import { canonicalPortraitTopic } from "../media/verified-portraits"
 import { resolveDomainPlan } from "./domain-intelligence"
 import { resolveVisualContext, type VisualContext } from "./visual-context"
 import { asksAssistantModel, withoutChatGreeting } from "./question-shape"
+import { actionableRequest } from "./artifact-intent"
+import { isScreenshotNavigation } from "./screenshot-tutorial"
 
 export type ReferenceVisualPlan = {
   topic: string
@@ -34,6 +36,14 @@ const NO_VISUAL = /(?:без\s+(?:фото|картинок|изображени
 
 /** A missing user screenshot cannot be replaced by a similar public UI. */
 const PROVIDED_SCREENSHOT = /(?:\b(?:this|my|the\s+attached|the\s+uploaded)\s+(?:screen\s*shot|screen\s+capture)\b|(?<!\p{L})(?:эт\p{L}*|мо[её]\p{L}*|мо[йя]|сво[её]\p{L}*|прикрепл[её]н\p{L}*|загруженн\p{L}*|осы|мына)\s+(?:скрин(?:шот)?\p{L}*|снимк\p{L}*\s+экрана))(?!\p{L})/iu
+
+// "Click here" refers to the user's current screen, even if an upload was
+// unavailable. A public tutorial for the same app cannot answer that question.
+function usesCurrentScreen(question: string) {
+  const text = actionableRequest(question)
+  return PROVIDED_SCREENSHOT.test(text) || (isScreenshotNavigation(text) &&
+    /(?<!\p{L})(?:здесь|тут|на\s+этом\s+экране|на\s+мо[её]м\s+экране|here|(?:on\s+)?(?:this|my)\s+screen|(?:осы|мына|менің)\s+экран\p{L}*)(?!\p{L})/iu.test(text))
+}
 
 /** Screenshots must match both the product and requested interface feature. */
 const TUTORIAL_START = /^(?:(?:как|где|куда|инструкция|пошагово|настрой|включи|отключи|how|where|enable|disable|set\s+up|turn\s+on|turn\s+off|қалай)(?![\p{L}\p{N}_])|помоги\s+(?:мне\s+)?(?:включить|отключить|настроить))/iu
@@ -169,7 +179,7 @@ const ORDER_NOT_LOOKUP = /^(?:(?:ну|да|давай|так|же|блин|по�
 export function allowsAnswerPhotoHints(question: string, hasAttachment = false, previousQuestion = ""): boolean {
   if (routePetroleum(question).engine === "petroleum") return false
   const text = question.trim()
-  if (suppressesConversationPhotos(text) || PROVIDED_SCREENSHOT.test(text) || ORDER_NOT_LOOKUP.test(text) || FORMAT_ONLY_ANSWER.test(text)) return false
+  if (suppressesConversationPhotos(text) || usesCurrentScreen(text) || ORDER_NOT_LOOKUP.test(text) || FORMAT_ONLY_ANSWER.test(text)) return false
   const domain = resolveDomainPlan({ prompt: question, messages: previousQuestion ? [{ role: "user", content: previousQuestion }, { role: "assistant", content: "" }] : [] })
   if (domain.context.followUp && domain.visuals.mode === "off") return false
   if (domain.delivery !== "text" || domain.presentation.tables === "off" || ["translate", "summarize", "modify", "calculate", "converse"].includes(domain.goal)) return false
@@ -244,9 +254,9 @@ export function planReferenceVisuals(question: string, previousQuestion = "", ha
   const original = withoutChatGreeting(String(question || ""))
   // Colloquial normalization may change imperative phrasing. Match the user's
   // original format-only instruction before planning any reference photo.
-  if (suppressesConversationPhotos(original) || FORMAT_ONLY_ANSWER.test(original)) return null
+  if (suppressesConversationPhotos(original) || FORMAT_ONLY_ANSWER.test(original) || usesCurrentScreen(original)) return null
   const raw = normalizeColloquial(original) || original
-  if (!raw || raw.length > 80_000 || hasAttachment || NO_VISUAL.test(raw) || PROVIDED_SCREENSHOT.test(raw)) return null
+  if (!raw || raw.length > 80_000 || hasAttachment || NO_VISUAL.test(raw)) return null
   const domain = resolveDomainPlan({ prompt: raw, messages: previousQuestion ? [{ role: "user", content: previousQuestion }, { role: "assistant", content: previousAnswer }] : [] })
   if (domain.delivery !== "text" || domain.presentation.tables === "off" || ["translate", "summarize", "modify", "calculate", "converse"].includes(domain.goal)
     || domain.context.followUp && domain.visuals.mode === "off" && NO_VISUAL.test(domain.context.anchor)) return null
