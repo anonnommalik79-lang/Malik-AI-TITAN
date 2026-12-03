@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo } from "react"
+import { useId, useMemo } from "react"
 import { ChartColumn, ChartLine, ChartNoAxesColumnIncreasing, Network, Table2 } from "lucide-react"
 import { parseVisualBlock, type VisualBlock, type VisualEngineType } from "@/lib/visual/schema"
 import { visualBlockToText } from "@/lib/visual/to-text"
@@ -21,7 +21,10 @@ import "./visual-engine.css"
  * a block that fails to draw shows its text and leaves the message intact.
  */
 export function MalikVisualBlock({ block, stateKey }: { block: VisualBlock; stateKey?: string }) {
-  const storeKey = stateKey || `anon:${blockHash(JSON.stringify(block))}`
+  // Older versions and shared views may lack a message key. Identical data
+  // must never make two cards share input; a card's fullscreen view still does.
+  const instanceId = useId()
+  const storeKey = stateKey || `anon:${instanceId}:${blockHash(JSON.stringify(block))}`
   const persist = Boolean(stateKey)
   const fallback = <VisualFallback title={block.title} text={visualBlockToText(block)} />
   return <VisualBoundary fallback={fallback}>

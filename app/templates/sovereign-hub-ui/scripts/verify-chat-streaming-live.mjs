@@ -600,6 +600,34 @@ for (const width of WIDTHS) {
     await shot(page, `calculator-isolation-reload-${width}`)
   })
 
+  await check("MVIE older calculators never share editable state", width, async (page) => {
+    await page.route("**/api/chat/reference-images?*", route => route.fulfill({ json: { images: [] } }))
+    const block = { version: 2, type: "calculator", title: "Пример расчёта выручки", dataKind: "example", model: "saas", currency: "USD",
+      inputs: { users: { value: 650, min: 0, max: 1500, step: 10 }, price: { value: 17, min: 1, max: 50 } } }
+    const oldAnswer = "Исходная версия.\n\n" + "```malik-visual\n" + JSON.stringify(block) + "\n```"
+    const cards = page.locator('[data-malik-visual-engine="calculator"]')
+    for (const company of ["А", "Б"]) {
+      await send(page, "Покажи пример калькулятора для сервиса " + company, { chunks: [oldAnswer] })
+      await assistant(page).getByText("Исходная версия.", { exact: true }).waitFor()
+      await waitIdle(page)
+      await page.evaluate(plan => window.__qa.queue.push(plan), { chunks: ["Новая версия без калькулятора."] })
+      await regenerate(page)
+      await assistant(page).getByText("Новая версия без калькулятора.", { exact: true }).waitFor()
+      await waitIdle(page)
+      await (await answerAction(page, "Предыдущая версия")).click()
+      await assistant(page).locator('[data-output="mrr"]').filter({ hasText: /^\$11,050$/u }).waitFor()
+    }
+    assert.equal(await cards.count(), 2)
+    const price = cards.nth(1).locator("input.mv-slider__value").nth(1)
+    await price.click()
+    await price.fill("20")
+    await price.press("Enter")
+    await cards.nth(1).locator('[data-output="mrr"]').filter({ hasText: /^\$13,000$/u }).waitFor()
+    assert.equal(await cards.nth(0).locator('[data-output="mrr"]').innerText(), "$11,050", "identical older answers must not share calculator state")
+    assert.equal(await page.evaluate(() => window.__qa.requests), 4, "only explicit chat and regeneration call the model")
+    await shot(page, `older-calculator-isolation-${width}`)
+  })
+
   await check("Olympus: sources, chart gaps, flow and sortable table survive reload", width, async (page) => {
     const sources = [
       { title: "Monthly report", url: "https://example.org/actual-table", domain: "example.org", snippet: "Jan: 12 units. Mar: 30 units.", publishedAt: "2026-01-12", checkedAt: "2026-01-13", readAt: "2026-01-13" },
