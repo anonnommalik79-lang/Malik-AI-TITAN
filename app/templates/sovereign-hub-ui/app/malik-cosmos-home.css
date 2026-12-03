@@ -286,6 +286,8 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .thome-mobile-p
   html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="motion"] { left: 37.2%; width: 27.9%; }
   html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="code"] { left: 67.6%; width: 27.9%; }
   html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer {
+    /* Don't inherit the desktop entrance delay or reposition the mobile composer. */
+    animation: none !important;
     flex: 0 0 auto !important;
     margin-top: auto !important;
     margin-bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;

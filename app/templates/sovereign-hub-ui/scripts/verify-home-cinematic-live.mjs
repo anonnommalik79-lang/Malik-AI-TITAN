@@ -21,7 +21,20 @@ try {
     try {
       await context.addCookies([{ name: "malik-guest", value: "1", url: base, httpOnly: true }])
       await context.route(/^https?:\/\/(?:[^/]+\.)?malikaiworld\.world\//, route => route.abort())
+      const unexpectedPosts = []
+      await context.route(/\/api\/(?:stream|ai\/video|media\/video)(?:[/?]|$)/, route => {
+        if (route.request().method() !== "POST") return route.continue()
+        unexpectedPosts.push(route.request().url())
+        return route.abort()
+      })
       const page = await context.newPage()
+      const assertInstantHome = async () => {
+        const styles = await page.locator(".thome-welcome > .thome-composer").evaluate(composer => {
+          const style = getComputedStyle(composer)
+          return { animation: style.animationName, opacity: style.opacity, transform: style.transform }
+        })
+        assert.deepEqual(styles, { animation: "none", opacity: "1", transform: "none" })
+      }
       await page.goto(base + "/dashboard", { timeout: 120_000, waitUntil: "domcontentloaded" })
       await page.locator("html[data-malik-chat-home='1']").waitFor({ state: "attached", timeout: 60_000 })
       await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" })
@@ -61,19 +74,31 @@ try {
         const box = await action(name).boundingBox()
         assert.ok(box && box.height >= 44 && box.width >= 44, "usable touch target")
       }
-      await action(/MalikLLM/).tap()
-      await page.waitForFunction(() => document.activeElement?.matches(".thome-composer textarea"))
-      await editor.press("Escape")
-      await action(/FORGE IDE/).tap()
-      assert.equal(await action(/FORGE IDE/).getAttribute("aria-pressed"), "true")
-      await action(/FORGE IDE/).tap()
-      assert.equal(await action(/FORGE IDE/).getAttribute("aria-pressed"), "false")
-      if (width === 390) {
-        await action(/Malik Motion/).tap()
-        await poster.waitFor({ state: "hidden" })
-        await page.getByText(/Malik\s*Video|Malik\s*Motion|Создать видео/u).first().waitFor()
+      await assertInstantHome()
+      for (const [card, expected] of [
+        [/MalikLLM/, /^Объясни, как работает искусственный интеллект/],
+        [/Malik Motion/, /^Создай 8-секундное видео кодом в Malik Motion/],
+        [/FORGE IDE/, /^Создай веб-приложение для списка задач/],
+      ]) {
+        await action(card).tap()
+        assert.match(await editor.inputValue(), expected)
+        assert.equal(await editor.evaluate(field => field === document.activeElement), true, "focus the mobile editor")
+        assert.equal(await page.getByRole("button", { name: "Отправить запрос" }).isEnabled(), true)
+        assert.equal(await poster.isVisible(), true, "don't navigate away from the composer")
       }
-      console.log(`PASS ${width}x${height}: exact center artwork and live card controls`)
+      await editor.fill("Пользователь может изменить готовый промпт")
+      assert.equal(await editor.inputValue(), "Пользователь может изменить готовый промпт")
+      if (width === 390) {
+        await page.locator(".titan-topbar").getByRole("button", { name: "Новый чат", exact: true }).tap()
+        await assertInstantHome()
+        assert.equal(await poster.isVisible(), true)
+        await page.reload({ waitUntil: "domcontentloaded" })
+        await page.locator("html[data-malik-chat-home='1']").waitFor({ state: "attached" })
+        await assertInstantHome()
+        assert.equal(await poster.isVisible(), true)
+      }
+      assert.deepEqual(unexpectedPosts, [], "card taps must never send a prompt or start a render")
+      console.log(`PASS ${width}x${height}: instant home and three editable prompts, no auto-send`)
     } finally {
       await context.close()
     }

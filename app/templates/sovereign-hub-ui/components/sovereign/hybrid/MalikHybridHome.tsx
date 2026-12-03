@@ -1,6 +1,6 @@
 "use client"
 
-import { memo, useCallback, useEffect, useRef, useState } from "react"
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import {
   ArrowUp,
   BarChart3,
@@ -109,6 +109,12 @@ const MOBILE_SOURCE_ACTION_LABELS: Record<string, string> = {
   wikipedia: "Помощь",
   arxiv: "Больше",
 }
+
+const MOBILE_POSTER_PROMPTS = {
+  chat: "Объясни, как работает искусственный интеллект, простыми словами. Приведи три примера из повседневной жизни.",
+  motion: "Создай 8-секундное видео кодом в Malik Motion: полёт камеры над Луной, восход Земли и плавный переход между сценами. Верни готовый MP4 в чате.",
+  code: "Создай веб-приложение для списка задач: добавление, отметка выполнения, удаление и сохранение после перезагрузки. Сделай удобный мобильный интерфейс.",
+} as const
 
 const MOBILE_EXACT_ACTIONS = [
   { id: "create", label: "Создать", prompt: "Создай изображение уровня мирового продукта" },
@@ -912,8 +918,9 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
   }, [])
 
   // The home artwork fills the whole main column, behind the Чат/Работа switch
-  // too (malik-cosmos-home.css), so its flag lives on <html>.
-  useEffect(() => {
+  // too (malik-cosmos-home.css). Set the flag before the first visible paint
+  // on mount instead of briefly showing the fallback home after hydration.
+  useLayoutEffect(() => {
     const root = document.documentElement
     root.dataset.malikChatHome = "1"
     return () => { delete root.dataset.malikChatHome }
@@ -1084,6 +1091,13 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
       field?.focus()
       field?.setSelectionRange(value.length, value.length)
     }, 0)
+  }
+
+  const fillMobilePosterPrompt = (card: keyof typeof MOBILE_POSTER_PROMPTS, button: HTMLButtonElement) => {
+    setPrompt(MOBILE_POSTER_PROMPTS[card])
+    // Focus within the same gesture so iOS can open the keyboard. Scope it to
+    // the real composer here, not the separate, hidden desktop composer.
+    button.closest(".thome-welcome")?.querySelector<HTMLTextAreaElement>(".thome-composer textarea")?.focus()
   }
 
   const openSourcePlugin = (pluginPrompt: string) => {
@@ -1303,9 +1317,9 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
 
             <div className="thome-mobile-poster-slot">
               <div role="region" className="thome-mobile-poster" aria-label="Malik AI: универсальный искусственный интеллект нового поколения">
-                <button type="button" className="thome-mobile-poster-action" data-card="chat" aria-label="MalikLLM: диалог и знания" onClick={focusVisiblePrompt} />
-                {props.onOpenVideo ? <button type="button" className="thome-mobile-poster-action" data-card="motion" aria-label="Malik Motion: видео кодом" onClick={props.onOpenVideo} /> : null}
-                <button type="button" className="thome-mobile-poster-action" data-card="code" aria-label="FORGE IDE: режим кода и проектов" aria-pressed={codeOn} onClick={toggleCode} />
+                <button type="button" className="thome-mobile-poster-action" data-card="chat" aria-label="MalikLLM: вставить промпт для диалога" onClick={(event) => fillMobilePosterPrompt("chat", event.currentTarget)} />
+                <button type="button" className="thome-mobile-poster-action" data-card="motion" aria-label="Malik Motion: вставить промпт для видео" onClick={(event) => fillMobilePosterPrompt("motion", event.currentTarget)} />
+                <button type="button" className="thome-mobile-poster-action" data-card="code" aria-label="FORGE IDE: вставить промпт для кода" onClick={(event) => fillMobilePosterPrompt("code", event.currentTarget)} />
               </div>
             </div>
 
