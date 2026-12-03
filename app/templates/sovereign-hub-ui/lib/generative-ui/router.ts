@@ -1,5 +1,6 @@
 import { actionableRequest } from "../ai/artifact-intent"
-import { plainVisualReason, UI_LOCATION, visualPhotosAllowed } from "./presentation-policy"
+import { plainVisualReason, visualPhotosAllowed } from "./presentation-policy"
+import { isScreenshotNavigation } from "../ai/screenshot-tutorial"
 export { plainVisualReason, visualPhotosAllowed } from "./presentation-policy"
 import { UI_FENCE } from "./protocol"
 
@@ -83,7 +84,7 @@ export function routeUiLayout(prompt: string, signals: readonly string[] = []): 
   const plainReason = plainVisualReason(prompt)
   if (plainReason) return plain(plainReason)
   if (signals.includes("conversation") && words <= 8 && !has(text, VISUAL_ASK) && !has(text, CUSTOM)) return plain("small talk")
-  if (UI_LOCATION.test(text)) return plain("screenshot instructions use the original attachment, not generated visuals")
+  if (isScreenshotNavigation(prompt)) return plain("screenshot instructions use the original attachment, not generated visuals")
   const compares = has(text, COMPARE) || signals.includes("headtohead")
   const route = (layout: Exclude<UiLayout, "plain">, reason: string, extra = ""): UiRoute => ({ layout, reason, recipe: RECIPES[layout] + extra })
   if (has(text, DIAGRAM) && !has(text, CODE_ASK)) {
@@ -117,7 +118,7 @@ export function routeUiLayout(prompt: string, signals: readonly string[] = []): 
 /** True when the answer should keep the visual and photo contracts: a composed layout, or a request to see something. */
 export function wantsVisualAnswer(prompt: string, signals: readonly string[] = []): boolean {
   const text = actionableRequest(prompt)
-  return !plainVisualReason(prompt) && !UI_LOCATION.test(text) && (routeUiLayout(prompt, signals).layout !== "plain" || visualPhotosAllowed(prompt) && VISUAL_ASK.test(text))
+  return !plainVisualReason(prompt) && !isScreenshotNavigation(prompt) && (routeUiLayout(prompt, signals).layout !== "plain" || visualPhotosAllowed(prompt) && VISUAL_ASK.test(text))
 }
 
 /** The protocol in a compact form the model can follow. Added to the system prompt only when the router chose a visual layout. */

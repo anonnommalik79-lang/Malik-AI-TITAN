@@ -1,3 +1,5 @@
+import { actionableRequest } from "./artifact-intent"
+
 /** Declarative screenshot tutorial protocol. Model candidates are never rendered. */
 export const SCREENSHOT_CANDIDATE = "malik-screenshot-candidate"
 export const SCREENSHOT_VERIFIED = "malik-screenshot"
@@ -7,8 +9,22 @@ const FENCE = /^ {0,3}`{3}(malik-screenshot(?:-candidate)?)[ \t]*$/u
 const CLOSE = /^ {0,3}`{3}[ \t]*$/u
 const PLAIN_FENCE = /^ {0,3}(`{3,}|~{3,})/u
 const ID = /^[a-z0-9._:-]{1,150}$/iu
-const TUTORIAL = /(?:куда|где)\s+(?:мне\s+)?(?:тут\s+|здесь\s+)?(?:нажа|клик|тап|тык)|(?:отметь|обведи|покажи).{0,32}(?:нужн\p{L}*\s+кнопк|где\s+нажа|куда\s+нажа)|(?:where|what)\s+(?:(?:do|should|can)\s+i\s+|to\s+)(?:click|tap|press)|(?:highlight|circle|mark)\s+(?:the\s+)?(?:right\s+|correct\s+)?(?:button|control)|қай\s+(?:жерді|батырманы)\s+бас|қайда\s+бас|қай\s+батырма\p{L}*\s+белгіле/iu
-const OPT_OUT = /только\s+текст|без\s+(?:отметок|разметки|аннотаций|изображений)|не\s+(?:отмечай|обводи)|text\s+only|no\s+(?:annotations?|overlays?)|тек\s+мәтін|белгілеме/iu
+const UI_LOCATION = /(?<!\p{L})(?:(?:куда|где)\s+(?:(?:мне|тут|здесь|теперь)\s+){0,3}(?:нажа\p{L}*|клик\p{L}*|тап\p{L}*|тык\p{L}*|жать)|(?:на\s+какую\s+кнопку|какую\s+кнопку)\s+(?:мне\s+)?(?:нажать|жать|выбрать)|(?:отметь|обведи|покажи).{0,32}(?:нужн\p{L}*\s+кнопк\p{L}*|(?:где|куда)\s+нажа\p{L}*)|(?:where|what)\s+(?:(?:do|should|can)\s+i\s+|to\s+)(?:click|tap|press)|(?:which|what)\s+(?:button|control)\s+(?:(?:do|should|can)\s+i\s+|to\s+)(?:click|tap|press|select)|(?:highlight|circle|mark)\s+(?:the\s+)?(?:right\s+|correct\s+)?(?:button|control)|қай\s+(?:жерді|батырманы|түймені)\s+бас\p{L}*|қайда\s+бас\p{L}*|қай\s+(?:батырма|түйме)\p{L}*\s+белгіле\p{L}*)(?!\p{L})/iu
+const OPT_OUT = /только\s+текст|без\s+(?:отметок|разметки|аннотаций|изображений|стрелок|рамок)|не\s+(?:отмечай|обводи|рисуй\s+стрелки)|\b(?:text\s+only|plain\s+text|(?:no|without)\s+(?:annotations?|overlays?|arrows?|boxes?))\b|тек\s+мәтін|белгілеме|көрсеткісіз/iu
+const TEXT_TASK = /^(?:переведи\p{L}*|перефразируй\p{L}*|translate|paraphrase|(?:мәтінді\s+)?аудар\p{L}*)(?!\p{L})/iu
+
+function screenshotRequestText(question: string) {
+  return actionableRequest(String(question || "").slice(0, 2_500))
+}
+
+function navigationText(text: string) {
+  return !TEXT_TASK.test(text) && UI_LOCATION.test(text)
+}
+
+/** Navigation intent also suppresses unrelated visual generation when there is no attachment. */
+export function isScreenshotNavigation(question: string) {
+  return navigationText(screenshotRequestText(question))
+}
 
 export type ScreenshotAttachment = {id?: string; name?: string; mime?: string; kind?: string; base64?: string; url?: string}
 type Box = [x: number, y: number, w: number, h: number]
@@ -16,8 +32,8 @@ export type ScreenshotMark = {label: string; box: Box}
 export type ScreenshotTutorial = {version: 1; attachmentId: string; marks: ScreenshotMark[]}
 
 export function isScreenshotTutorial(question: string) {
-  const text = String(question || "").slice(0, 2_500).trim()
-  return TUTORIAL.test(text) && !OPT_OUT.test(text)
+  const text = screenshotRequestText(question)
+  return navigationText(text) && !OPT_OUT.test(text)
 }
 export function screenshotSource<T extends ScreenshotAttachment>(question: string, attachments?: readonly T[]) {
   if (!isScreenshotTutorial(question) || attachments?.length !== 1) return null

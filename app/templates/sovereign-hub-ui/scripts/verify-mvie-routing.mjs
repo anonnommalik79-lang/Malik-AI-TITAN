@@ -196,3 +196,12 @@ test("explicit chart veto blocks the deterministic chart and model chart while k
   assert.equal(chartDeclinedByUser("Don't create a pie chart; show a line chart"), false)
   assert.ok(compileUserDataChart("Create a chart, no photos:\nAlpha: 1\nBeta: 2"))
 })
+
+test("screenshot navigation overrides generic visual suggestions without fetching photos", () => {
+  for (const prompt of ["Куда здесь жать? Покажи на фото", "Which button should I tap? Show a photo", "Қай түймені басамын? Суретін көрсет"]) {
+    assert.equal(routeUiLayout(prompt, ["overview", "complex"]).layout, "plain")
+    assert.equal(wantsVisualAnswer(prompt, ["overview", "complex"]), false)
+    assert.equal(visualPhotosAllowed(prompt), false)
+  }
+  assert.equal(visualPhotosAllowed('Show photos of an exhibit titled “Where should I click?”'), true)
+})
