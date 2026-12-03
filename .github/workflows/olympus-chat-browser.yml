@@ -4,12 +4,16 @@ on:
   workflow_dispatch:
   pull_request:
     paths:
+      - 'app/templates/sovereign-hub-ui/components/sovereign/MalikScreenshotTutorial.tsx'
+      - 'app/templates/sovereign-hub-ui/components/sovereign/screenshot-tutorial.css'
       - 'app/templates/sovereign-hub-ui/scripts/verify-chat-streaming-live.mjs'
       - 'app/templates/sovereign-hub-ui/scripts/verify-olympus-http.mjs'
       - '.github/workflows/olympus-chat-browser.yml'
   push:
     branches: [main]
     paths:
+      - 'app/templates/sovereign-hub-ui/components/sovereign/MalikScreenshotTutorial.tsx'
+      - 'app/templates/sovereign-hub-ui/components/sovereign/screenshot-tutorial.css'
       - 'app/templates/sovereign-hub-ui/scripts/verify-chat-streaming-live.mjs'
       - 'app/templates/sovereign-hub-ui/scripts/verify-olympus-http.mjs'
       - '.github/workflows/olympus-chat-browser.yml'
@@ -65,6 +69,9 @@ jobs:
           fi
           node scripts/verify-olympus-http.mjs
           node scripts/verify-chat-streaming-live.mjs
+          # Reuse the running bundle for the remaining founder-requested widths.
+          MALIK_QA_WIDTHS=320,375,430,768 MALIK_QA_ONLY='MVIE screenshot marks' \
+            node scripts/verify-chat-streaming-live.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

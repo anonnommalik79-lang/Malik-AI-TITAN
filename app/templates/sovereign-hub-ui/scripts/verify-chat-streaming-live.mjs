@@ -626,14 +626,26 @@ for (const width of WIDTHS) {
     const assertAligned = async () => {
       // Read both rectangles in one layout to avoid comparing different frames
       // of the desktop/mobile answer-entry animation.
+      const original = figure.locator("img").first()
+      await original.evaluate(image => image.decode())
       const bounds = await figure.evaluate(parent => {
         const box = parent.querySelector('[data-malik-screenshot-box="1"]')?.getBoundingClientRect()
-        const image = parent.querySelector("img")?.getBoundingClientRect()
-        return box && image ? { dx: box.x - image.x, dy: box.y - image.y, width: image.width, height: image.height } : null
+        const image = parent.querySelector("img")
+        const rect = image?.getBoundingClientRect()
+        return box && rect ? {
+          dx: box.x - rect.x, dy: box.y - rect.y, width: rect.width, height: rect.height,
+          markWidth: box.width, markHeight: box.height,
+          naturalWidth: image.naturalWidth, naturalHeight: image.naturalHeight,
+          pageWidth: document.documentElement.scrollWidth, viewportWidth: document.documentElement.clientWidth,
+        } : null
       })
       assert.ok(bounds)
+      assert.deepEqual([bounds.naturalWidth, bounds.naturalHeight], [400, 600], "original screenshot decoded")
+      assert.ok(bounds.pageWidth <= bounds.viewportWidth + 1, "screenshot must not cause page-level horizontal scrolling")
       assert.ok(Math.abs(bounds.dx - .1 * bounds.width) < 1, JSON.stringify(bounds))
       assert.ok(Math.abs(bounds.dy - .15 * bounds.height) < 1, JSON.stringify(bounds))
+      assert.ok(Math.abs(bounds.markWidth - .4 * bounds.width) < 1, JSON.stringify(bounds))
+      assert.ok(Math.abs(bounds.markHeight - .12 * bounds.height) < 1, JSON.stringify(bounds))
     }
     await mark.waitFor()
     await assertAligned()
