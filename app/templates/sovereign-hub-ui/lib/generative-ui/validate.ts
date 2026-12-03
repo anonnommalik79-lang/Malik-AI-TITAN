@@ -274,7 +274,9 @@ function block(raw: unknown, ctx: Ctx, depth: number, where: string): Block | nu
       const chartUnit = data.format === "percent" ? "%" : str(data.unit, 16)
       const points = shownSeries.flatMap(item => item.values.flatMap((entry, index) => typeof entry === "number"
         ? [{ label: labels[index], ...(shownSeries.length > 1 ? { series: item.name } : {}), value: entry, unit: chartUnit }] : []))
-      const refs = origin === "sources" && !hasExpressions ? chartSourceEvidence(points, data.sourceRefs, ctx.sources) : []
+      // The generic composition has category labels, not distinct paired observation IDs.
+      // Source-backed scatter uses the legacy chart contract with explicit x/y pairs.
+      const refs = origin === "sources" && !hasExpressions && kind !== "scatter" ? chartSourceEvidence(points, data.sourceRefs, ctx.sources) : []
       const unsupported = origin === "sources" && !refs.length
         || origin === "user" && (hasExpressions || !chartTextEvidence(points, ctx.userText || ""))
         || origin === "computed" && numeric.length > 0 && !chartTextEvidence(points, ctx.trustedCalculationText || "")

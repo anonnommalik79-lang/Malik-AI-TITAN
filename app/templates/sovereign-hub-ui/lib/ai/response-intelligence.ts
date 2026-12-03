@@ -2,7 +2,7 @@ import { codeFences } from "./code-fences"
 import { isModelLeaderboardRequest } from "@/lib/ai/freshness-intent"
 import { MALIK_ANSWER_VISUAL_CONTRACT } from "@/lib/ai/answer-visuals"
 import { buildGenerativeUiContract, plainVisualReason, visualPhotosAllowed } from "@/lib/generative-ui/router"
-import { isPendulumSimulationRequest, selectVisualKinds, visualContractFor, visualEngineContract } from "@/lib/visual/intent"
+import { isPendulumSimulationRequest, isScatterVisualRequest, selectVisualKinds, visualContractFor, visualEngineContract } from "@/lib/visual/intent"
 import { analysisFrame, analysisVisualKinds, asksAnalysis, buildAnalystContract } from "@/lib/ai/analysis-shape"
 
 export type ResponseLanguage = "ru" | "kk" | "en" | "auto"
@@ -373,7 +373,7 @@ export function buildMalikResponseSystemPrompt(input: {
   // Generative UI: the layout router decides whether this answer needs a
   // composition (scoreboard, diagram, report, timeline, chart, calculator)
   // or stays plain text - greetings, code, maths and text tasks stay plain.
-  const uiContract = brief || hardPlain || isPendulumSimulationRequest(subjectPrompt) ? "" : buildGenerativeUiContract(subjectPrompt, subject.signals)
+  const uiContract = brief || hardPlain || isPendulumSimulationRequest(subjectPrompt) || isScatterVisualRequest(subjectPrompt) ? "" : buildGenerativeUiContract(subjectPrompt, subject.signals)
   // The legacy core includes mandatory photo/diagram fences. Leaving it active
   // alongside the new composition contract creates contradictory instructions.
   // Retain the event evidence rule and all non-visual answer rules.
