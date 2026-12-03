@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import ts from "typescript"
 
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8")
@@ -7,22 +7,27 @@ const auth = read("components/sovereign/SovereignVideoAuth.tsx")
 const isolation = read("app/auth/auth-isolation.css")
 const guard = read("components/sovereign/NoBlueUiGuard.tsx")
 
-// Only the desktop scene is brand-safe; mobile stays outside that subtree.
-assert.match(auth, /<SovereignMobileRegister\s*\/>[\s\S]*?<main className="sva-root sva-desktop-only" data-preserve-brand-color="true">/)
-assert.match(read("lib/brand-assets.ts"), /AUTH_DRAGON_JPG\s*=\s*"\/images\/sovereign-auth-founder\.png"/)
-assert.match(auth, /useState\(AUTH_DRAGON_JPG\)/)
-assert.match(auth, /\.sva-root\s*\{\s*position: fixed;/)
-assert.match(auth, /\.sva-shell\s*\{\s*position: absolute;/)
-assert.match(auth, /@media \(max-width: 980px\)\s*\{\s*\.sva-desktop-only\s*\{ display: none !important;/)
-assert.doesNotMatch(isolation, /position:\s*relative\s*!important/)
-assert.doesNotMatch(isolation, /opacity:\s*\.92\s*!important/)
-assert.match(auth, /Math\.min\(window\.innerWidth \/ 1717, window\.innerHeight \/ 916\)/)
-assert.match(auth, /<div className="sva-scene" ref=\{sceneRef\}>/)
-assert.match(isolation, /object-fit: contain;/)
-assert.match(isolation, /left: 49px;\s*top: 159px;\s*width: 440px;\s*height: 510px;/)
-assert.doesNotMatch(isolation, /--auth-art-width|--auth-art-height/)
-
-assert.ok(isolation.includes("background: linear-gradient(168deg, #080c1c 0%, #060816 38%, #0a0618 100%) !important;"), "The real form must cover the printed form in the artwork")
+// Desktop: the Malik AI mark rising from the water, the words and buttons on its dark side.
+const desktop = read("components/sovereign/SovereignDesktopAuth.tsx")
+assert.match(auth, /<SovereignMobileRegister\s*\/>\s*<SovereignDesktopAuth\s*\/>/)
+assert.match(desktop, /<main className="mda-root" data-preserve-brand-color="true"/)
+for (const asset of ["public/videos/malik-auth-water.webm", "public/videos/malik-auth-water.mp4", "public/images/malik-auth-water-poster.jpg", "public/images/malik-auth-water-still.jpg"]) {
+  assert.ok(existsSync(new URL(`../${asset}`, import.meta.url)), asset)
+  assert.ok(desktop.includes(asset.replace(/^public/u, "")), "the screen uses " + asset)
+}
+assert.match(desktop, /<video[\s\S]*?autoPlay[\s\S]*?muted[\s\S]*?loop[\s\S]*?playsInline/)
+// Every button opens the same AuthKit flow as the phone screen.
+assert.match(desktop, /go\("google", "\/sign-in\?provider=google"\)/)
+assert.match(desktop, /go\("apple", "\/sign-in\?provider=apple"\)/)
+assert.match(desktop, /go\("login", "\/sign-in"\)/)
+assert.match(desktop, /go\("guest", "\/guest"\)/)
+assert.match(read("lib/auth/entry-target.ts"), /requested === "apple" \? "AppleOAuth"/)
+assert.doesNotMatch(desktop, /href="\/(?:terms|privacy)"/, "no links to pages that do not exist")
+// The phone and desktop screens never show together.
+assert.match(desktop, /@media \(max-width: 980px\) \{\s*#malik-root \.mda-root, \.mda-root \{ display: none !important; \}/)
+assert.match(isolation, /@media \(min-width: 981px\) \{\s*#malik-root:has\(\.malik-auth-page\) \.sma-root \{\s*display: none !important;/)
+assert.doesNotMatch(isolation, /\.sva-/, "the old desktop scene is gone")
+assert.match(desktop, /prefers-reduced-motion: reduce/)
 
 // Exercise the real guard in memory. No browser, credentials or network needed.
 const compiled = ts.transpileModule(`${guard}\nexport { neutralizeElement };`, {
@@ -64,4 +69,4 @@ const normalUi = new TestElement(false)
 module.exports.neutralizeElement(normalUi)
 assert.equal(normalUi.writes.get("background-image"), "none")
 assert.equal(normalUi.writes.get("background-color"), "#1b1b1d", "The neutral guard must still work outside desktop auth")
-console.log("PASS desktop auth: original dragon/layout, isolated glass card, mobile boundary, brand-safe guard")
+console.log("PASS desktop auth: water video, Google/Apple/log-in/guest flows, mobile boundary, brand-safe guard")

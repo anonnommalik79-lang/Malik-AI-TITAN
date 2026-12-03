@@ -3,6 +3,8 @@
 import { memo, useCallback, useEffect, useRef, useState } from "react"
 import {
   ArrowUp,
+  BarChart3,
+  PlayCircle,
   ArrowRight,
   Layers3,
   BookOpen,
@@ -1198,21 +1200,30 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
  #malik-root [data-malik-titan-home] .titan-home-description {font-size:clamp(12px,1.05vw,16px);line-height:1.65;color:#d2d2d5;max-width:440px;margin:0;}
  #malik-root [data-malik-titan-home] .titan-home-rule {display:block;width:56px;height:3px;background:white;box-shadow:0 0 10px #fff8;margin:20px 0;}
  #malik-root [data-malik-titan-home] .titan-home-art {position:absolute;z-index:1;right:-5%;top:0;width:79%;height:100%;pointer-events:none;object-fit:contain;}
- #malik-root [data-malik-titan-home] .titan-home-tags {display:flex;gap:6px;flex-wrap:wrap;}
- #malik-root [data-malik-titan-home] .titan-home-tags span {border:1px solid #ffffff42;border-radius:999px;padding:5px 9px;font-size:11px;color:#e5e5e5;background:#05050599;}
+ #malik-root [data-malik-titan-home] .titan-home-tags {display:flex;gap:10px;flex-wrap:wrap;}
+ #malik-root [data-malik-titan-home] .titan-home-tags button {display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 17px;border:1.5px solid rgba(255,255,255,.92);border-radius:999px;font-size:13px;font-weight:600;letter-spacing:.01em;color:#fff;background:rgba(6,7,9,.62);box-shadow:0 0 0 1px rgba(255,255,255,.06),0 0 14px rgba(220,232,255,.22),inset 0 0 10px rgba(220,232,255,.08);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);cursor:pointer;transition:background-color .18s ease,box-shadow .18s ease,transform .18s ease;}
+ #malik-root [data-malik-titan-home] .titan-home-tags button svg {width:15px;height:15px;flex-shrink:0;}
+ #malik-root [data-malik-titan-home] .titan-home-tags button:hover {background:rgba(255,255,255,.12);box-shadow:0 0 0 1px rgba(255,255,255,.12),0 0 20px rgba(220,232,255,.38),inset 0 0 12px rgba(220,232,255,.14);transform:translateY(-1px);}
+ #malik-root [data-malik-titan-home] .titan-home-tags button.is-active {background:#fff;color:#050505;box-shadow:0 0 22px rgba(220,232,255,.5);}
+ #malik-root [data-malik-titan-home] .titan-home-tags button:focus-visible {outline:2px solid #fff;outline-offset:3px;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .thome-chip {height:36px !important;padding:0 15px !important;border:1.5px solid rgba(255,255,255,.9) !important;color:#fff !important;font-size:13px !important;font-weight:600 !important;background:rgba(6,7,9,.6) !important;box-shadow:0 0 0 1px rgba(255,255,255,.05),0 0 12px rgba(220,232,255,.2),inset 0 0 8px rgba(220,232,255,.07) !important;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .thome-chip:hover {border-color:#fff !important;background:rgba(255,255,255,.12) !important;box-shadow:0 0 18px rgba(220,232,255,.36) !important;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .thome-chip.is-icon {width:44px !important;padding:0 !important;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] :is(.thome-plus-button,.thome-voice-entry,.thome-submit,.malik-model-selector__trigger) {border:1.5px solid rgba(255,255,255,.92) !important;box-shadow:0 0 12px rgba(220,232,255,.22) !important;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .malik-model-selector__trigger {border-radius:999px !important;padding-inline:12px !important;background:rgba(6,7,9,.6) !important;}
  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .thome-welcome > .thome-composer {position:relative !important;inset:auto !important;transform:none !important;margin:0 auto !important;width:100% !important;max-width:1250px !important;border:0 !important;background:transparent !important;box-shadow:none !important;overflow:visible !important;}
  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .thome-composer-row {min-height:65px !important;padding:6px 12px !important;border:1px solid #e4e8ef !important;border-radius:38px !important;background:linear-gradient(180deg,#1c1e22e8,#08090be8 55%,#24272de0) !important;box-shadow:0 0 12px #e8f0ff66,inset 0 0 12px #e8f0ff20 !important;}
  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .thome-chips {justify-content:center !important;padding:12px 0 0 !important;}
  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .thome-chip.is-active {box-shadow:0 0 9px #dce8ff70,inset 0 0 10px #dce8ff25 !important;}
  #malik-root [data-malik-titan-home] .titan-home-cards {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:1250px;width:100%;margin:0 auto;}
- #malik-root [data-malik-titan-home] .titan-home-card {position:relative;isolation:isolate;overflow:hidden;min-width:0;min-height:clamp(112px,17vh,180px);padding:16px 12px 38px;border:1px solid #ffffff4d;border-radius:16px;color:#fff;text-align:left;background:linear-gradient(140deg,#1e2126,#050608 65%,#272e38);cursor:pointer;transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;}
+ #malik-root [data-malik-titan-home] .titan-home-card {position:relative;isolation:isolate;overflow:hidden;min-width:0;min-height:clamp(112px,17vh,180px);padding:16px 12px 38px;border:1.5px solid rgba(255,255,255,.88);border-radius:16px;box-shadow:0 0 0 1px rgba(255,255,255,.05),0 0 16px rgba(220,232,255,.16),inset 0 0 14px rgba(220,232,255,.06);color:#fff;text-align:left;background:linear-gradient(140deg,#1e2126,#050608 65%,#272e38);cursor:pointer;transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;}
  #malik-root [data-malik-titan-home] .titan-home-card:disabled {opacity:.55;cursor:default;}
  #malik-root [data-malik-titan-home] .titan-home-card:not(:disabled):hover {transform:translateY(-3px);border-color:#fff;box-shadow:0 7px 24px #dce8ff29;}
  #malik-root [data-malik-titan-home] .titan-home-card:focus-visible {outline:2px solid white;outline-offset:3px;}
  #malik-root [data-malik-titan-home] .titan-home-card strong {display:block;position:relative;z-index:2;font-size:clamp(13px,1.15vw,19px);line-height:1.2;max-width:100%;margin:0 0 10px;font-weight:650;}
  #malik-root [data-malik-titan-home] .titan-home-card small {display:block;position:relative;z-index:2;color:#e0e0e3;font-size:12px;line-height:1.45;max-width:78%;}
  #malik-root [data-malik-titan-home] .titan-home-card .titan-card-art {position:absolute;right:5%;bottom:10%;width:48%;height:80%;color:#cdd9e9;opacity:.42;filter:drop-shadow(0 0 8px #b4d0ff);stroke-width:.7;z-index:-1;}
- #malik-root [data-malik-titan-home] .titan-card-arrow {position:absolute;right:12px;bottom:10px;width:28px;height:28px;display:grid;place-items:center;border:1px solid #eee;border-radius:50%;background:#08090bb0;}
+ #malik-root [data-malik-titan-home] .titan-card-arrow {position:absolute;right:12px;bottom:10px;width:32px;height:32px;display:grid;place-items:center;border:1.5px solid #fff;border-radius:50%;background:#08090bc0;box-shadow:0 0 12px rgba(220,232,255,.3);}
  #malik-root [data-malik-titan-home] .titan-home-cube {transform-box:fill-box;transform-origin:center;animation:titan-home-float 7s ease-in-out infinite;}
  @keyframes titan-home-float {0%,100%{transform:translateY(0)}50%{transform:translateY(-7px)}}
 }
@@ -1226,6 +1237,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
 @media(prefers-reduced-motion:reduce) {
  #malik-root [data-malik-titan-home] .titan-home-cube {animation:none !important;}
  #malik-root [data-malik-titan-home] .titan-home-card {transition:none !important;transform:none !important;}
+ #malik-root [data-malik-titan-home] .titan-home-tags button {transition:none !important;transform:none !important;}
 }
 `}</style>
       <input
@@ -1263,7 +1275,12 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
                 <h2 className="titan-home-title">Универсальный<br />ИИ-ассистент<br />нового поколения</h2>
                 <p className="titan-home-description">Анализируй. Создавай. Программируй. Исследуй.<br />Решай задачи в одном пространстве.</p>
                 <span className="titan-home-rule" aria-hidden="true" />
-                <div className="titan-home-tags" aria-label="Возможности"><span>Веб-поиск</span><span>Анализ</span><span>Код</span><span>Медиа</span></div>
+                <div className="titan-home-tags" role="toolbar" aria-label="Возможности">
+                  <button type="button" aria-pressed={webOn} className={cn(webOn && "is-active")} onClick={() => { setWebOn(!webOn); if (webOn) setDeepResearch(false); focusVisiblePrompt() }}><Globe aria-hidden="true" />Веб-поиск</button>
+                  <button type="button" aria-pressed={deepResearch} className={cn(deepResearch && "is-active")} onClick={() => { toggleDeepResearch(); focusVisiblePrompt() }}><BarChart3 aria-hidden="true" />Анализ</button>
+                  <button type="button" aria-pressed={codeOn} className={cn(codeOn && "is-active")} onClick={toggleCode}><Code2 aria-hidden="true" />Код</button>
+                  <button type="button" onClick={() => setImageCreatorOpen(true)}><PlayCircle aria-hidden="true" />Медиа</button>
+                </div>
               </div>
             </div>
             <span className="thome-welcome-logo" aria-hidden="true">
