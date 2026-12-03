@@ -1,5 +1,5 @@
-import type { ReferenceVisualPlan } from "@/lib/ai/reference-visual-policy"
-import { cleanReferenceLabel, isPublicReferenceUrl, readReferenceJson, referencePhotoQuality, referenceTopicMatches, referenceContextMatches, sanitizeReferenceImages, type MalikVisualImage } from "./reference-catalog"
+import { referenceSearchTopic, type ReferenceVisualPlan } from "@/lib/ai/reference-visual-policy"
+import { cleanReferenceLabel, isPublicReferenceUrl, readReferenceJson, referenceAssetIdentity, referenceEntityTitleMatches, referencePhotoQuality, referenceTopicMatches, referenceContextMatches, sanitizeReferenceImages, type MalikVisualImage } from "./reference-catalog"
 import { referencePhotoTarget, referencePhotoTicket } from "./reference-photo-ticket"
 
 type Provider = "brave" | "serper" | "tavily" | "serpapi" | "pixabay" | "openverse"
@@ -44,27 +44,34 @@ function slot(signal: AbortSignal): Promise<(() => void) | null> {
     else { waiting.push(grant); signal.addEventListener("abort", cancel, { once: true }) }
   })
 }
-function photoIdentity(value: string): string {
-  const url = new URL(value)
-  url.hash = ""
-  for (const key of [...url.searchParams.keys()]) if (key.startsWith("utm_")) url.searchParams.delete(key)
-  return url.href
-}
 function normalize(plan: ReferenceVisualPlan, provider: Provider, candidates: Photo[], excluded: ReadonlySet<string>): MalikVisualImage[] {
-  const usable = candidates.map((item) => ({ ...item, image: [item.image, ...(item.alternates || [])].find((url) => url && isPublicReferenceUrl(url) && !excluded.has(photoIdentity(url))) }))
-  const images = usable.filter((item) => !item.unsafe && item.image && isPublicReferenceUrl(item.image)
-    && !excluded.has(photoIdentity(item.image)) && Boolean(item.title) && referenceContextMatches(plan, item.title || "") && plan.queries.some((q) => referenceTopicMatches(q, item.title || ""))
-    && !(item.width && item.height && Math.max(item.width, item.height) < 320))
-    .sort((a, b) => referencePhotoQuality(plan.queries[0], b.title || "", b) - referencePhotoQuality(plan.queries[0], a.title || "", a))
+  const canonical = referenceSearchTopic(plan.topic)
+  const seen = new Set<string>()
+  const images = candidates.flatMap((item) => {
+    if (item.unsafe || !item.title || !referenceContextMatches(plan, item.title)
+      || !plan.queries.some((q) => referenceTopicMatches(q, item.title || ""))
+      || (item.width && item.height && Math.max(item.width, item.height) < 320)) return []
+    const source = item.link && isPublicReferenceUrl(item.link) ? item.link : undefined
+    // A query hint can refine lookup, but cannot redefine an exact named object.
+    // A CDN thumbnail by itself is not attribution for an exact entity.
+    if (plan.entity && (!source || !referenceEntityTitleMatches(canonical, item.title))) return []
+    const aliases = [item.image, ...(item.alternates || [])]
+      .filter((url): url is string => Boolean(url && isPublicReferenceUrl(url)))
+    const identities = aliases.map(referenceAssetIdentity)
+    if (plan.entity && source && identities.includes(referenceAssetIdentity(source))) return []
+    const image = aliases.find((_, index) => !excluded.has(identities[index]))
+    return image ? [{ ...item, title: item.title, image, source, identities }] : []
+  }).sort((a, b) => referencePhotoQuality(canonical, b.title, b) - referencePhotoQuality(canonical, a.title, a))
     .flatMap((item) => {
-      const url = referencePhotoTicket(item.image!)
+      if (item.identities.some((identity) => seen.has(identity))) return []
+      const url = referencePhotoTicket(item.image)
       if (!url) return []
-      const link = item.link && isPublicReferenceUrl(item.link) ? item.link : item.image
-      return [{ url, alt: cleanReferenceLabel(item.title || plan.topic), sourceUrl: link,
+      for (const identity of item.identities) seen.add(identity)
+      return [{ url, alt: cleanReferenceLabel(item.title), sourceUrl: item.source || item.image,
         credit: item.credit || ({ brave: "Brave Images", serper: "Serper Images", tavily: "Tavily Images", serpapi: "SerpApi Images", pixabay: "Pixabay", openverse: "Openverse" })[provider],
         ...(item.license ? { license: item.license } : {}) }]
     })
-  return sanitizeReferenceImages(images).slice(0, plan.person ? 1 : 3)
+  return sanitizeReferenceImages(images)
 }
 async function request(provider: Provider, key: string, query: string, signal: AbortSignal): Promise<Photo[]> {
   const shared = { signal, cache: "no-store" as const, referrerPolicy: "no-referrer" as const, redirect: "error" as const }
@@ -116,9 +123,9 @@ async function request(provider: Provider, key: string, query: string, signal: A
 
 /** One provider at a time per question; two active network calls per process. */
 export async function findProviderReferenceImages(plan: ReferenceVisualPlan, signal: AbortSignal, options: { excludedUrls?: readonly string[] } = {}): Promise<MalikVisualImage[]> {
-  if (signal.aborted || plan.kind === "tutorial" || plan.logo || !plan.queries[0]) return []
+  if (signal.aborted || plan.kind === "tutorial" || plan.logo || plan.person || !plan.queries[0]) return []
   const query = plan.queries[0].slice(0, 180)
-  const excluded = new Set((options.excludedUrls || []).map(referencePhotoTarget).filter((value): value is string => Boolean(value)).map(photoIdentity))
+  const excluded = new Set((options.excludedUrls || []).map(referencePhotoTarget).filter((value): value is string => Boolean(value)).map(referenceAssetIdentity))
   for (const [provider, env] of PROVIDERS) {
     if (signal.aborted) break
     const key = env ? process.env[env]?.trim() : ""

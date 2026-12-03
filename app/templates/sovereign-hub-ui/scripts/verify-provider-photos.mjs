@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { isSafeVisualUrl, isPublicReferenceUrl, sanitizeReferenceImages } from "../lib/media/reference-catalog.ts"
 import { referencePhotoTicket, referencePhotoTarget, verifyReferencePhotoTicket } from "../lib/media/reference-photo-ticket.ts"
 import { GET as deliver } from "../app/api/chat/reference-photo/route.ts"
+import { planReferenceVisuals, allowsAnswerPhotoHints } from "../lib/ai/reference-visual-policy.ts"
 
 const original = globalThis.fetch
 // AbortSignal.timeout is unref'ed; fixture fetches have no real network handle.
@@ -143,6 +144,78 @@ try {
     const savedNow = Date.now
     try { Date.now = () => savedNow() + 3 * 86400000; assert.equal(verifyReferencePhotoTicket(ticket), undefined) }
     finally { Date.now = savedNow }
+    cases++
+  }
+  {
+    keys("SERPER_API_KEY")
+    const search = await fresh(), calls = []
+    const model = { topic: "iPhone 15", queries: ["iPhone 15 photo", "iPhone 15"], explicit: true, entity: true, layout: "landscape" }
+    const original = "https://cdn.example.org/iphone15.jpg?id=7&size=large"
+    const source = "https://example.org/photos/iphone15"
+    globalThis.fetch = async (url) => {
+      calls.push(String(url))
+      if (String(url).includes("api.openverse.org")) return Response.json({ results: [] })
+      return Response.json({ images: [
+        { title: "iPhone 15 Pro", imageUrl: "https://cdn.example.org/pro.jpg", link: source },
+        { title: "iPhone 15 and iPhone 16", imageUrl: "https://cdn.example.org/comparison.jpg", link: source },
+        { title: "iPhone 15 unofficial", imageUrl: "https://cdn.example.org/unknown.jpg" },
+        { title: "iPhone 15 uncredited", imageUrl: "https://cdn.example.org/self.jpg", link: "https://cdn.example.org/self.jpg#source" },
+        { title: "iPhone 15", imageUrl: original, thumbnailUrl: "https://encrypted-tbn0.gstatic.com/images?q=first", link: source },
+        { title: "iPhone 15 rear view", imageUrl: "https://cdn.example.org/iphone15.jpg?utm_campaign=duplicate&size=large&id=7", thumbnailUrl: "https://encrypted-tbn1.gstatic.com/images?q=second", link: source },
+        { title: "iPhone 15 front", imageUrl: "https://cdn.example.org/front.jpg", link: "https://example.org/photos/iphone15-front" },
+      ] })
+    }
+    const results = await search(model, AbortSignal.timeout(1000))
+    assert.equal(results.length, 2, "only two attributable views of the requested model")
+    assert(results.every((result) => result.sourceUrl?.startsWith("https://example.org/photos/")))
+    assert.equal(results[0].alt, "iPhone 15")
+    assert.deepEqual(await search({ ...model, topic: "iPhone 16" }, AbortSignal.timeout(1000)), [], "query hint cannot replace canonical entity")
+    assert.deepEqual(await search({ ...model, topic: "Jane Doe", person: true }, AbortSignal.timeout(1000)), [], "generic provider search must not try namesake portraits")
+    assert.equal(calls.length, 2, "only model searches may reach upstream")
+    cases++
+  }
+  {
+    const source = "https://commons.wikimedia.org/wiki/File:Photo.jpg"
+    assert.equal(sanitizeReferenceImages([
+      { url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ab/Photo.jpg/600px-Photo.jpg", alt: "Photo", sourceUrl: source },
+      { url: "https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Photo.jpg/1000px-Photo.jpg", alt: "Photo large", sourceUrl: source },
+      { url: "https://upload.wikimedia.org/wikipedia/commons/a/ab/Photo.jpg", alt: "Photo original", sourceUrl: source },
+    ]).length, 1)
+    for (const request of ["Куда нажать на моём скриншоте iPhone, чтобы включить уведомления?", "Where do I click on this screenshot to enable notifications on iPhone?", "Осы скриншотта iPhone хабарландыруларын қалай қосамын?"]) {
+      for (const hasAttachment of [true, false]) {
+        assert.equal(planReferenceVisuals(request, "How to enable notifications on iPhone?", hasAttachment), null)
+        assert.equal(allowsAnswerPhotoHints(request, hasAttachment), false)
+      }
+    }
+    assert.equal(planReferenceVisuals("How to enable notifications on iPhone?")?.kind, "tutorial", "an ordinary public tutorial can still show a sourced screenshot")
+    cases++
+  }
+  {
+    keys("SERPER_API_KEY")
+    const { GET } = await import("../app/api/chat/reference-images/route.ts")
+    const calls = []
+    globalThis.fetch = async (url) => {
+      const host = new URL(url).hostname
+      calls.push(host)
+      if (host === "google.serper.dev") return Response.json({ images: [
+        { title: "iPhone 15 Plus", imageUrl: "https://cdn.example.org/15-plus.jpg", link: "https://example.org/15-plus" },
+        { title: "iPhone 15", imageUrl: "https://cdn.example.org/15.jpg", link: "https://example.org/15" },
+      ] })
+      assert(/wikipedia\.org$|wikimedia\.org$/u.test(host), "unexpected outgoing request: " + host)
+      return Response.json({ query: { pages: [] } })
+    }
+    const q = new URLSearchParams({ q: "Покажи фото iPhone 15", skipOfficial: "1" })
+    const result = await GET(new Request("https://malikaiworld.world/api/chat/reference-images?" + q))
+    assert.equal(result.status, 200)
+    const { images } = await result.json()
+    assert.equal(images.length, 1, "chat photo endpoint returns only the exact model")
+    assert.equal(images[0].sourceUrl, "https://example.org/15")
+    assert(calls.includes("google.serper.dev"), "exercise the server fallback rather than official product cache")
+    const before = calls.length
+    const screenshot = new URLSearchParams({ q: "Куда нажать на моём скриншоте iPhone, чтобы включить уведомления?" })
+    const suppressed = await GET(new Request("https://malikaiworld.world/api/chat/reference-images?" + screenshot))
+    assert.deepEqual(await suppressed.json(), { images: [] })
+    assert.equal(calls.length, before, "missing user screenshot must not start public lookup")
     cases++
   }
   console.log("PASS " + cases + " provider scenarios: all adapters, free fallback, attribution, cache, recovery, cooldown, 2-call concurrency, quota, cancellation and signed delivery")

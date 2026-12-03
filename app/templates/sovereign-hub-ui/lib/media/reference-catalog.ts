@@ -74,11 +74,12 @@ export function sanitizeReferenceImages(value: unknown): MalikVisualImage[] {
     if (!item || typeof item !== "object" || typeof item.url !== "string" || typeof item.alt !== "string" || !isSafeVisualUrl(item.url)) continue
     const url = new URL(item.url, "https://malikaiworld.world")
     for (const key of [...url.searchParams.keys()]) if (key.startsWith("utm_")) url.searchParams.delete(key)
-    if (seen.has(url.href)) continue
+    const identity = referenceAssetIdentity(url.href)
+    if (seen.has(identity)) continue
     let sourceUrl: string | undefined
     try {
       const source = new URL(item.sourceUrl)
-      if (source.protocol === "https:" && !source.username && !source.password && source.href.length < 1500
+      if (isPublicReferenceUrl(source.href)
         && (["commons.wikimedia.org", "unsplash.com", "support.apple.com", "en.wikipedia.org", "ru.wikipedia.org", "kk.wikipedia.org", "pixabay.com", "openverse.org"].includes(source.hostname) || (typeof item.credit === "string" && /^(?:(?:Brave|Serper|Tavily|SerpApi) Images|Openverse(?: · .+)?)$/u.test(item.credit)
           && source.hostname.includes(".") && !source.hostname.endsWith(".local")
           && !/^\d+(?:\.\d+){3}$/u.test(source.hostname)))) sourceUrl = source.href
@@ -88,10 +89,25 @@ export function sanitizeReferenceImages(value: unknown): MalikVisualImage[] {
       credit: cleanReferenceLabel(item.credit || ""), license: cleanReferenceLabel(item.license || ""), ...(item.role === "logo" ? { role: "logo" as const } : {}) }
     if (new TextEncoder().encode(JSON.stringify([...images, image])).byteLength > REFERENCE_RESULT_LIMIT) break
     images.push(image)
-    seen.add(url.href)
+    seen.add(identity)
     if (images.length === 3) break
   }
   return images
+}
+
+/** Wikimedia thumbnail size and thumbnail hostname do not identify a new photo. */
+export function referenceAssetIdentity(value: string): string {
+  const url = new URL(value)
+  url.hash = ""
+  for (const key of [...url.searchParams.keys()]) if (/^utm_/iu.test(key)) url.searchParams.delete(key)
+  if (url.hostname === "upload.wikimedia.org" || url.hostname === "thumb.wikimedia.org") {
+    const thumbnail = /^\/wikipedia\/([a-z-]+)\/thumb\/([a-f]\/[a-f]{2}\/[^/]+)\/[^/]+$/iu.exec(url.pathname)
+    if (thumbnail) return "wikimedia:" + thumbnail[1] + "/" + thumbnail[2]
+    const original = /^\/wikipedia\/([a-z-]+)\/([a-f]\/[a-f]{2}\/[^/]+)$/iu.exec(url.pathname)
+    if (original) return "wikimedia:" + original[1] + "/" + original[2]
+  }
+  url.searchParams.sort()
+  return url.href
 }
 
 type CommonsPage = { title?: string; index?: number; imageinfo?: Array<{ mime?: string; thumburl?: string; descriptionurl?: string; width?: number; height?: number; extmetadata?: Record<string, { value?: string }> }> }
@@ -195,6 +211,16 @@ export function referenceTitleScore(query: string, title: string): number {
   }
   const matched = wanted.filter((word) => actual.includes(word)).length
   return matched === wanted.length ? matched / actual.length : 0
+}
+
+/** Put the exact-model check on every entity catalogue, not only Commons. */
+export function referenceEntityTitleMatches(query: string, title: string): boolean {
+  if (unrelatedNamesake(query, title) || referenceTitleScore(query, title) === 0) return false
+  const model = /\b(iphone|pixel|galaxy)\s+([a-z]?\d+[a-z]?)\b/iu.exec(query)
+  if (!model) return true
+  const generations = [...title.matchAll(/\b(iphone|pixel|galaxy)\s+([a-z]?\d+[a-z]?)\b/giu)]
+    .filter((entry) => entry[1].toLowerCase() === model[1].toLowerCase())
+  return !generations.some((entry) => entry[2].toLowerCase() !== model[2].toLowerCase())
 }
 
 /** Search rank alone is insufficient: every subject word must occur in metadata. */
@@ -458,7 +484,7 @@ export async function lookupReferenceImages(plan: ReferenceVisualPlan, signal?: 
         // of unrelated settings (even if Commons ranked them highly).
         const fileTitle = String(page.title || "").toLocaleLowerCase()
         if (!referenceContextMatches(plan, fileTitle + " " + (media?.extmetadata?.ImageDescription?.value || ""))) return []
-        if (plan.entity && (unrelatedNamesake(topic, fileTitle) || referenceTitleScore(topic, fileTitle) === 0)) return []
+        if (plan.entity && !referenceEntityTitleMatches(topic, fileTitle)) return []
         if (!plan.entity && plan.kind !== "tutorial" && !referenceTopicMatches(topic, fileTitle + " " + (media?.extmetadata?.ImageDescription?.value || ""))) return []
         if (!plan.entity && plan.kind !== "tutorial" && !namedSubjectInFile(topic, String(page.title || ""), String(media?.extmetadata?.ImageDescription?.value || ""))) return []
         if (plan.kind === "tutorial" && (!plan.visualDevice?.some((term) => fileTitle.includes(term))
