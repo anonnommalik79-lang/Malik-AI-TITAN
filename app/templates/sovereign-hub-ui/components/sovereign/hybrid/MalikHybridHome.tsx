@@ -401,50 +401,6 @@ export interface MalikHybridHomeProps {
   onModeChange?: (mode: AiModeId) => void
 }
 
-/** Desktop artwork is an independent vector layer; never paint controls into the background. */
-function TitanHomeArt() {
-  return <svg className="titan-home-art" viewBox="0 0 850 520" fill="none" aria-hidden="true" focusable="false">
-    <defs>
-      <radialGradient id="titan-planet" cx=".36" cy=".12" r=".84"><stop stopColor="#717b87"/><stop offset=".35" stopColor="#20252d"/><stop offset=".77" stopColor="#080a0d"/><stop offset="1" stopColor="#020304"/></radialGradient>
-      <linearGradient id="titan-glass" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#fff" stopOpacity=".8"/><stop offset=".24" stopColor="#aab9cc" stopOpacity=".08"/><stop offset=".65" stopColor="#e8f2ff" stopOpacity=".18"/><stop offset="1" stopColor="#fff" stopOpacity=".7"/></linearGradient>
-      <linearGradient id="titan-metal" x1="0" y1="0" x2="1" y2="1"><stop stopColor="#30353c"/><stop offset=".5" stopColor="#080a0d"/><stop offset="1" stopColor="#4a535e"/></linearGradient>
-      <radialGradient id="titan-light"><stop stopColor="#fff" stopOpacity=".85"/><stop offset=".24" stopColor="#dae8ff" stopOpacity=".3"/><stop offset="1" stopColor="#a6c5ff" stopOpacity="0"/></radialGradient>
-      <filter id="titan-shine" x="-100%" y="-100%" width="300%" height="300%"><feGaussianBlur stdDeviation="5"/></filter>
-      <filter id="titan-terrain"><feTurbulence type="fractalNoise" baseFrequency=".014 .04" numOctaves="4" seed="12"/><feColorMatrix type="saturate" values="0"/></filter>
-      <clipPath id="titan-disk"><circle cx="470" cy="308" r="292"/></clipPath>
-      <linearGradient id="titan-floor" x1="0" y1="0" x2="0" y2="1"><stop stopColor="#dbe5ef" stopOpacity=".45"/><stop offset="1" stopColor="#08090a" stopOpacity="0"/></linearGradient>
-    </defs>
-    <circle cx="470" cy="308" r="294" stroke="#d9e8ff" strokeWidth="10" opacity=".66" filter="url(#titan-shine)"/>
-    <circle cx="470" cy="308" r="292" fill="url(#titan-planet)" stroke="#c9d7ea" strokeWidth="1.5"/>
-    <g clipPath="url(#titan-disk)" opacity=".17"><rect x="178" y="16" width="584" height="584" filter="url(#titan-terrain)"/></g>
-    <g stroke="#c9d2df" opacity=".23">
-      <path d="M0 30 310 394 310 414 0 155ZM850 8 655 394 633 414 850 160Z" fill="url(#titan-metal)"/>
-      <path d="M760 0V418M784 0V418M805 0V418M89 0V418M110 0V418" strokeWidth="2"/>
-      <path d="M0 420H850M0 458H850M0 493H850M410 420 160 520M490 420 740 520M350 420 0 520M550 420 850 520" strokeWidth="1.4"/>
-    </g>
-    <ellipse cx="465" cy="284" rx="335" ry="95" transform="rotate(-21 465 284)" stroke="#d8e7ff" strokeWidth="9" opacity=".5" filter="url(#titan-shine)"/>
-    <ellipse cx="465" cy="284" rx="335" ry="95" transform="rotate(-21 465 284)" stroke="#eff6ff" strokeWidth="2.5" opacity=".8"/>
-    <ellipse cx="465" cy="284" rx="348" ry="102" transform="rotate(-21 465 284)" stroke="#b8c8da" opacity=".4"/>
-    <ellipse cx="465" cy="418" rx="160" ry="95" fill="url(#titan-light)"/>
-    <g className="titan-home-cube">
-      <path d="M465 65 630 155 630 338 465 430 300 338 300 155Z" stroke="#dbe9ff" strokeWidth="8" opacity=".4" filter="url(#titan-shine)"/>
-      <path d="M465 65 630 155 465 247 300 155Z" fill="url(#titan-glass)" stroke="#edf5ff"/>
-      <path d="M300 155 465 247 465 430 300 338Z" fill="url(#titan-glass)" stroke="#e1efff"/>
-      <path d="M465 247 630 155 630 338 465 430Z" fill="url(#titan-glass)" stroke="#e1efff"/>
-      <g stroke="#d5e2f1" opacity=".62">
-        <path d="M465 65V430M300 155 630 338M630 155 300 338M300 217 465 309 630 217M300 278 465 370 630 278M355 125V369M575 125V369M355 125 520 217V399M575 125 410 217V399"/>
-        <path d="M465 65 630 155 630 338 465 430 300 338 300 155Z" strokeWidth="2.8"/>
-      </g>
-      <path d="M465 111 582 177 582 314 465 380 348 314 348 177Z" fill="#040507" stroke="#9ca9b9" strokeWidth="1.5"/>
-      <path d="M465 111 582 177 465 242 348 177Z" fill="#191e25"/>
-      <path d="M465 242 582 177 582 314 465 380Z" fill="#0c1016"/>
-      <g fill="white" transform="translate(395 222) scale(4.6)"><path d="M0 15 13 0 13 15ZM16 0H30L16 15Z"/></g>
-      {[ [465,65],[300,155],[630,155],[300,338],[630,338],[465,430] ].map(([cx,cy],i)=><circle key={i} cx={cx} cy={cy} r="31" fill="url(#titan-light)"/>)}
-    </g>
-    <g fill="url(#titan-floor)" opacity=".65">{Array.from({length:8},(_,i)=><path key={i} d={`M${400-i*12} ${425+i*6} H${530+i*12} L${540+i*12} ${429+i*6} H${390-i*12}Z`}/>)}</g>
-    <g fill="#050505" stroke="#8b9299" strokeWidth=".5" transform="translate(465 432)"><circle cy="-19" r="6"/><path d="M-5-12Q-14 2-12 19L-6 18-5 45H0L2 19 6 45H11L8 16 15 22 9-8Z"/></g>
-  </svg>
-}
 
 function HomeComposer({
   prompt,
@@ -1188,7 +1144,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
     <div className="thome" data-malik-titan-home="">
       <style>{`
 @media(min-width:768px) {
- html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .malik-main-column:has([data-malik-titan-home]) {background-image:linear-gradient(90deg,#000 0%,#000e 26%,#080a10a0 70%,#000a 100%),url("/backgrounds/malik-chat-desktop.webp") !important;background-position:center,center !important;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .malik-main-column:has([data-malik-titan-home]) {background-color:#000 !important;background-image:radial-gradient(ellipse 60% 50% at 70% 28%,rgba(70,90,130,.16),transparent 70%),linear-gradient(180deg,#000 0%,#02030a 60%,#000 100%) !important;background-position:center,center !important;background-size:100% 100%,100% 100% !important;}
  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] {height:100% !important;min-height:0 !important;overflow:auto !important;}
  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] :is(.thome-inner,.thome-launcher) {width:100% !important;max-width:none !important;height:auto !important;min-height:100% !important;padding:0 !important;overflow:visible !important;}
  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .thome-welcome {display:flex !important;position:relative !important;width:100% !important;max-width:none !important;min-height:100% !important;height:auto !important;padding:clamp(12px,2vh,24px) clamp(18px,3vw,48px) 20px !important;gap:14px !important;align-items:stretch !important;justify-content:flex-start !important;text-align:left !important;overflow:visible !important;}
@@ -1199,7 +1155,16 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
  #malik-root [data-malik-titan-home] .titan-home-title {font-size:clamp(24px,2.55vw,43px);font-weight:450;line-height:1.13;letter-spacing:-.025em;text-transform:uppercase;text-wrap:balance;margin:0 0 16px;color:white;}
  #malik-root [data-malik-titan-home] .titan-home-description {font-size:clamp(12px,1.05vw,16px);line-height:1.65;color:#d2d2d5;max-width:440px;margin:0;}
  #malik-root [data-malik-titan-home] .titan-home-rule {display:block;width:56px;height:3px;background:white;box-shadow:0 0 10px #fff8;margin:20px 0;}
- #malik-root [data-malik-titan-home] .titan-home-art {position:absolute;z-index:1;right:-5%;top:0;width:79%;height:100%;pointer-events:none;object-fit:contain;}
+ #malik-root [data-malik-titan-home] .titan-home-art {position:absolute;z-index:1;right:0;top:0;width:76%;height:100%;pointer-events:none;object-fit:cover;object-position:50% 40%;-webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 26%,#000 93%,transparent 100%),linear-gradient(180deg,transparent 0%,#000 12%,#000 82%,transparent 100%);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent 0%,#000 26%,#000 93%,transparent 100%),linear-gradient(180deg,transparent 0%,#000 12%,#000 82%,transparent 100%);mask-composite:intersect;user-select:none;}
+ #malik-root [data-malik-titan-home] .titan-home-title strong {font-weight:700;letter-spacing:-.02em;}
+ #malik-root [data-malik-titan-home] .titan-home-card[data-art] {background-color:#050608;background-repeat:no-repeat;background-size:cover;background-position:right center;}
+ #malik-root [data-malik-titan-home] .titan-home-card[data-art]::before {content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(90deg,rgba(3,4,6,.92) 0%,rgba(3,4,6,.7) 36%,rgba(3,4,6,.12) 62%,rgba(3,4,6,0) 100%);}
+ #malik-root [data-malik-titan-home] .titan-home-card[data-art="max"] {background-image:url("/images/home/card-max.webp");}
+ #malik-root [data-malik-titan-home] .titan-home-card[data-art="agents"] {background-image:url("/images/home/card-agents.webp");}
+ #malik-root [data-malik-titan-home] .titan-home-card[data-art="video"] {background-image:url("/images/home/card-video.webp");}
+ #malik-root [data-malik-titan-home] .titan-home-card[data-art="images"] {background-image:url("/images/home/card-images.webp");}
+ #malik-root [data-malik-titan-home] .titan-home-card[data-art] .titan-card-art {display:none;}
+ #malik-root [data-malik-titan-home] .titan-home-card[data-art] small {max-width:58%;}
  #malik-root [data-malik-titan-home] .titan-home-tags {display:flex;gap:10px;flex-wrap:wrap;}
  #malik-root [data-malik-titan-home] .titan-home-tags button {display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 17px;border:1.5px solid rgba(255,255,255,.92);border-radius:999px;font-size:13px;font-weight:600;letter-spacing:.01em;color:#fff;background:rgba(6,7,9,.62);box-shadow:0 0 0 1px rgba(255,255,255,.06),0 0 14px rgba(220,232,255,.22),inset 0 0 10px rgba(220,232,255,.08);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);cursor:pointer;transition:background-color .18s ease,box-shadow .18s ease,transform .18s ease;}
  #malik-root [data-malik-titan-home] .titan-home-tags button svg {width:15px;height:15px;flex-shrink:0;}
@@ -1269,11 +1234,12 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
         <section className="thome-launcher" aria-label="Malik AI">
           <div className="thome-welcome">
             <div className="titan-home-hero" data-titan-desktop-hero="">
-              <TitanHomeArt />
+              {/* The owner's artwork: a glass cube with the Malik AI mark over a lit planet. No controls are painted into it. */}
+              <img className="titan-home-art" src="/images/home/malik-home-hero.webp" alt="" aria-hidden="true" draggable={false} decoding="async" />
               <div className="titan-home-copy">
                 <p className="titan-home-brand">MALIK AI</p>
-                <h2 className="titan-home-title">Универсальный<br />ИИ-ассистент<br />нового поколения</h2>
-                <p className="titan-home-description">Анализируй. Создавай. Программируй. Исследуй.<br />Решай задачи в одном пространстве.</p>
+                <h2 className="titan-home-title">Универсальный<br />ИИ-ассистент<br /><strong>нового поколения</strong></h2>
+                <p className="titan-home-description">Анализируй. Создавай. Программируй. Исследуй.<br />Решай любые задачи в одном пространстве.</p>
                 <span className="titan-home-rule" aria-hidden="true" />
                 <div className="titan-home-tags" role="toolbar" aria-label="Возможности">
                   <button type="button" aria-pressed={webOn} className={cn(webOn && "is-active")} onClick={() => { setWebOn(!webOn); if (webOn) setDeepResearch(false); focusVisiblePrompt() }}><Globe aria-hidden="true" />Веб-поиск</button>
@@ -1338,11 +1304,11 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
 
             <div className="titan-home-cards" aria-label="Возможности Malik AI">
               {[
-                { title: "MalikLLM MAX", detail: "Для сложных задач, кода и исследований", Icon: Layers3, action: () => { props.onModelChange?.(MALIK_MAX_MODEL.id); focusVisiblePrompt() }, enabled: Boolean(props.onModelChange) },
-                { title: "Агенты Malik AI", detail: "Инструменты для сложных рабочих задач", Icon: Brain, action: () => props.onOpenCommandCenter?.(), enabled: Boolean(props.onOpenCommandCenter) },
-                { title: "Генерация видео", detail: "Создавайте видео по описанию", Icon: Film, action: () => props.onOpenVideo?.(), enabled: Boolean(props.onOpenVideo) },
-                { title: "Генерация изображений", detail: "Создавайте изображения в своём стиле", Icon: ImageIcon, action: () => setImageCreatorOpen(true), enabled: true },
-              ].map(({title,detail,Icon,action,enabled}) => <button type="button" key={title} className="titan-home-card" disabled={!enabled} onClick={action}>
+                { title: "MalikLLM MAX", detail: "Флагманская модель для сложных задач, кода и исследований", art: "max", Icon: Layers3, action: () => { props.onModelChange?.(MALIK_MAX_MODEL.id); focusVisiblePrompt() }, enabled: Boolean(props.onModelChange) },
+                { title: "Агенты Malik AI", detail: "Автономные ИИ-агенты для ваших целей и рабочих процессов", art: "agents", Icon: Brain, action: () => props.onOpenCommandCenter?.(), enabled: Boolean(props.onOpenCommandCenter) },
+                { title: "Генерация видео", detail: "Кинематографические видео уровня студии", art: "video", Icon: Film, action: () => props.onOpenVideo?.(), enabled: Boolean(props.onOpenVideo) },
+                { title: "Генерация изображений", detail: "Профессиональные изображения в любом стиле", art: "images", Icon: ImageIcon, action: () => setImageCreatorOpen(true), enabled: true },
+              ].map(({title,detail,art,Icon,action,enabled}) => <button type="button" key={title} className="titan-home-card" data-art={art} disabled={!enabled} onClick={action}>
                 <Icon className="titan-card-art" aria-hidden="true" />
                 <strong>{title}</strong><small>{detail}</small><span className="titan-card-arrow" aria-hidden="true"><ArrowRight size={16}/></span>
               </button>)}
