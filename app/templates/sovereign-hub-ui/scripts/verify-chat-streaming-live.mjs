@@ -527,6 +527,34 @@ for (const width of WIDTHS) {
     await shot(page, `regenerated-${width}`)
   })
 
+  await check("MVIE graph nodes operate with the keyboard", width, async (page) => {
+    await page.route("**/api/chat/reference-images?*", route => route.fulfill({ json: { images: [] } }))
+    const block = { version: 2, type: "graph", title: "Приём и проверка запроса", dataKind: "example",
+      nodes: [{ id: "input", label: "Входные данные", kind: "input", detail: "Сообщение пользователя" }, { id: "verify", label: "Проверка", kind: "process", detail: "Проверяем формат" }],
+      edges: [{ from: "input", to: "verify", label: "передача" }] }
+    await send(page, "Объясни процесс обработки запроса. Нужна схема, без фото.", { chunks: ["Схема обработки.\n\n" + "```malik-visual\n" + JSON.stringify(block) + "\n```"] })
+    const graph = assistant(page).locator('[data-malik-visual-engine="graph"]')
+    const input = graph.locator('.mv-node[aria-label^="Входные данные"]')
+    const verify = graph.locator('.mv-node[aria-label^="Проверка"]')
+    await input.waitFor()
+    await waitIdle(page)
+    await input.press("Enter")
+    await graph.getByText("Сообщение пользователя", { exact: true }).waitFor()
+    assert.equal(await input.getAttribute("aria-pressed"), "true")
+    await input.press("Space")
+    assert.equal(await input.getAttribute("aria-pressed"), "false", "the second keyboard activation collapses the node")
+    assert.equal(await graph.locator(".mv-graph__detail").count(), 0)
+    await input.press("Space")
+    await graph.getByRole("button", { name: /→ Проверка/ }).press("Enter")
+    assert.equal(await verify.getAttribute("aria-pressed"), "true")
+    assert.equal(await verify.evaluate(node => node === document.activeElement), true, "following a link moves keyboard focus to its node")
+    assert.match(await graph.ariaSnapshot(), /button.*Проверка/u)
+    await verify.press("Enter")
+    assert.equal(await verify.getAttribute("aria-pressed"), "false")
+    assert.equal(await page.evaluate(() => window.__qa.requests), 1, "using the graph never calls the model")
+    await shot(page, `graph-keyboard-${width}`)
+  })
+
   await check("MVIE calculators keep inputs and labels separate", width, async (page) => {
     let photoLookups = 0
     await page.route("**/api/chat/reference-images?*", route => {

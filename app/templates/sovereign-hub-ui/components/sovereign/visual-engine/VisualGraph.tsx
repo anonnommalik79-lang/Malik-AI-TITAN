@@ -70,6 +70,9 @@ function GraphBody({ block, big }: { block: GraphBlock; big?: boolean }) {
     setSelected(id)
     const node = layout.nodes.find((item) => item.id === id)
     if (!node) return
+    const control = Array.from(frame.current?.querySelectorAll<SVGGElement>("[data-mv-graph-node]") || [])
+      .find(element => element.getAttribute("data-mv-graph-node") === id)
+    control?.focus({ preventScroll: true })
     setView((old) => {
       const base = old || current
       return { ...base, x: width / 2 - (node.x + node.w / 2) * base.k, y: Math.min(0, frameHeight / 2 - (node.y + node.h / 2) * base.k) }
@@ -164,7 +167,7 @@ function GraphBody({ block, big }: { block: GraphBlock; big?: boolean }) {
     <div ref={frame} className={`mv-graph${dragging ? " is-dragging" : ""}${selected ? " has-focus" : ""}`} style={{ height: frameHeight }}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerUp}
       role="group" aria-label={`Схема: ${block.title}. ${block.nodes.length} узлов, ${block.edges.length} связей`}>
-      <svg width="100%" height={frameHeight} role="img" aria-hidden="false">
+      <svg width="100%" height={frameHeight} role="group" aria-label="Узлы схемы">
         <defs>
           <marker id={marker} viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" fill="#8a8a8a" />
@@ -191,8 +194,14 @@ function GraphBody({ block, big }: { block: GraphBlock; big?: boolean }) {
             const style = KIND_STYLE[node.kind] || KIND_STYLE.process
             const isSelected = selected === node.id
             return <g key={node.id} className={`mv-node${near.has(node.id) ? " is-near" : ""}`} transform={`translate(${node.x} ${node.y})`}
-              role="button" tabIndex={0} aria-pressed={isSelected} aria-label={`${nodes.get(node.id)?.label}. ${style.label}`}
-              onClick={() => choose(node)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); focus(node.id) } }}>
+              data-mv-graph-node={node.id} role="button" tabIndex={0} aria-pressed={isSelected} aria-label={`${nodes.get(node.id)?.label}. ${style.label}`}
+              onClick={() => choose(node)} onKeyDown={(event) => {
+                if (event.key !== "Enter" && event.key !== " ") return
+                event.preventDefault()
+                if (event.repeat) return
+                if (isSelected) setSelected(null)
+                else focus(node.id)
+              }}>
               <rect width={node.w} height={node.h} rx={11} fill={style.fill} stroke={isSelected ? "#ffffff" : style.stroke} strokeWidth={isSelected ? 2 : 1.2} strokeDasharray={isSelected ? undefined : style.dash} />
               <text fill={style.text} textAnchor="middle">
                 {node.lines.map((line, at) => <tspan key={at} x={node.w / 2} y={node.h / 2 + (at - (node.lines.length - 1) / 2) * 15 + 4}>{line}</tspan>)}
