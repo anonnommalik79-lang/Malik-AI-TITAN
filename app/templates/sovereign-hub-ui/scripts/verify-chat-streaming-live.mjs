@@ -527,7 +527,7 @@ for (const width of WIDTHS) {
     await shot(page, `regenerated-${width}`)
   })
 
-  await check("Olympus: sources, chart gaps, flow and sortable table", width, async (page) => {
+  await check("Olympus: sources, chart gaps, flow and sortable table survive reload", width, async (page) => {
     const sources = [
       { title: "Monthly report", url: "https://example.org/actual-table", domain: "example.org", snippet: "Jan: 12 units. Mar: 30 units.", publishedAt: "2026-01-12", checkedAt: "2026-01-13", readAt: "2026-01-13" },
       { title: "Only a search result", url: "https://example.net/archive", domain: "example.net", snippet: "An ordinary search excerpt.", checkedAt: "2026-01-13" },
@@ -558,6 +558,29 @@ for (const width of WIDTHS) {
     assert.match(await drawer.locator('details[open] blockquote').innerText(), /Mar: 30/u)
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true)
     await shot(page, `olympus-evidence-${width}`)
+
+    await waitIdle(page)
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await row.locator(".mgu-chart .recharts-wrapper").waitFor({ timeout: 30_000 })
+    assert.equal(await row.locator(".mgu-chart").count(), 1)
+    assert.match(await row.locator(".mgu-chart").getAttribute("aria-label"), /Feb — —/u)
+    assert.equal(await row.locator(".mgu-flow svg path.mgu-flow__edge").count(), 1)
+    assert.equal(await row.locator('a[href="https://example.org/invented"]').count(), 0)
+    assert.doesNotMatch(await row.innerText(), /```malik-ui|"sourceRefs"/u)
+    const restoredSort = row.getByRole("button", { name: "Сортировать по «Продажи»" })
+    await restoredSort.click()
+    if (await row.locator('th[aria-sort="ascending"]').count()) await restoredSort.click()
+    await row.locator('th[aria-sort="descending"]').waitFor()
+    assert.match(await row.locator(".mgu-table tbody tr").first().innerText(), /Mar[\s\S]*30/u)
+    await restoredSort.click()
+    await row.locator('th[aria-sort="ascending"]').waitFor()
+    assert.match(await row.locator(".mgu-table tbody tr").first().innerText(), /Jan[\s\S]*12/u)
+    await row.getByRole("button", { name: "Открыть 2 источников" }).click()
+    assert.match(await drawer.locator("header p").innerText(), /2 найдено · 1 прочитано/u)
+    await drawer.locator('[data-source-access="read"] summary').click()
+    assert.match(await drawer.locator('details[open] blockquote').innerText(), /Mar: 30/u)
+    assert.equal(await page.evaluate(() => window.__qa.requests), 0, "reload must not regenerate the response")
+    await shot(page, `olympus-evidence-reload-${width}`)
   })
 
   await check("Olympus: verified image loads even if its external thumbnail fails", width, async (page) => {
