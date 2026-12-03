@@ -5,7 +5,7 @@ import fs from "node:fs"
 import { classifyFreshness, temporalWindow, publicSearchText, freshnessMode, localDateAt } from "../lib/ai/freshness-intent.ts"
 import { shouldUseWeb } from "../lib/ai/web-search-policy.ts"
 import { conversationFocus } from "../lib/ai/conversation-focus.ts"
-import { assessSources, currentEvidenceAvailable, evidenceDate, safeEvidenceUrl, sanitizeEvidenceText, sourceAuthority, conflictingClaims, sourceDisagreements, finalizeFreshAnswer } from "../lib/live-intelligence/evidence.ts"
+import { assessSources, currentEvidenceAvailable, evidenceDate, safeEvidenceUrl, sanitizeEvidenceText, sourceAuthority, conflictingClaims, sourceDisagreements, finalizeFreshAnswer, publicLookupFallback, verifiedPublicBirthplaceAnswer } from "../lib/live-intelligence/evidence.ts"
 import { publicLookupReadOrder, resolvePublicLookup } from "../lib/live-intelligence/public-lookup-evidence.ts"
 import { EvidenceSearchCache, ProviderCircuits, runLiveSearch } from "../lib/live-intelligence/search-engine.ts"
 import { parseKnowledgeFeed, updateKnowledgeIndex, KNOWLEDGE_FEEDS } from "../lib/live-intelligence/feed-updater.ts"
@@ -503,8 +503,22 @@ await check("explicit birthplace queries require a place supported by the read p
     assert.equal(shouldUseWeb(question, { research: false }), true)
   }
   const intent = classifyFreshness("Мира Кеннеди қайда туған?", NOW)
-  assert.match(finalizeFreshAnswer("Мира Кеннеди Ақтөбеде дүниеге келген [1].", intent, [birthBio]), /Ақтөбеде дүниеге келген/u)
+  assert.match(finalizeFreshAnswer("Мира Кеннеди Ақтөбеде дүниеге келген [1].", intent, [birthBio]), /Туған жері — \*\*Aktobe\*\* \[1\]/u)
   assert.doesNotMatch(finalizeFreshAnswer("Мира Кеннеди Ақтауда дүниеге келген [1].", intent, [birthBio]), /Ақтауда/u)
+})
+await check("an explicit birthplace in a read local headline becomes a direct answer without a model", () => {
+  const intent = classifyFreshness("Мира Кеннеди қайда туған?", NOW)
+  const local = { ...birthBio, title: "Мира Кеннеди туған жері Ақтөбеде өнер көрсетеді", snippet: "Фестиваль бағдарламасына әнші Мира Кеннедидің туған қаласындағы алғашқы концерті кіреді." }
+  assert.match(verifiedPublicBirthplaceAnswer(intent, [local]), /\*\*Ақтөбеде\*\* дүниеге келген \[1\]/u)
+  assert.equal(verifiedPublicBirthplaceAnswer(intent, [{ ...local, readAt: undefined }]), undefined)
+  assert.equal(verifiedPublicBirthplaceAnswer(intent, [local, { ...birthBio, snippet: "Mira Kennedy was born in Aktau, Kazakhstan. The person is a singer and an actress." }]), undefined)
+})
+await check("a read profile can supply an occupation even if the model is unavailable", () => {
+  const intent = classifyFreshness("Мира Кеннеди", NOW)
+  const profile = { ...birthBio, title: "Мира Кеннеди — певица: профиль, биография | Культурный каталог" }
+  assert.match(publicLookupFallback(intent, [profile]), /^\*\*Мира Кеннеди — певица\*\* \[1\]/u)
+  const alternate = { ...namesake, title: "Мира Кеннеди — писательница", snippet: "Мира Кеннеди написала роман и сборник рассказов; это профиль писательницы." }
+  assert.match(publicLookupFallback(intent, [profile, alternate]), /Открытые источники/u)
 })
 await check("Kazakh question framing controls the reply even when a name is shared across languages", () => {
   const question = "Мира Кеннеди деген кім?"

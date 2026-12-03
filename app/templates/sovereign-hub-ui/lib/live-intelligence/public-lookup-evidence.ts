@@ -145,10 +145,13 @@ export function publicLookupPassage(lookup: PublicLookup, body: string): string 
 
 const placeWord = "\\p{Lu}[\\p{L}’'‑-]+"
 const placeName = "(" + placeWord + "(?:\\s+" + placeWord + "){0,3})"
+const kazakhPlaceType = "(?:қаласында|ауылында|ауданында|облысында)"
 const birthPlaces = [
-  new RegExp("(?<!\\p{L})(?:[Рр]одил(?:ся|ась|ись)[^.!?;\\n]{0,55}?\\s+в\\s+(?:городе\\s+)?|[Мм]есто\\s+рождения\\s*[:—]\\s*)" + placeName, "gu"),
-  new RegExp("(?<!\\p{L})(?:[Bb]orn[^.!?;\\n]{0,65}?\\s+in\\s+(?:the city of\\s+)?|[Bb]irthplace\\s*[:—]\\s*)" + placeName, "gu"),
-  new RegExp("(" + placeWord + ")(?:\\s+(?:қаласында|ауылында|ауданында|облысында))?\\s+(?:дүниеге\\s+кел(?:ді|ген)|ту(?:ған|ылды))(?!\\p{L})", "gu"),
+  new RegExp("(?<!\\p{L})(?:[Рр]одил(?:ся|ась|ись)[^.!?;\\n]{0,55}?\\s+в\\s+(?:городе\\s+)?|[Мм]есто\\s+рождения\\s*[:—–-]\\s*)" + placeName, "gu"),
+  new RegExp("(?<!\\p{L})(?:[Bb]orn[^.!?;\\n]{0,65}?\\s+in\\s+(?:the city of\\s+)?|(?:[Bb]irthplace|[Pp]lace of birth)\\s*[:—–-]\\s*)" + placeName, "gu"),
+  new RegExp("(" + placeWord + ")(?:\\s+" + kazakhPlaceType + ")?\\s+дүниеге\\s+кел(?:ді|ген)(?!\\p{L})", "gu"),
+  new RegExp("(" + placeWord + "(?:да|де|та|те)|" + placeWord + "(?=\\s+" + kazakhPlaceType + "))(?:\\s+" + kazakhPlaceType + ")?\\s+ту(?:ған|ылды)(?!\\p{L}|\\s+(?:жер|қала|ауыл|аудан|күн|жыл)\\p{L}*)", "gu"),
+  new RegExp("(?<!\\p{L})[Тт]уған\\s+жері(?:\\s*[:—–-]\\s*|\\s+)(" + placeWord + ")", "gu"),
 ]
 
 function extractBirthPlaces(text: string): string[] {
@@ -167,4 +170,33 @@ export function supportsPublicBirthplace(text: string, sources: readonly MalikWe
   if (!claimed.length) return !required
   const stated = sources.flatMap(source => source.readAt ? extractBirthPlaces(source.snippet || "").flatMap(placeForms) : [])
   return claimed.every(place => placeForms(place).some(form => form.length >= 3 && stated.includes(form)))
+}
+
+export function publicBirthplaceEvidence(lookup: PublicLookup, sources: readonly MalikWebSource[]) {
+  const records = verifiedPublicLookupSources(lookup, sources).flatMap(source => {
+    const places = extractBirthPlaces(source.title + "\n" + (source.snippet || ""))
+    if (!places.length) return []
+    const forms = placeForms(places[0])
+    return places.every(place => placeForms(place).some(form => forms.includes(form)))
+      ? [{ source, place: places.sort((a, b) => a.length - b.length)[0] }] : []
+  })
+  if (!records.length) return
+  const reference = placeForms(records[0].place)
+  if (records.some(record => !placeForms(record.place).some(form => reference.includes(form)))) return
+  return records.sort((a, b) => a.place.length - b.place.length)[0]
+}
+
+const profileRole = /(?<!\p{L})(?:пев(?:ец|ица)|акт(?:ёр|ер|риса)|режисс[её]р|композитор|журналист|писатель(?:ница)?|спортсмен(?:ка)?|блогер|музыкант|предприниматель(?:ница)?|әнші|актер|әртіс|жазушы|журналист|спортшы|сазгер|кәсіпкер|singer|actor|actress|director|composer|journalist|writer|athlete|musician|entrepreneur)(?!\p{L})/iu
+
+/** A descriptive heading can answer what the person does when model synthesis fails. */
+export function publicProfileHeading(lookup: PublicLookup, sources: readonly MalikWebSource[]) {
+  if (lookup.kind === "term" || lookup.detail) return
+  const headings = sources.flatMap(source => {
+    if (!source.readAt) return []
+    const [name, label] = source.title.split(/\s+[—–-]\s+/u, 2)
+    const role = label?.split(/[:|,]/u, 1)[0].trim()
+    if (!role || role.length > 65 || !profileRole.test(role) || !textMatch(lookup, name)) return []
+    return [{ source, heading: name.trim() + " — " + role }]
+  })
+  if (new Set(headings.map(({ heading }) => heading.toLowerCase())).size === 1) return headings[0]
 }

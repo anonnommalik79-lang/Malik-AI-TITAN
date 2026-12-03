@@ -26,7 +26,7 @@ const readUrls = [], queries = []
 const parallelUrl = "https://city.example.kz/nurkent-planetarium"
 const parallelText = "Архив города об открытии планетария в Нуркенте. Городской планетарий открыт 16 мая 2019 года. ".repeat(12)
 const profileUrl = "https://theatre.example.org/bios/leila-sarynova"
-const profile = { title: "Leila Sarynova — Theatre bio", url: profileUrl, content: "Leila Sarynova is a stage actor and the lead performer in The Paper Harbour. This entry is a test fixture.", published_date: "2019-06-01T00:00:00Z" }
+const profile = { title: "Leila Sarynova — Theatre bio", url: profileUrl, content: "Leila Sarynova is a stage actor and the lead performer in The Paper Harbour. Leila Sarynova was born in Aktobe. This entry is a test fixture.", published_date: "2019-06-01T00:00:00Z" }
 const stubs = {
   "@/lib/server/malik-model-router": { runStrictMalikModel: async (input) => {
     inferences.push(input)
@@ -517,6 +517,14 @@ try {
       modelDraft = undefined
       repairedDraft = undefined
     }
+  })
+  await check("an explicit birthplace with a read citation answers without another model request", async () => {
+    scenario = "public-lookup-model-error"
+    const before = inferences.length
+    const result = await publicTurn("Where was Leila Sarynova born?")
+    assert.equal(inferences.length, before)
+    assert.equal(result.model, "verified-public-birthplace")
+    assert.match(result.content, /Place of birth — \*\*Aktobe\*\* \[1\]/u)
   })
   await check("a complete provider outage yields a single honest result without model guesses", async () => {
     scenario = "public-lookup-down"

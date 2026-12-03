@@ -34,7 +34,7 @@ import { chatWebsiteInstruction } from "@/lib/server/chat-website-design"
 import { fetchEiaSpotEvidence } from "@/lib/server/petroleum-eia"
 import { asksCompanyMoney, classifyFreshness, freshnessMode, isModelLeaderboardRequest, isGeneralModelComparison, NO_WEB, publicSearchText, requireEvidence, type FreshnessMode, type FreshnessIntent } from "@/lib/ai/freshness-intent"
 import { latinBrandName, withLatinBrand } from "@/lib/ai/colloquial"
-import { assessSources, currentEvidenceAvailable, currentNewsSources, finalizeFreshAnswer, freshnessCheckLine, freshnessEvidenceInstruction, isSocialEvidenceSource, partialFreshAnswer, publicLookupFallback, safeEvidenceUrl, sourceDisagreements, unavailableFreshAnswer, verifiedOccurrenceAnswer } from "@/lib/live-intelligence/evidence"
+import { assessSources, currentEvidenceAvailable, currentNewsSources, finalizeFreshAnswer, freshnessCheckLine, freshnessEvidenceInstruction, isSocialEvidenceSource, partialFreshAnswer, publicLookupFallback, safeEvidenceUrl, sourceDisagreements, unavailableFreshAnswer, verifiedOccurrenceAnswer, verifiedPublicBirthplaceAnswer } from "@/lib/live-intelligence/evidence"
 import { publicLookupLatin, publicLookupRequest } from "@/lib/ai/public-lookup"
 import { publicLookupPassage, publicLookupReadOrder, rankPublicLookupSources, verifiedPublicLookupSources } from "@/lib/live-intelligence/public-lookup-evidence"
 import { lastOccurrenceRequest, occurrenceSubjectPattern } from "@/lib/ai/last-occurrence"
@@ -1442,6 +1442,8 @@ export async function malikGodAnswer(
     }
     const rateReply = !format && !attachments.length && !connected.context && verifiedNationalBankReply(focus.searchText, sources, freshness)
     if (rateReply) return { content: rateReply, provider: "live-evidence", model: "verified-official-rate", selectedModelId: selection.modelId, usedWeb: true, sources, attempts: [] }
+    const birthplaceReply = verifiedPublicBirthplaceAnswer(freshness, webSources, format, sources)
+    if (birthplaceReply) return { content: birthplaceReply, provider: "live-evidence", model: "verified-public-birthplace", selectedModelId: selection.modelId, usedWeb: true, sources, attempts: [] }
     const occurrenceReply = verifiedOccurrenceAnswer(freshness, webSources, format, sources)
     if (occurrenceReply) return { content: occurrenceReply, provider: "live-evidence", model: "verified-occurrence", selectedModelId: selection.modelId, usedWeb: true, sources, attempts: [] }
     const releaseReply = !freshness.window && !attachments.length && !connected.context && verifiedPublisherRelease(focus.searchText, webSources, freshness.language, format)

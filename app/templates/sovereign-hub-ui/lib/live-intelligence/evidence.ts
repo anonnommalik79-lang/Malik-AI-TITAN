@@ -5,7 +5,7 @@ import { publisherRelease, releasePublisher } from "./release-catalog"
 import { currentModelSubjects, mentionedCurrentModels } from "../ai/current-evidence"
 import { scheduleTimes, upcomingDates } from "./upcoming-events"
 import { auditAnswerFacts } from "../ai/fact-audit"
-import { rankPublicLookupSources, resolvePublicLookup, supportsPublicBirthplace, verifiedPublicLookupSources } from "./public-lookup-evidence"
+import { publicBirthplaceEvidence, publicProfileHeading, rankPublicLookupSources, resolvePublicLookup, supportsPublicBirthplace, verifiedPublicLookupSources } from "./public-lookup-evidence"
 import { publicLookupLatin } from "../ai/public-lookup"
 
 const AI_DOMAINS = ["openai.com", "anthropic.com", "claude.com", "deepmind.google", "ai.google.dev", "blog.google", "ai.meta.com", "llama.com", "deepseek.com", "qwen.ai", "qwenlm.github.io", "mistral.ai", "x.ai"]
@@ -218,10 +218,37 @@ export function freshnessCheckLine(intent: FreshnessIntent): string {
 
 type FreshAnswerOptions = { question?: string; format?: "json" }
 
+/** Return a read biographical fact directly when the user only asks for birthplace. */
+export function verifiedPublicBirthplaceAnswer(intent: FreshnessIntent, sources: readonly MalikWebSource[], format?: "json", citationSources = sources): string | undefined {
+  const lookup = intent.publicLookup
+  if (lookup?.detail !== "birthplace") return
+  const record = publicBirthplaceEvidence(lookup, sources)
+  if (!record) return
+  const url = safeEvidenceUrl(record.source.url)
+  const index = citationSources.findIndex(source => safeEvidenceUrl(source.url) === url) + 1
+  if (!url || !index) return
+  if (format === "json") return JSON.stringify({ status: "verified", birthplace: record.place, sources: [url] })
+  const place = "**" + record.place + "**"
+  const text = intent.language === "kk"
+    ? /(?:да|де|та|те)$/iu.test(record.place) ? place + " дүниеге келген" : "Туған жері — " + place
+    : intent.language === "en" ? "Place of birth — " + place : "Место рождения — " + place
+  return text + " [" + index + "].\n\n" + freshnessCheckLine(intent)
+}
+
 /** Keep the matched public records available when the model or its citations fail. */
 export function publicLookupFallback(intent: FreshnessIntent, sources: readonly MalikWebSource[], format?: "json", citationSources = sources): string | undefined {
   if (!intent.publicLookup) return
+  const birthplace = verifiedPublicBirthplaceAnswer(intent, sources, format, citationSources)
+  if (birthplace) return birthplace
   const { sources: verified, spelling } = resolvePublicLookup(intent.publicLookup, sources)
+  const profile = !spelling && publicProfileHeading(intent.publicLookup, verified)
+  if (profile) {
+    const url = safeEvidenceUrl(profile.source.url)
+    const index = citationSources.findIndex(source => safeEvidenceUrl(source.url) === url) + 1
+    const heading = sanitizeEvidenceText(profile.heading, 150).replace(/[[\]<>*]/gu, "")
+    if (url && index) return format === "json" ? JSON.stringify({ status: "sources-found", message: heading, sources: [{ title: heading, url }] })
+      : "**" + heading + "** [" + index + "].\n\n" + freshnessCheckLine(intent)
+  }
   const pages = (verified.length ? verified : rankPublicLookupSources(intent.publicLookup, sources)).slice(0, 3).flatMap(source => {
     const url = safeEvidenceUrl(source.url)
     const index = url && citationSources.findIndex(candidate => safeEvidenceUrl(candidate.url) === url) + 1
@@ -390,6 +417,8 @@ export function finalizeFreshAnswer(answer: string, intent: FreshnessIntent, sou
   if (!intent.needsSearch || intent.category === "STATIC") return answer
   const unavailable = () => publicLookupFallback(intent, sources, options.format, citationSources) || unavailableFreshAnswer(intent, options.format)
   if (!currentEvidenceAvailable(sources, intent)) return unavailable()
+  const birthplace = verifiedPublicBirthplaceAnswer(intent, sources, options.format, citationSources)
+  if (birthplace) return birthplace
   const occurrence = verifiedOccurrenceAnswer(intent, sources, options.format, citationSources)
   if (occurrence) return occurrence
   let content = answer.trim()
