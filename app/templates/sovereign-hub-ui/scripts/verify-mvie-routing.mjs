@@ -133,7 +133,13 @@ test("actual Flash chat path streams and persists the same locally compiled comp
   assert.match(plotted.content, /"origin":"computed"/u)
   assert.match(plotted.content, /null/u)
   assert.equal(saved.answer, plotted.content)
-  assert.equal(workerCalls, 3, "Each original Flash turn uses only its single provider response")
+  const sliderQuestion = "Plot y = a*x^2 on [-2, 2]\nSlider a: 2 [0, 4] step 0.5"
+  const slider = await runFlashChat({ question: sliderQuestion, body: {}, account: { authenticated: true, userId: "test-owner" } })
+  assert.equal(workerQuestion, sliderQuestion)
+  assert.match(slider.content, /"kind":"slider"/u)
+  assert.match(slider.content, /"origin":"computed"/u)
+  assert.equal(saved.answer, slider.content)
+  assert.equal(workerCalls, 4, "Each original Flash turn uses only its single provider response")
 })
 
 test("real native MAX router returns one computed plot after ordinary provider prose", async () => {
@@ -156,4 +162,9 @@ test("real native MAX router returns one computed plot after ordinary provider p
   assert.equal((result.content.match(/```malik-ui/g) || []).length, 1)
   assert.equal(result.selectedModelId, "malik-max")
   assert.equal(modelCalls, 1)
+  const parameterQuestion = "Построй график y = a*x^2 на [-2; 2]\nПолзунок a: 2 [0; 4] шаг 0.5"
+  const parameterResult = await malikGodAnswer({ question: parameterQuestion, research: false }, { modelId: "malik-max" })
+  assert.match(parameterResult.content, /"kind":"slider"/u)
+  assert.equal((parameterResult.content.match(/```malik-ui/g) || []).length, 1)
+  assert.equal(modelCalls, 2)
 })

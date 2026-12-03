@@ -17,6 +17,7 @@ test("a restored coefficient cannot make the chart use a value outside its slide
   assert.deepEqual(restoreControlScope({ a: 2 }, { a: 4 }, rules), { a: 4 })
   assert.equal(controlValueAllowed(Infinity, rules.get("a")), false)
   assert.equal(controlValueAllowed(NaN, rules.get("a")), false)
+  assert.equal(restoreControlScope({ a: 2 }, { a: 2.3 }, rules).a, 2)
 })
 
 test("nested controls stay within current choices and cannot overwrite constants", () => {

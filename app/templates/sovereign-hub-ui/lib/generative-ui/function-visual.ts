@@ -205,7 +205,7 @@ export function compileFunctionVisual(question: string): UiDocument | null {
   const block: ChartBlock = { type: "chart", id: "explicit-function-plot", kind: "line", title: `y = ${formula}`,
     labels: xs.map(String), series: [{ name: "f(x)", values }], xLabel: "x", yLabel: "y", origin: "computed", note }
   const control: ControlBlock | null = parameter ? { type: "control", id: "explicit-function-parameter", kind: "slider",
-    bind: parameter.name, label: language === "en" ? `Parameter ${parameter.name}` : `Параметр ${parameter.name}`,
+    bind: parameter.name, label: language === "en" ? `Parameter ${parameter.name}` : language === "kk" ? `Параметр: ${parameter.name}` : `Параметр ${parameter.name}`,
     min: parameter.min, max: parameter.max, step: parameter.step } : null
   const valid = validateUi({ v: 1, blocks: control ? [control, block] : [block],
     ...(parameter ? { state: { [parameter.name]: parameter.initial } } : {}) }, { allowImages: false })
