@@ -61,8 +61,16 @@ export function useVisualField<T>(storeKey: string, persist: boolean, field: str
     const set = listeners.get(storeKey) || new Set()
     set.add(notify)
     listeners.set(storeKey, set)
-    return () => { set.delete(notify) }
-  }, [storeKey])
+    return () => {
+      set.delete(notify)
+      if (set.size) return
+      listeners.delete(storeKey)
+      // In-memory-only cards may unmount permanently, or briefly resubscribe.
+      if (!persist) queueMicrotask(() => {
+        if (!listeners.has(storeKey)) memory.delete(storeKey)
+      })
+    }
+  }, [storeKey, persist])
   const [hydrated, setHydrated] = useState(false)
   useEffect(() => setHydrated(true), [])
   const stored = useSyncExternalStore(subscribe, () => (hydrated ? entryFor(storeKey, persist)[field] : undefined), () => undefined)
