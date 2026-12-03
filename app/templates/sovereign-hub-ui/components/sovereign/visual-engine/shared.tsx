@@ -3,6 +3,7 @@
 import { Component, useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from "react"
 import { Maximize2, X } from "lucide-react"
 import { OverlayPortal } from "@/components/sovereign/OverlayPortal"
+import { resolveHiddenSeries, toggleHiddenSeries } from "@/lib/visual/series-visibility"
 import type { VisualBlock, VisualDataKind } from "@/lib/visual/schema"
 
 /** Categorical slots, validated for CVD and contrast on the #111 dark surface. */
@@ -90,6 +91,23 @@ export function useVisualField<T>(storeKey: string, persist: boolean, field: str
 
 export const isIndex = (max: number) => (value: unknown): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) < max
 export const isStringArray = (value: unknown): value is string[] => Array.isArray(value) && value.length <= 64 && value.every((item) => typeof item === "string")
+
+/** Read historical preferences without allowing a stale period to blank a chart. */
+export function useSeriesVisibility(storeKey: string, persist: boolean, period: number, names: readonly string[]) {
+  const [legacy] = useVisualField<string[]>(storeKey, persist, "hidden", [], isStringArray)
+  const [scoped, setScoped] = useVisualField<string[] | null>(storeKey, persist, `hidden:${period}`, null,
+    (value): value is string[] | null => value === null || isStringArray(value))
+  const hidden = resolveHiddenSeries(names, scoped ?? legacy)
+  return {
+    hidden,
+    toggle: (name: string) => {
+      const next = toggleHiddenSeries(names, hidden, name)
+      if (next === null) return false
+      setScoped(next)
+      return true
+    },
+  }
+}
 
 /** Short stable hash, so an answer without a message id still has one store per block. */
 export function blockHash(value: string) {

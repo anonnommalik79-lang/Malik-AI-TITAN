@@ -5,7 +5,7 @@ import { ChartLine, TrendingDown, TrendingUp } from "lucide-react"
 import type { DashboardBlock } from "@/lib/visual/schema"
 import { formatCompact, formatCurrency, formatDuration, formatNumber, formatPercent } from "@/lib/visual/format"
 import { ChartView, Legend } from "./VisualChart"
-import { Fullscreen, SERIES_COLORS, VisualCard, isIndex, isStringArray, useVisualField } from "./shared"
+import { Fullscreen, SERIES_COLORS, VisualCard, isIndex, useSeriesVisibility, useVisualField } from "./shared"
 
 type Metric = DashboardBlock["periods"][number]["metrics"][number]
 
@@ -33,14 +33,9 @@ function MetricNote({ metric }: { metric: Metric }) {
 
 function DashboardBody({ block, storeKey, persist, big }: { block: DashboardBlock; storeKey: string; persist: boolean; big?: boolean }) {
   const [period, setPeriod] = useVisualField(storeKey, persist, "period", 0, isIndex(block.periods.length))
-  const [hidden, setHidden] = useVisualField<string[]>(storeKey, persist, "hidden", [], isStringArray)
   const current = block.periods[period] || block.periods[0]
   const chart = current.chart
-  const toggle = (name: string) => {
-    if (!chart) return
-    if (!hidden.includes(name) && chart.series.length - hidden.length <= 1) return
-    setHidden(hidden.includes(name) ? hidden.filter((item) => item !== name) : [...hidden, name])
-  }
+  const { hidden, toggle } = useSeriesVisibility(storeKey, persist, period, chart?.series.map(item => item.name) || [])
   return <>
     {block.periods.length > 1 ? <div className="mv-tabs" role="tablist" aria-label="Период">
       {block.periods.map((item, at) => <button key={item.label} type="button" role="tab" className="mv-tab" aria-selected={at === period} onClick={() => setPeriod(at)}>{item.label}</button>)}
