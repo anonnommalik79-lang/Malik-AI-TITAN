@@ -535,7 +535,7 @@ async function readStream(response: Response, onToken?: (chunk: string) => void,
     while (!terminal) {
       const { done, value } = await reader.read()
       signal?.throwIfAborted()
-      for (const frame of decoder.push(value, done)) consume(frame)
+      for (const frame of decoder.frames(value, done)) { consume(frame); if (terminal) break }
       if (done) break
     }
   } catch (error) {

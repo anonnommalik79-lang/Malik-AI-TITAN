@@ -50,6 +50,34 @@ await check("arbitrary byte boundaries preserve UTF-8, event headers and repeate
   assert.equal(readText(text), "Әлем 🌍Әлем 🌍")
   assert.equal(events(text).filter(e => e.type === "done").length, 1)
 })
+await check("Flash/MAX keep a complete answer prefix before broken bytes in the same read, without replay", async () => {
+  for (const model of ["malik-flash", "malik-max"]) {
+    for (const terminal of [false, true]) {
+      for (const split of [false, true]) {
+        const prefix = "Точный префикс 🌍"
+        const wire = frame("content", { content: prefix, generationId: "g", streamId: "s", offset: 0, sequence: 1, contentMode: "delta" }) +
+          (terminal ? frame("done", { ok: true, generationId: "g", streamId: "s", sequence: 2 }) : "")
+        const valid = new TextEncoder().encode(wire)
+        const damaged = Uint8Array.of(0xc2, 0x20)
+        const chunks = split ? [valid, damaged] : [Uint8Array.from([...valid, ...damaged])]
+        let posts = 0
+        const result = await fetchRecoverableChat("/api/stream", {
+          method: "POST", body: JSON.stringify({ prompt: "Объясни CUDA", model }),
+        }, { fetcher: async () => {
+          posts++
+          return response(new ReadableStream({ start(controller) {
+            for (const chunk of chunks) controller.enqueue(chunk)
+            controller.close()
+          } }))
+        } })
+        const answer = await result.text()
+        assert.equal(posts, 1, `${model} did not start a second generation`)
+        assert.equal(readText(answer), prefix)
+        assert.equal(events(answer).at(-1)?.type, terminal ? "done" : "error")
+      }
+    }
+  }
+})
 await check("done-only final content is delivered before completion", async () => {
   const result = await fetchRecoverableChat("/api/stream", request(), { fetcher: async () => response(event("done", { content: "Final answer", ok: true })) })
   const text = await result.text()

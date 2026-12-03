@@ -7621,7 +7621,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
         while (!sawDone) {
           const { value, done } = await reader.read()
           throwIfStopped()
-          for (const block of decoder.push(value, done)) {
+          for (const block of decoder.frames(value, done)) {
             consumeEvent(block)
             if (sawDone) break
           }
