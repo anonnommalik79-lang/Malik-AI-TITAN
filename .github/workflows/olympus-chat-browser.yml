@@ -6,6 +6,7 @@ on:
     paths:
       - 'app/templates/sovereign-hub-ui/components/sovereign/MalikScreenshotTutorial.tsx'
       - 'app/templates/sovereign-hub-ui/components/sovereign/screenshot-tutorial.css'
+      - 'app/templates/sovereign-hub-ui/components/sovereign/generative-ui/**'
       - 'app/templates/sovereign-hub-ui/scripts/verify-chat-streaming-live.mjs'
       - 'app/templates/sovereign-hub-ui/scripts/verify-olympus-http.mjs'
       - '.github/workflows/olympus-chat-browser.yml'
@@ -14,6 +15,7 @@ on:
     paths:
       - 'app/templates/sovereign-hub-ui/components/sovereign/MalikScreenshotTutorial.tsx'
       - 'app/templates/sovereign-hub-ui/components/sovereign/screenshot-tutorial.css'
+      - 'app/templates/sovereign-hub-ui/components/sovereign/generative-ui/**'
       - 'app/templates/sovereign-hub-ui/scripts/verify-chat-streaming-live.mjs'
       - 'app/templates/sovereign-hub-ui/scripts/verify-olympus-http.mjs'
       - '.github/workflows/olympus-chat-browser.yml'
