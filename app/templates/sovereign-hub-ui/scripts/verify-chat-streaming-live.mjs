@@ -628,6 +628,50 @@ for (const width of WIDTHS) {
     await shot(page, `older-calculator-isolation-${width}`)
   })
 
+  await check("MVIE independent tabs and filter fields expose distinct accessible targets", width, async (page) => {
+    const tabGroup = (prefix) => ({
+      type: "tabs",
+      tabs: ["Overview", "Details"].map(label => ({ label: prefix + " " + label, items: [{ type: "text", text: prefix + " panel " + label }] })),
+    })
+    const table = (caption) => ({ type: "table", caption, filterable: true,
+      columns: [{ key: "value", label: "Value" }], rows: [["alpha"], ["beta"]], origin: "illustrative" })
+    const flow = () => ({ type: "flow", nodes: [{ id: "a", label: "Start" }, { id: "b", label: "End" }], edges: [{ from: "a", to: "b" }] })
+    const blocks = [tabGroup("First"), tabGroup("Second"), table("A"), table("B"), flow(), flow()]
+    const fence = String.fromCharCode(96).repeat(3)
+    await send(page, "Create an interactive example with tabs and two filterable tables using illustrative values.",
+      { chunks: ["Interactive example.\n\n" + fence + "malik-ui\n" + JSON.stringify({ v: 1, blocks }) + "\n" + fence] })
+    const row = assistant(page)
+    const tabs = row.getByRole("tab", { name: /First|Second/u })
+    await tabs.last().waitFor()
+    assert.equal(await tabs.count(), 4)
+    const ids = await tabs.evaluateAll(nodes => nodes.map(node => node.id))
+    assert.equal(new Set(ids).size, 4, "two tab groups in one answer must not share tab IDs")
+    assert.equal(await tabs.evaluateAll(nodes => nodes.every(node => {
+      const panel = document.getElementById(node.getAttribute("aria-controls"))
+      return Boolean(panel && panel.getAttribute("aria-labelledby") === node.id && panel.hidden === (node.getAttribute("aria-selected") !== "true"))
+    })), true, "each active and inactive tab must point to its own panel")
+    const first = row.getByRole("tab", { name: "First Overview" })
+    const second = row.getByRole("tab", { name: "Second Overview" })
+    await second.focus()
+    await page.keyboard.press("ArrowRight")
+    await row.getByRole("tab", { name: "Second Details", selected: true }).waitFor()
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Second Details")
+    assert.equal(await first.getAttribute("aria-selected"), "true")
+    assert.equal(await row.getByRole("tabpanel", { name: "First Overview" }).innerText(), "First panel Overview")
+    assert.equal(await row.getByRole("tabpanel", { name: "Second Details" }).innerText(), "Second panel Details")
+    const fields = row.getByRole("searchbox")
+    assert.equal(await fields.count(), 2)
+    assert.equal(new Set(await fields.evaluateAll(nodes => nodes.map(node => node.id))).size, 2)
+    await row.getByRole("searchbox", { name: "Поиск в таблице «B»" }).fill("beta")
+    assert.equal(await row.getByRole("region", { name: "A" }).locator("tbody tr").count(), 2)
+    assert.equal(await row.getByRole("region", { name: "B" }).locator("tbody tr").count(), 1)
+    const markers = await row.locator(".mgu-flow marker").evaluateAll(nodes => nodes.map(node => node.id))
+    assert.equal(markers.length, 4)
+    assert.equal(new Set(markers).size, 4, "each diagram must reference its own arrow markers")
+    assert.equal(await page.evaluate(() => window.__qa.requests), 1)
+    await shot(page, "mvie-distinct-tabs-" + width)
+  })
+
   await check("Olympus: sources, chart gaps, flow and sortable table survive reload", width, async (page) => {
     const sources = [
       { title: "Monthly report", url: "https://example.org/actual-table", domain: "example.org", snippet: "Jan: 12 units. Mar: 30 units.", publishedAt: "2026-01-12", checkedAt: "2026-01-13", readAt: "2026-01-13" },

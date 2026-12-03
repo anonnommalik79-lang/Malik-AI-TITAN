@@ -36,8 +36,8 @@ import "./generative-ui.css"
  */
 
 type Scope = Record<string, ExprValue>
-type Ctx = { scope: Scope; set: (key: string, value: ExprValue) => void; sources: readonly MalikCitation[]; uid: string; trackTasks: boolean }
-const UiContext = createContext<Ctx>({ scope: {}, set: () => {}, sources: [], uid: "ui", trackTasks: false })
+type Ctx = { scope: Scope; set: (key: string, value: ExprValue) => void; sources: readonly MalikCitation[]; trackTasks: boolean }
+const UiContext = createContext<Ctx>({ scope: {}, set: () => {}, sources: [], trackTasks: false })
 const NO_SOURCES: readonly MalikCitation[] = []
 
 type Props = {
@@ -102,7 +102,7 @@ function UiRoot({ doc, sources, stateKey, trackTasks, pending, cut, fixes, issue
   const set = useCallback((key: string, value: ExprValue) => {
     if (Object.hasOwn(scope, key) && controlValueAllowed(value, controls.get(key) || [])) setStored({ ...scope, [key]: value })
   }, [scope, controls, setStored])
-  const ctx = useMemo<Ctx>(() => ({ scope, set, sources, uid, trackTasks }), [scope, set, sources, uid, trackTasks])
+  const ctx = useMemo<Ctx>(() => ({ scope, set, sources, trackTasks }), [scope, set, sources, trackTasks])
   return <section className="mgu" data-malik-ui={pending ? "streaming" : "ready"} data-preserve-brand-color="true" data-ui-fixes={fixes} data-ui-issues={issues} aria-label={doc.title || "Визуальный ответ"} aria-busy={pending ? true : undefined}>
     <UiContext.Provider value={ctx}><UiBlocks blocks={doc.blocks} /></UiContext.Provider>
     {pending ? <UiSkeleton type={pending} /> : null}
@@ -425,7 +425,8 @@ function compareCells(a: Cell, b: Cell) {
 }
 
 function UiTable({ block }: { block: TableBlock }) {
-  const { scope, uid } = useContext(UiContext)
+  const { scope } = useContext(UiContext)
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "")
   const [sort, setSort] = useState<{ key: string; dir: 1 | -1 } | null>(null)
   const [query, setQuery] = useState("")
   const rows = useMemo(() => block.rows.map((row, index) => ({ index, cells: Object.fromEntries(block.columns.map((column) => [column.key, row[column.key] === null || row[column.key] === undefined ? null : resolveValue(row[column.key] as Value, scope)])) as Record<string, Cell> })), [block, scope])
@@ -514,7 +515,7 @@ function UiChart({ block }: { block: ChartBlock }) {
 /* ------------------------------------------------------------- diagrams */
 
 function UiFlow({ nodes, edges, direction }: { nodes: Array<{ id: string; label: string; detail?: string }>; edges: Array<{ from: string; to: string; label?: string }>; direction: "down" | "right" }) {
-  const { uid } = useContext(UiContext)
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "")
   const layout = useMemo(() => layoutGraph(nodes.map((node) => ({ id: node.id, label: node.label })), edges, direction), [nodes, edges, direction])
   const [active, setActive] = useState<string | null>(null)
   const marker = `mgu-arrow-${uid}`
@@ -561,8 +562,8 @@ function UiTreeNode({ node, depth }: { node: TreeNode; depth: number }) {
 /* -------------------------------------------------------------- controls */
 
 function UiControl({ block }: { block: ControlBlock }) {
-  const { scope, set, uid } = useContext(UiContext)
-  const id = `${uid}-${block.bind}`
+  const { scope, set } = useContext(UiContext)
+  const id = useId()
   const value = scope[block.bind]
   const min = block.min ?? 0
   const max = block.max ?? 100
@@ -608,7 +609,7 @@ function UiControl({ block }: { block: ControlBlock }) {
 }
 
 function UiTabs({ tabs }: { tabs: Array<{ label: string; items: Block[] }> }) {
-  const { uid } = useContext(UiContext)
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "")
   const [selected, setSelected] = useState(0)
   const list = useRef<HTMLDivElement>(null)
   const current = Math.min(selected, tabs.length - 1)
@@ -624,7 +625,9 @@ function UiTabs({ tabs }: { tabs: Array<{ label: string; items: Block[] }> }) {
     <div ref={list} className="mgu-tabs__list" role="tablist" onKeyDown={onKey}>
       {tabs.map((tab, index) => <button key={index} type="button" role="tab" id={`${uid}-tab-${index}`} aria-selected={index === current} aria-controls={`${uid}-panel-${index}`} tabIndex={index === current ? 0 : -1} onClick={() => setSelected(index)}>{tab.label}</button>)}
     </div>
-    <div className="mgu-tabs__panel" role="tabpanel" id={`${uid}-panel-${current}`} aria-labelledby={`${uid}-tab-${current}`}><UiBlocks blocks={tabs[current].items} /></div>
+    {tabs.map((tab, index) => <div key={index} className={index === current ? "mgu-tabs__panel" : undefined} role="tabpanel" hidden={index !== current} id={`${uid}-panel-${index}`} aria-labelledby={`${uid}-tab-${index}`}>
+      {index === current ? <UiBlocks blocks={tab.items} /> : null}
+    </div>)}
   </div>
 }
 
