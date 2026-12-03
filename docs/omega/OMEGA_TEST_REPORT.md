@@ -72,3 +72,19 @@ calls, or deployments are counted here.
   limit, not as proven irrelevant.
 - Scope: text file uploads in chat. This is not a full-file index or a claim to
   read the unuploaded middle; other file extractors and OCR remain separate.
+
+## XLSX cell identity
+
+- Red: the real chat attachment router sent shared-string indices as 0 and 1,
+  put the strings in a detached dictionary, and flattened a sparse row without
+  its C2 address. A local test asked for C2 on two sheets.
+- Green: both sheets preserve their file boundary and exact C2 values, along
+  with named coordinates for shared and inline text. Blank coordinates do not
+  shift populated ones. A formula shows only the cached value (or explicitly
+  no available value); it is never evaluated by the reader. Sparse cell and
+  address scope is covered by a real ZIP fixture and the actual chat router.
+- Multimodal/screenshot, data analyst, Work documents 7/7, OS core 21/21, and
+  TypeScript/lint passed locally. No external inference.
+- This reads explicitly addressed cells in standard worksheet member files. It
+  does not implement workbook formatting, names, dates, macros, merged-cell
+  interpretation, XLSB, or full Office compatibility.

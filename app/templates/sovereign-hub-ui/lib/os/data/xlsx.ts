@@ -1,4 +1,5 @@
 import { inflateRawSync } from "node:zlib"
+import { decodeXlsxXml, xlsxRichText, xlsxSharedStrings } from "./xlsx-values"
 
 /**
  * Reads the first worksheet of an .xlsx file into rows of strings.
@@ -54,21 +55,6 @@ function read(buffer: Buffer, entry: Entry | undefined): string {
   throw new Error("XLSX_UNSUPPORTED_COMPRESSION")
 }
 
-function decode(value: string) {
-  return value
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#(\d+);/g, (_, code) => String.fromCodePoint(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_, code) => String.fromCodePoint(parseInt(code, 16)))
-    .replace(/&amp;/g, "&")
-}
-
-function textOf(xml: string) {
-  return [...xml.matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((match) => decode(match[1])).join("")
-}
-
 function columnIndex(reference: string) {
   const letters = reference.match(/^[A-Z]+/)?.[0] || "A"
   let index = 0
@@ -90,7 +76,7 @@ function firstSheetPath(files: Map<string, Entry>, buffer: Buffer) {
 
 export function readXlsx(buffer: Buffer, limits: { rows: number; columns: number } = { rows: 50_000, columns: 60 }): string[][] {
   const files = entries(buffer)
-  const shared = [...read(buffer, files.get("xl/sharedStrings.xml")).matchAll(/<si>([\s\S]*?)<\/si>/g)].map((match) => textOf(match[1]))
+  const shared = xlsxSharedStrings(read(buffer, files.get("xl/sharedStrings.xml")))
   const sheet = read(buffer, files.get(firstSheetPath(files, buffer)))
   if (!sheet) throw new Error("XLSX_NO_SHEET")
   const rows: string[][] = []
@@ -107,9 +93,9 @@ export function readXlsx(buffer: Buffer, limits: { rows: number; columns: number
       const raw = body.match(/<v>([\s\S]*?)<\/v>/)?.[1]
       let value: string
       if (type === "s") value = shared[Number(raw)] ?? ""
-      else if (type === "inlineStr") value = textOf(body)
+      else if (type === "inlineStr") value = xlsxRichText(body)
       else if (type === "b") value = raw === "1" ? "TRUE" : "FALSE"
-      else value = raw !== undefined ? decode(raw) : ""
+      else value = raw !== undefined ? decodeXlsxXml(raw) : ""
       while (row.length < column) row.push("")
       row[column] = value
     }

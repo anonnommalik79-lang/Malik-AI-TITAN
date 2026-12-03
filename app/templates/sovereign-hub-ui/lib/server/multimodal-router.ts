@@ -1,4 +1,5 @@
 import { inflateRawSync } from "node:zlib"
+import { chatXlsxContext } from "./chat-xlsx-context"
 import { fitDocumentContext, type DocumentPart } from "@/lib/ai/document-context"
 import { providerFetch } from "@/lib/ai/providers/base"
 import { runHiddenGeminiMultimodal } from "@/lib/server/hidden-gemini-multimodal"
@@ -198,11 +199,11 @@ function officeText(attachment: MalikMultimodalAttachment) {
   if (!entries.size) return ""
 
   const ext = extension(attachment.name)
+  if (ext === "xlsx") return chatXlsxContext(entries, MAX_FILE_READ_CHARS)
   const selected = [...entries.entries()]
     .filter(([name]) => {
       if (ext === "docx") return name.startsWith("word/")
       if (ext === "pptx") return name.startsWith("ppt/slides/")
-      if (ext === "xlsx") return name.startsWith("xl/")
       return false
     })
     .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))

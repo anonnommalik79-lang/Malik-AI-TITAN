@@ -36,9 +36,9 @@
     "20": "BLOCKED"
   },
   "nextActions": [
-    "Verify CI and guarded merge for the long text attachment excerpt candidate.",
-    "Audit file formats. Review deterministic DOCX/XLSX/PDF extraction with real fixture files; document missing OCR without claiming support.",
-    "Keep production gates blocked until an isolated Flash/MAX test identity and deployment are permitted."
+    "Check exact CI for addressed XLSX extraction and merge only if clean.",
+    "Audit reading DOCX/PPTX structure using actual native fixture tables and slide text, keeping OCR a separate acceptance gate.",
+    "Keep live acceptance and Render blocked pending authorization."
   ],
   "publication": {
     "mergeVerified": true,
@@ -69,6 +69,16 @@
     "textExcerptUnit": {
       "passed": 28,
       "total": 28
+    },
+    "xlsxChatExtraction": {
+      "redThenGreen": true,
+      "providerCalls": 0,
+      "scopes": [
+        "shared strings",
+        "sparse addresses",
+        "separate worksheets",
+        "cached-only formulas"
+      ]
     }
   },
   "integratedBatches": [
@@ -80,6 +90,11 @@
     {
       "pr": 228,
       "commit": "ad954432f972b686a305fe7ccc2013e41321bf4f",
+      "prChecksPassed": 7
+    },
+    {
+      "pr": 229,
+      "commit": "8d3b80eb54ce852236149f8f1134720b7764030d",
       "prChecksPassed": 7
     }
   ]

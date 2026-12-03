@@ -51,3 +51,5 @@ for (const key of [
 console.log("Malik multimodal router wiring verified.")
 
 execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "--import", "./scripts/ts-resolve.mjs", "scripts/verify-screenshot-tutorial.mjs"], {stdio:"inherit"})
+
+execFileSync(process.execPath, ["scripts/verify-chat-xlsx-extraction.mjs"], { stdio: "inherit" })
