@@ -163,3 +163,62 @@ test("image receipts survive refresh, retain source lineage and honor authentica
   assert.equal(assets.size, 2)
   assert.ok([...assets.values()].every(value => value === null))
 })
+
+test("a regenerated answer must not recover another version's sources after cross-device reload", async () => {
+  globalThis.__malikStoreConfigured = true
+  const chatId = "regenerated-citations-reload"
+  const q = { id: "q200", role: "user", content: "Compare the readings from my report", timestamp: created }
+  const base = { id: "a200", role: "assistant", modelId: "malik-max", isStreaming: false, timestamp: created }
+  const source = { url: "https://example.org/old-lab", title: "Previous readings", snippet: "Old reading: 23 kg." }
+  const research = { status: "done", usedWeb: true, sources: [source], webSourceCount: 1, steps: [{ id: "old-step" }] }
+  const original = { ...base, content: "Previous visual and readings [1].", research, execution: { id: "old-trace" } }
+  const replacement = { ...base, content: "The new measurements cannot be confirmed." }
+  const fresh = () => loadFixture()("app/api/chat/state/route.ts")
+  const put = (app, answer) => app.PUT(new Request("https://malik.test/api/chat/state", {
+    method: "PUT", headers: { "content-type": "application/json" },
+    body: JSON.stringify({ state: { activeChatId: chatId, chats: [{ id: chatId, messages: [q, answer] }] } }),
+  }))
+  assert.equal((await put(fresh(), original)).status, 200)
+  assert.equal((await put(fresh(), replacement)).status, 200)
+  const restoredAnswer = async () => {
+    const response = await fresh().GET(new Request("https://malik.test/api/chat/state"))
+    assert.equal(response.status, 200)
+    const { state } = await response.json()
+    return state.messages.find(message => message.id === base.id)
+  }
+  let restored = await restoredAnswer()
+  assert.equal(restored.content, replacement.content)
+  assert.equal(restored.research, undefined, "new text cannot inherit the evidence of an earlier answer")
+  assert.equal(restored.execution, undefined)
+  assert.deepEqual(restored.versions[0].research.sources, [source])
+  assert.deepEqual(restored.versions[0].research.steps, [])
+  const sourcedRetry = { ...base, content: "Verified new readings [1].", research: { ...research, sources: [{ ...source, url: "https://example.org/new-lab" }] } }
+  assert.equal((await put(fresh(), sourcedRetry)).status, 200)
+  assert.equal((await put(fresh(), { ...base, content: sourcedRetry.content })).status, 200)
+  restored = await restoredAnswer()
+  assert.deepEqual(restored.research.sources, sourcedRetry.research.sources, "an identical text snapshot cannot erase verified sources")
+  assert.deepEqual(restored.versions.map(version => version.content), [original.content, replacement.content])
+})
+
+test("Flash server recovery replaces obsolete citations and retains the previous answer's evidence", async () => {
+  globalThis.__malikStoreConfigured = true
+  const chatId = "flash-variant-source-isolation"
+  const history = loadFixture()("lib/server/malik-flash-history.ts")
+  const turn = history.flashTurnInput(input(chatId, 201))
+  const source = { url: "https://example.org/old-reading", title: "Earlier report", snippet: "Test value: 20" }
+  const result = {
+    question: "Compare my measurements", answer: "Earlier measurements [1].", sources: [source],
+    provider: "fixture-flash", model: "fixture-model", browserConversation: false, startedAt: created, completedAt: created,
+  }
+  await history.saveFlashTurn(users.alice.userId, turn, result)
+  await history.saveFlashTurn(users.alice.userId, turn, { ...result, answer: "No confirmed measurements for this run.", sources: [] })
+  const route = loadFixture()("app/api/chat/state/route.ts")
+  const response = await route.GET(new Request("https://malik.test/api/chat/state"))
+  assert.equal(response.status, 200)
+  const { state } = await response.json()
+  const restored = state.chats.find(chat => chat.id === chatId).messages.find(message => message.id === "a201")
+  assert.equal(restored.content, "No confirmed measurements for this run.")
+  assert.equal(restored.research, undefined)
+  assert.equal(restored.flashServerSaved, true)
+  assert.deepEqual(restored.versions[0].research.sources, [source])
+})
