@@ -921,14 +921,16 @@ export const GAME_RUNTIME_JS = String.raw`(function (root) {
         (plan.genre ? '<p class="eyebrow">' + esc(plan.genre) + '</p>' : '') +
         '<h1>' + esc(plan.title || "Game") + '</h1>' +
         (plan.tagline ? '<p class="tagline">' + esc(plan.tagline) + '</p>' : '') +
-        '<button class="primary" data-act="play" autofocus>▶ ' + esc(L.play) + '</button>' +
+        '<button class="primary" data-act="play">▶ ' + esc(L.play) + '</button>' +
         (controls ? '<div class="controls"><p>' + esc(L.controls) + '</p><ul>' + controls + '</ul></div>' : '') +
         (plan.goal && plan.goal !== plan.tagline ? '<p class="goal">' + esc(plan.goal) + '</p>' : '') +
         (touchDevice && W > H && (root.innerHeight || 0) > (root.innerWidth || 0) ? '<p class="rotate">⟳ ' + esc(L.rotate) + '</p>' : '') +
         '<p class="best">' + esc(L.best) + ': <b>' + esc(api.best) + '</b>' + (api.levels ? '' : ' · ' + esc(L.endless)) + '</p>' +
         '</section>';
       ui.hidden = false; hud.hidden = true; touch.hidden = true;
-      var btn = ui.querySelector("[data-act=play]"); if (btn && btn.focus) btn.focus();
+      // A passive chat iframe must not steal focus from the composer.
+      // Standalone players keep an immediately reachable Play button.
+      var btn = ui.querySelector("[data-act=play]"); if (root === root.top && btn && btn.focus) btn.focus();
     }
     function pauseScreen() {
       ui.innerHTML = '<section class="panel" role="dialog"><h2>' + esc(L.paused) + '</h2><button class="primary" data-act="resume">▶ ' + esc(L.resume) + '</button><div class="row"><button data-act="restart">↺ ' + esc(L.restart) + '</button><button data-act="menu">' + esc(L.menu) + '</button></div><p class="hint">' + esc(L.hint) + '</p></section>';
