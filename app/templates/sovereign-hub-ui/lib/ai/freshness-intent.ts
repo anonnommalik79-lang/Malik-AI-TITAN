@@ -35,6 +35,9 @@ const SELF_CONTAINED = /^(?:(?:пожалуйста|please)\s+)?(?:переве�
 const BUILD = /(?<!\p{L})(?:напиши|создай|сделай|разработай|сверстай|собери|запрограммируй|write|build|create|make|develop|implement|code|жаса|жаз)\p{L}*\s+(?:\S+\s+){0,3}?(?:сайт\p{L}*|лендинг\p{L}*|приложени\p{L}*|игр[уаы]|сцен[уаы]|бот(?:а|ов)?|код|скрипт\p{L}*|компонент\p{L}*|дашборд\p{L}*|калькулятор\p{L}*|страниц[уаы]|интернет[- ]магазин\p{L}*|портфолио|анимаци\p{L}*|web\s?site|web\s?app|site|app|application|game|scene|bot|landing|dashboard|component|page|script|animation|3d|three\.?js|webgl|html|css|react|next\.?js|python|typescript|javascript|node\.?js)(?![\p{L}])/iu
 const BUILD_NEEDS_WEB = /(?:актуальн|свеж|последн|новейш|обзор|сравн|найди|current|latest|newest|review|compare|research|соңғы|қазіргі)/iu
 const WRITING = /(?:напиши|создай|сделай|объясни|рассчитай|write\b|build\b|create\b|explain\b|implement\b|жаз|түсіндір|жаса)/iu
+// Current life/death status is a changing fact, not a timeless biography.
+const LIFE_STATUS = /(?<!\p{L})(?:умер(?:ла|ли)?|скончал(?:ся|ась|ись)|погиб(?:ла|ли)?|жив(?:а|ы)?|смерть|кончин\p{L}*|died|passed\s+away|still\s+alive|is\s+(?:dead|alive)|death|қайтыс\s+болды|тірі)(?!\p{L})/iu
+const PRIVATE_LIFE = /^(?:(?:нет|но|а)\s+)?(?:я|моя|мой|мои|наш|наша|у\s+меня|my|i|our|менің)(?!\p{L})/iu
 const LIVE_WORDS = /(?:последние?\s+24\s+час|за\s+24\s+час|сегодня|вчера|прямо\s+сейчас|в\s+реальном\s+времени|\btoday\b|\byesterday\b|last\s+24\s+hours|right\s+now|бүгін|кеше|соңғы\s+24\s+сағат)/iu
 const TIME_WORDS = /(?:последн|новейш|свеж|актуальн|сейчас|на\s+данный\s+момент|на\s+сегодняшний\s+день|на\s+этой\s+неделе|текущ|\blatest\b|\bcurrent\b|\brecent\b|\bnow\b|this\s+(?:week|month|year)|соңғы|қазіргі|қазір|жаңа)/iu
 const DEMOGRAPHIC_SUBJECT = /(?:люд(?:ей|и|ям)|человек|населени|жител|рождаемост|\b(?:population|people|inhabitants|birth cohort)\b|адам|халық\s+саны)/iu
@@ -150,6 +153,7 @@ export function classifyFreshness(prompt: string, now = new Date(), requestedZon
   if (BUILD.test(text) && !BUILD_NEEDS_WEB.test(text)) return result("STATIC", false, "build-task")
   if ((TIME_WORDS.test(text) || LIVE_WORDS.test(text)) && DEMOGRAPHIC_SUBJECT.test(text) && DEMOGRAPHIC_QUANTITY.test(text) && !isNewsRequest(text)) return result("CURRENT", true, "demographic-statistic")
   if (asksLatestMatch(text)) return result("CURRENT", true, "latest-match")
+  if (LIFE_STATUS.test(text) && !PRIVATE_LIFE.test(text) && !/^(?:что такое|что означает|почему люди|what is|what does|why do people)/iu.test(text)) return result("CURRENT", true, "life-status")
   const changing = asksLatestRelease(text) || isNewsRequest(text) || isModelLeaderboardRequest(text) || VOLATILE.test(text) || MONEY_NOW.test(text) || AI.test(text) && (COMPARISON.test(text) || TIME_WORDS.test(text) || /(?:модел|models?|GPT[ -]?\d|Claude[ -]?\d|Gemini[ -]?\d|Grok[ -]?\d)/iu.test(text))
     || TECH.test(text) && /(?:(?<!\p{L})нов[а-я]*|latest|current|recent|new|жаңа|соңғы)/iu.test(text)
     || EVENT.test(text) && /(?:форум|конференц|мероприяти|выставк|conference|summit|forum|event|expo)/iu.test(text)
