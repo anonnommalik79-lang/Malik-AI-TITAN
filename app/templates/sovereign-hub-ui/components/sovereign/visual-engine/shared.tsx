@@ -4,6 +4,7 @@ import { Component, useCallback, useEffect, useState, useSyncExternalStore, type
 import { Maximize2, X } from "lucide-react"
 import { OverlayPortal } from "@/components/sovereign/OverlayPortal"
 import { resolveHiddenSeries, toggleHiddenSeries } from "@/lib/visual/series-visibility"
+import { VISUAL_STORAGE_PREFIX, writeVisualState } from "@/lib/visual/state-storage"
 import type { VisualBlock, VisualDataKind } from "@/lib/visual/schema"
 
 /** Categorical slots, validated for CVD and contrast on the #111 dark surface. */
@@ -32,25 +33,18 @@ const BADGE_TITLE: Record<VisualDataKind, string> = {
 type Entry = Record<string, unknown>
 const memory = new Map<string, Entry>()
 const listeners = new Map<string, Set<() => void>>()
-const STORAGE_PREFIX = "malik-visual-v1:"
-const STORAGE_LIMIT = 80
 
 function readStored(key: string): Entry {
   try {
-    const raw = window.localStorage.getItem(STORAGE_PREFIX + key)
+    const raw = window.localStorage.getItem(VISUAL_STORAGE_PREFIX + key)
     const value = raw ? JSON.parse(raw) : null
     return value && typeof value === "object" && !Array.isArray(value) ? value : {}
   } catch { return {} }
 }
 
 function writeStored(key: string, entry: Entry) {
-  try {
-    const name = STORAGE_PREFIX + key
-    const keys = Object.keys(window.localStorage).filter((item) => item.startsWith(STORAGE_PREFIX))
-    if (!keys.includes(name) && keys.length >= STORAGE_LIMIT) window.localStorage.removeItem(keys[0])
-    const raw = JSON.stringify(entry)
-    if (raw.length < 8_000) window.localStorage.setItem(name, raw)
-  } catch { /* storage is a convenience, never a requirement */ }
+  try { writeVisualState(window.localStorage, key, entry) }
+  catch { /* Accessing localStorage can itself fail. */ }
 }
 
 function entryFor(key: string, persist: boolean) {
