@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import { execFileSync } from "node:child_process"
 
 const route = fs.readFileSync("app/api/stream/route-impl.ts", "utf8")
 const router = fs.readFileSync("lib/server/multimodal-router.ts", "utf8")
@@ -43,3 +44,5 @@ for (const key of [
 }
 
 console.log("Malik multimodal router wiring verified.")
+
+execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "--import", "./scripts/ts-resolve.mjs", "scripts/verify-screenshot-tutorial.mjs"], {stdio:"inherit"})
