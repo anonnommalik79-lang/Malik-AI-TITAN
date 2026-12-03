@@ -1,5 +1,6 @@
 import { inflateRawSync } from "node:zlib"
 import { fitDocumentContext, type DocumentPart } from "@/lib/ai/document-context"
+import { readChatDocxXml } from "@/lib/server/chat-docx-context"
 import { providerFetch } from "@/lib/ai/providers/base"
 import { runHiddenGeminiMultimodal } from "@/lib/server/hidden-gemini-multimodal"
 import { screenshotInstruction, screenshotSource } from "@/lib/ai/screenshot-tutorial"
@@ -209,7 +210,8 @@ function officeText(attachment: MalikMultimodalAttachment) {
 
   return selected
     .map(([name, value], index) => {
-      const body = xmlToText(value.toString("utf8"))
+      const xml = value.toString("utf8")
+      const body = ext === "docx" ? readChatDocxXml(xml, MAX_FILE_READ_CHARS) : xmlToText(xml)
       if (!body) return ""
       const label = ext === "pptx" ? `Slide ${index + 1}` : name.split("/").pop() || name
       return `[${label}]\n${body}`

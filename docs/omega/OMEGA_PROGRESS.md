@@ -35,3 +35,10 @@ browser rendering and deployment each need their own evidence.
 First OMEGA runtime batch: PR #227 merged to main as `9ea3c9d58b0ff228e3aa291db228d8fb95d98316` after six pull-request checks. No Render deployment.
 
 Original Flash photo intake: PR #228 landed as `ad954432f972b686a305fe7ccc2013e41321bf4f`, seven pull-request checks, no Render deployment.
+
+Long text attachment excerpts: PR #229 landed as `8d3b80eb54ce852236149f8f1134720b7764030d` after seven pull-request workflows. No Render deployment was started.
+
+Office routes: XLSX PR #230 retains worksheet addresses and cached values; its
+GitHub Actions passed, but its separate Vercel preview reported failure. The
+reason is unverified, so XLSX stays unmerged here. The independent Word
+candidate retains table structure without touching XLSX or running a provider.

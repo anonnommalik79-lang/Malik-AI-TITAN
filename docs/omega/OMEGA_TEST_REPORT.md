@@ -72,3 +72,16 @@ calls, or deployments are counted here.
   limit, not as proven irrelevant.
 - Scope: text file uploads in chat. This is not a full-file index or a claim to
   read the unuploaded middle; other file extractors and OCR remain separate.
+
+## Word document tables
+
+- Red at 8d3b80e: the actual attachment router preserved words and numbers
+  but put each on its own line, losing the relationship of 1250 KZT to North
+  district, and the column position of USD after an empty amount cell.
+- The fixed router emits each ordinary table row as an ordered JSON array,
+  retaining empty cells, paragraphs inside one cell, and surrounding prose.
+  Real local DOCX fixtures also cover two tables, alternate namespace prefixes,
+  XML entity decoding, and an explicit omission for nested tables.
+- Run `node scripts/verify-chat-docx.mjs` from the web app, or run
+  `npm run test:multimodal`. No inference, rendering, OCR, or macro execution.
+  Merged cells/visual layout are not reconstructed.
