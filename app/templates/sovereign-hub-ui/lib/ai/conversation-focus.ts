@@ -10,15 +10,15 @@
  */
 
 type Turn = { role?: unknown; content?: unknown }
-import { isContinueRequest } from "./answer-completion"
+import { isBareContextTurn, isContextEdit, shortFollowUp } from "./short-follow-up"
+export { shortFollowUp, type ShortFollowUp } from "./short-follow-up"
 import { NO_WEB } from "./freshness-intent"
-import { isNumberReaction, normalizeColloquial } from "./colloquial"
+import { isNumberReaction, isUnderstandingCheck, normalizeColloquial } from "./colloquial"
 import { publicLookupRequest } from "./public-lookup"
 export { isNumberReaction } from "./colloquial"
 
 const ACKNOWLEDGEMENT = /^(?:спасибо|спс|рахмет|благодарю|thanks|thank\s+you|thx|ок|окей|ok|okay|да|нет|ага|угу|yes|no|понятно|ясно|хорошо|отлично|супер|класс|круто|жақсы|иә|жоқ)[\s!.)]*$/iu
 const FOLLOW_START = /^(?:а|и|но|ну|так|тогда|ещё|еще|(?:(?:and|but)\s+)?(?:what|how)\s+about|and|but|so|ал)(?![\p{L}])[,\s]*/iu
-const BARE = /^(?:а\s+)?(?:почему|зачем|как\s+так|когда|где|откуда|сколько|подробнее|подробней|детальнее|ещё|еще|продолжай|дальше|короче|кратко|пример|примеры|почему\s+так|why|how\s+come|when|where|more|continue|go\s+on|example|examples|неге|қашан|тағы)[\s?!.]*$/iu
 const REFERENCE = /(?<![\p{L}])(?:он|она|оно|они|его|её|ее|их|ему|ей|им|ним|ними|ней|нему|него|неё|них|этот|эта|это|эти|этого|этой|этих|этому|тот|та|те|того|той|тех|там|туда|оттуда|it|its|he|him|his|she|her|they|them|their|this|that|these|those|ол|олар|оның|оған|бұл|сол)(?![\p{L}])/iu
 /** «третий?», «а следующий?» - an ordinal with nothing else; «второй президент» names its subject. */
 const ORDINAL_ONLY = /^(?:(?:и|а|ну|ещё|еще|какой|какая|кто|and|the)\s+)?(?:перв|втор|трет|четв[её]рт|пят|шест|седьм|восьм|девят|десят|следующ|предыдущ|последн|остальн|first|second|third|fourth|fifth|next|previous|last|other)\p{L}*[\s?!.]*$/iu
@@ -29,7 +29,6 @@ function ownSubject(text: string) {
 }
 /** «сделай это короче», «напиши про это стих»: work on the previous answer, not a question to look up. */
 const TRANSFORM = /^(?:(?:а|и|теперь|now|then)\s+)?(?:напиши|перепиши|сократи|сделай|переведи|исправь|дополни|продолжи|оформи|сочини|придумай|translate|rewrite|shorten|make)(?![\p{L}])/iu
-const CONTEXT_EDIT = /^(?:(?:а|и|теперь|now|then|please|енді)[,\s]+)*(?:лучше|проще|улучши|исправь\s+предыдущ|better|simpler|improve(?:\s+it)?|plain\s+text|no\s+table|жақсырақ\s+жаса|қарапайымырақ|алдыңғы\s+жауаб\p{L}*\s+түзет|қысқаша|тізімсіз|қазақша|орысша|ағылшынша)(?![\p{L}])/iu
 const PREFERENCE_ONLY = /^(?:(?:а|и|теперь|now|then|please|енді|в\s+этом\s+разговоре|for\s+this\s+chat|осы\s+әңгімеде)[,\s]+)*(?:(?:отвечай|ответь|пиши|answer|reply|respond)\s+)?(?:(?:по[- ]?|на\s+|in\s+))?(?:русск\p{L}*|казахск\p{L}*|английск\p{L}*|english|russian|kazakh|қазақша|орысша|ағылшынша|кратко|подробно|briefly|қысқаша|json\s+only)(?:[,\s]+(?:(?:и|and|және)\s+)?(?:кратко|подробно|подробнее|briefly|қысқаша|без\s+списков|without\s+(?:lists|bullets)|тізімсіз))*[.!?\s]*$/iu
 const QUESTION_WORD = /(?<![\p{L}])(?:почему|зачем|как|когда|где|откуда|сколько|кто|что|чем|какой|какая|какое|какие|why|how|when|where|who|what|which|неге|қалай|қашан|кім|не)(?![\p{L}])/iu
 const QUESTION_START = /^(?:почему|зачем|как|когда|где|откуда|сколько|кто|что|чем|какой|какая|какое|какие|why|how|when|where|who|what|which|неге|қалай|қашан|кім|не|қанша)(?!\p{L})/iu
@@ -50,30 +49,6 @@ function words(text: string) {
   return text.split(/\s+/u).filter(Boolean)
 }
 
-export type ShortFollowUp = "extend" | "retry" | "repair" | "refine"
-const SHORT_ACTIONS: ReadonlyArray<[ShortFollowUp, RegExp]> = [
-  ["retry", /^(?:ещ[её] раз|переделай|попробуй (?:ещ[её] раз|снова)|сделай (?:ещ[её] раз|заново|снова)|again|try again|do it again|redo(?: it)?|қайта жаса|қайтадан)$/iu],
-  ["repair", /^(?:исправь|почини|чини|пофикси|түзет|fix(?: it)?|correct it)(?: (?:это|код|ошибку|баг|ответ|the code|the answer))?$/iu],
-  ["refine", /^(?:улучши(?: (?:это|код|ответ))?|сильнее|сделай (?:лучше|сильнее)|better|improve(?: it| the code)?|жақсарт)$/iu],
-  ["extend", /^(?:ещ[её]|добавь ещ[её]|сделай ещ[её]|дополни|добавь|доделай(?: (?:это|код|ответ))?|finish(?: it)?|add more|more|тағы|толықтыр|аяқта)$/iu],
-]
-// Closed, whole-input aliases: do not fuzzy-match arbitrary user subjects,
-// identifiers or negated commands, since a retry may re-run an artifact lane.
-const PHONE_ALIASES: ReadonlyMap<string, ShortFollowUp> = new Map([
-  ["доделапй", "extend"], ["доделайй", "extend"], ["продалжай", "extend"],
-  ["пачини", "repair"], ["исправ", "repair"], ["ещераз", "retry"], ["ещёраз", "retry"],
-  ["try agian", "retry"], ["redo itt", "retry"], ["finish itt", "extend"],
-  ["қайта жасa", "retry"], ["жалғастры", "extend"], ["тузет", "repair"],
-])
-/** Narrow commands only: “исправь” is contextual, “исправь формулу площади” has its own object. */
-export function shortFollowUp(prompt: string): ShortFollowUp | undefined {
-  const text = String(prompt || "").trim().replace(/[.!…]+$/u, "").replace(/\s+/gu, " ")
-    .replace(/^(?:(?:а|и|ну|давай|теперь|then|now|please|pls|plz|енді)[,\s]+)+/iu, "")
-    .replace(/[,\s]+(?:пожалуйста|пж|плиз|please|pls|plz|өтінемін)$/iu, "").trim()
-  if (!text || text.length > 80) return undefined
-  return SHORT_ACTIONS.find(([, pattern]) => pattern.test(text))?.[0] || PHONE_ALIASES.get(text.toLowerCase()) || (isContinueRequest(prompt) ? "extend" : undefined)
-}
-
 /** A discourse opener is not evidence of a follow-up when the clause names
  * the thing to define or make. Keep this narrow: "and how much?" still needs
  * its antecedent, and "what is it?" is not a standalone definition. */
@@ -82,7 +57,7 @@ function hasStandaloneSubjectAfterOpener(clause: string): boolean {
     || /^(.+?)\s+деген(?:іміз)?\s+не$/iu.exec(clause)?.[1]
   if (!subject || REFERENCE.test(subject)) return false
   const content = subject.replace(/^(?:a|an|the)\s+/iu, "").trim()
-  return !ORDINAL_ONLY.test(content) && !BARE.test(content) && !QUESTION_START.test(content) &&
+  return !ORDINAL_ONLY.test(content) && !isBareContextTurn(content) && !QUESTION_START.test(content) &&
     /\p{L}{2}/u.test(content) &&
     !/^(?:[0-9]+(?:st|nd|rd|th)?|вообще|сейчас|дальше|другое|первое|второе|третье|wrong\b.*|next|new|going\s+on|(?:i|you|we|me|us)(?:\s.*)?|сонымен|жалпы)$/iu.test(content)
 }
@@ -93,9 +68,9 @@ export function isContextDependent(prompt: string): boolean {
   if (!text || text.length > 140 || ACKNOWLEDGEMENT.test(text)) return false
   const count = words(text).length
   if (count > 10) return false
-  if (shortFollowUp(text) || CONTEXT_EDIT.test(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) return true
+  if (isUnderstandingCheck(text) || shortFollowUp(text) || isContextEdit(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) return true
   if (TIME_ONLY.test(strip(text))) return true
-  if (BARE.test(text) || isNumberReaction(text) || RANK_FOLLOW_UP.test(normalizeColloquial(text))) return true
+  if (isBareContextTurn(text) || isNumberReaction(text) || RANK_FOLLOW_UP.test(normalizeColloquial(text))) return true
   if (CORRECTION.test(text)) {
     const correction = text.replace(CORRECTION, "").trim()
     return words(correction).length <= 4
@@ -116,7 +91,7 @@ export function isContextQuestion(prompt: string): boolean {
   const text = String(prompt || "").trim()
   const normalized = normalizeColloquial(strip(text))
   return TIME_ONLY.test(normalized) || QUESTION_START.test(normalized) || isNumberReaction(normalized) || RANK_FOLLOW_UP.test(normalized)
-    || FOLLOW_START.test(text) && /\?$/u.test(text) && !TRANSFORM.test(text) && !CONTEXT_EDIT.test(text) && !PREFERENCE_ONLY.test(text)
+    || FOLLOW_START.test(text) && /\?$/u.test(text) && !TRANSFORM.test(text) && !isContextEdit(text) && !PREFERENCE_ONLY.test(text)
 }
 
 function previousUserQuestions(prompt: string, history: unknown): string[] {
@@ -182,6 +157,7 @@ export function conversationFocus(prompt: string, history: unknown): Conversatio
   const index = earlier.findIndex(question => !ACKNOWLEDGEMENT.test(question) && !isContextDependent(question))
   const anchor = (index >= 0 ? earlier[index] : earlier.find(question => !ACKNOWLEDGEMENT.test(question))) || ""
   if (!anchor) return plain
+  if (isUnderstandingCheck(text)) return { ...plain, followUp: true, anchor }
   const rest = strip(text)
   let subject = anchor.replace(/[?!.]+$/u, "")
   if (index > 0) {
@@ -192,13 +168,13 @@ export function conversationFocus(prompt: string, history: unknown): Conversatio
   const rank = RANK_FOLLOW_UP.test(normalizeColloquial(rest))
   // «а третий?» / «а Tesla?» swaps one part of the earlier question, so the
   // answer keeps its shape. «почему?» / «подробнее» asks something new about it.
-  const substitution = !shortFollowUp(text) && FOLLOW_START.test(text) && !QUESTION_WORD.test(rest) && !BARE.test(text)
+  const substitution = !shortFollowUp(text) && FOLLOW_START.test(text) && !QUESTION_WORD.test(rest) && !isBareContextTurn(text)
   return {
     followUp: true,
     anchor,
     // «почему?», «подробнее» ask about the answer already given: no new search.
     searchText: shortFollowUp(text) ? text : (SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) ? `${refined || subject} ${text}`
-      : BARE.test(text) || isNumberReaction(text) || TRANSFORM.test(text) ? text
+      : isBareContextTurn(text) || isNumberReaction(text) || TRANSFORM.test(text) ? text
       : refined || (rest ? `${subject} ${rank ? normalizeColloquial(rest).replace(/сколько\s+месте\s+сто[ий]т/iu, "место в рейтинге") : rest}` : subject),
     shapeText: substitution ? `${anchor}\n${text}` : text,
   }
@@ -212,6 +188,7 @@ export function conversationFocusInstruction(prompt: string, focus: Conversation
     "CONVERSATION FOCUS:",
     `- The latest message «${clip(prompt)}» continues the conversation. The question it builds on was «${clip(focus.anchor)}».`,
     focus.searchText !== prompt ? `- Resolved topic for this turn: «${clip(focus.searchText)}».` : "",
+    isUnderstandingCheck(prompt) ? "- Check of understanding: briefly say what you understood from the latest exchange. Do not translate the phrase, restart an earlier task or treat this as a request for a lookup or a visual." : "",
     "- Resolve what it refers to (a person, an item, an ordinal such as «третий», «они», «он») from the conversation, then answer only the latest message about that subject.",
     isNumberReaction(prompt) ? "- This is a question about why the previous number seems small or large. Explain it with a meaningful comparison and show the scale. A standalone repetition of the number does not answer the question." : "",
     "- When the latest message changes the entity or time period, apply that change before answering. An earlier target is context, not a second request.",

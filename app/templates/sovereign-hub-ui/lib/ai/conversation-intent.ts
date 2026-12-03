@@ -5,6 +5,7 @@ import { conversationTurns, withoutCurrentTurn } from "./conversation-history"
 import { conversationFocus, isContextDependent, isContextQuestion, shortFollowUp, type ShortFollowUp } from "./conversation-focus"
 import { sentenceFormat, sentenceFormatInstruction, type SentenceFormat } from "./sentence-format"
 import { isContinueRequest } from "./answer-completion"
+import { isUnderstandingCheck } from "./colloquial"
 
 export type OutputFormat="pdf"|"docx"|"pptx"|"xlsx"|"csv"|"txt"|"md"|"html"|"json"|"zip"
 export type ConversationRequirements={language?:"ru"|"kk"|"en"|"mixed";tone?:"formal"|"conversational";audience?:"child"|"expert";length?:"brief"|"detailed";lists?:boolean;formulas?:boolean;presentation?:"table"|"json";sentences?:SentenceFormat;format?:OutputFormat}
@@ -102,6 +103,7 @@ export function resolveConversationIntent(input:{prompt:string;messages?:unknown
  const original=String(input.prompt||""),text=instructionText(original),history=withoutCurrentTurn(turns(input.messages),original)
  // The client may include the latest user message in its history. Do not let
  // that message choose its own ancestor or be applied twice to the ledger.
+ const understandingCheck=isUnderstandingCheck(text)
  const followUpAction=shortFollowUp(text)
  const previousUser=history.findLast(turn=>turn.role==="user")
  const last=followUpAction&&history.at(-1)?.role==="user"?undefined:history.filter(t=>t.role==="assistant").at(-1)
@@ -131,7 +133,7 @@ export function resolveConversationIntent(input:{prompt:string;messages?:unknown
  Object.assign(active,current);if(CANCEL_FILE.test(text)||current.presentation==="json"&&!current.format)delete active.format
  if(PLAIN_PRESENTATION.test(text))delete active.presentation
  const followUpQuestion=followUp&&!anchoredAction&&!TRANSFORM.test(text)&&!preferenceOnly&&!isContinueRequest(text)&&isContextQuestion(text)
- if(followUpQuestion&&!current.format)delete active.format
+ if((followUpQuestion||understandingCheck)&&!current.format)delete active.format
  if(/верни.*(?:стар|предыдущ|прежн).*(?:стиль|тон)|restore.*(?:previous|old).*(?:style|tone)/iu.test(text)&&tones.length>1&&!current.tone)active.tone=tones.at(-2)
  const directCreation=/(?<!\p{L})(?:создай|созда[йи]|сдела[йи]|сгенерируй|подготовь|напиши|дай|выдай|create|build|generate|design|make|write|export|жаса)/iu.test(text)
  const formatOnly=Boolean(current.format&&text.replace(/(?:pdf|word|docx|pptx|xlsx|excel|csv|txt|markdown|md|html|json|zip|ворд|эксель|файл|документ|формат|вместо|формате|сделай|сделаи|хочу|нет|не|теперь|дай|выдай|мне|это|в|на|а|и|пожалуйста|as|a|file|make|give|me|export|no|now|then|the|please|in)/giu,"").replace(/[\s,.!?—-]/g,"").length<3)
@@ -163,7 +165,7 @@ export function resolveConversationIntent(input:{prompt:string;messages?:unknown
  const reference=text.match(/(?:на\s+)?(?:второй|вторую|second|екінші|первой|первую|first|бірінші|третьей|третью|third|үшінші)\s+(?:фото|фотограф|картин|image|photo|сурет)/iu)
  if(reference){const ordinal=/втор|second|екінші/iu.test(reference[0])?1:/трет|third|үшінші/iu.test(reference[0])?2:0;if(attachments[ordinal])attachmentIndex=ordinal;else clarification="missing-attachment"}
  const requiresFreshData=classifyFreshness(original).needsSearch
- const action:ConversationIntent["action"]=/^(?:стоп|стой|stop|тоқта)[.!\s]*$/iu.test(text)?"stop":clarification?"reply":target==="document"&&formatOnly?"export":(anchoredAction==="repair"||/исправ|ошиб|не\s+то|неправильн|fix|wrong|қате|түзет/iu.test(text))&&followUp?"repair":requiresFreshData?"research":followUpQuestion?"reply":followUp?"transform":directCreation?"create":"reply"
+ const action:ConversationIntent["action"]=/^(?:стоп|стой|stop|тоқта)[.!\s]*$/iu.test(text)?"stop":clarification||understandingCheck?"reply":target==="document"&&formatOnly?"export":(anchoredAction==="repair"||/исправ|ошиб|не\s+то|неправильн|fix|wrong|қате|түзет/iu.test(text))&&followUp?"repair":requiresFreshData?"research":followUpQuestion?"reply":followUp?"transform":directCreation?"create":"reply"
  return{version:1,original,action,target,followUp,followUpAction:anchoredAction,requirements:active,source:followUp||formatOnly?source:undefined,attachmentIndex,clarification,requiresTools:target!=="text"||requiresFreshData,requiresFreshData,executionStatus:"pending",historyTruncated:Array.isArray(input.messages)&&input.messages.length>64}
 }
 
