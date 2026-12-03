@@ -7,8 +7,9 @@ import { routeMalikAttachments } from "../lib/server/multimodal-router.ts"
 
 const phrase = "Куда нажать, чтобы открыть настройки?"
 const en = "Where do I click to open settings?"
-for (const text of [phrase,en,"Қай жерді басу керек?"]) assert.equal(isScreenshotTutorial(text),true,text)
-for (const text of ["Привет", "How does React work?", "Куда нажать? Только текст.", "Where do I click? No overlays.", "Қай жерді басу керек? Тек мәтін."]) assert.equal(isScreenshotTutorial(text),false,text)
+const shortQuestion = "Куда здесь жать?"
+for (const text of [phrase,en,"Қай жерді басу керек?",shortQuestion,"На какую кнопку нажать?","Which button should I tap?","Қай түймені басамын?"]) assert.equal(isScreenshotTutorial(text),true,text)
+for (const text of ["Привет", "How does React work?", "Куда нажать? Только текст.", "Where do I click? No overlays.", "Қай жерді басу керек? Тек мәтін.","Куда нажать? Без стрелок.","Where do I click? Without arrows.","Translate ‘Where do I click?’","Переведи «куда нажать?»"]) assert.equal(isScreenshotTutorial(text),false,text)
 const image = await sharp(Buffer.from('<svg width="400" height="800" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="800" fill="white"/><rect x="40" y="80" width="132" height="48" fill="navy"/><rect x="62" y="385" width="160" height="58" fill="green"/><text x="53" y="107" fill="white">Settings</text><text x="72" y="421" fill="white">Save</text></svg>')).png().toBuffer()
 const source = {id:"fixture-1",name:"original.png",kind:"image",mime:"image/png",base64:image.toString("base64")}
 assert.equal(screenshotSource(phrase,[source]),source)
@@ -55,6 +56,28 @@ const filtered = await finishScreenshotTutorial({
 assert.equal(verifyCalls,1)
 assert.deepEqual(readScreenshotTutorial(filtered,phrase,source),{text:prose,marks:[marks[0]]})
 
+// Valid normalized coordinates can still yield a subpixel unreadable crop on
+// an actual upload. It must not hide valid labels from other steps.
+const tooSmall = {label:"Unclear",box:[.72,.65,.02,.014]}
+for (const proposed of [[tooSmall,...marks], [marks[0],tooSmall,marks[1]], [...marks,tooSmall]]) {
+  let calls = 0
+  const answer = await finishScreenshotTutorial({
+    answer:candidate(proposed),question:phrase,source,
+    verify:async(_prompt,crops)=>{
+      calls++
+      assert.deepEqual(crops.map(crop=>crop.name),["crop-1.png","crop-2.png"])
+      return '{"labels":["Settings","Save"]}'
+    },
+  })
+  assert.equal(calls,1,"one unreadable target must not discard the other crops")
+  assert.deepEqual(readScreenshotTutorial(answer,phrase,source).marks,marks,"verification must stay aligned to remaining labels")
+}
+const allTooSmall = await finishScreenshotTutorial({
+  answer:candidate([tooSmall]),question:phrase,source,
+  verify:async()=>assert.fail("do not call a provider when there are no readable crops"),
+})
+assert.equal(allTooSmall,prose)
+
 const originalFetch = globalThis.fetch
 const oldGemini = process.env.GEMINI_API_KEY
 const oldModel = process.env.GEMINI_MULTIMODAL_MODEL
@@ -77,9 +100,9 @@ globalThis.fetch = async (url,init) => {
   return Response.json({output_text:'{"labels":["Settings","Save"]}'})
 }
 try {
-  const answer = await routeMalikAttachments({prompt:phrase,systemPrompt:"Synthetic fixture",attachments:[source]})
+  const answer = await routeMalikAttachments({prompt:shortQuestion,systemPrompt:"Synthetic fixture",attachments:[source]})
   assert.equal(answer.kind,"answer")
-  assert.deepEqual(readScreenshotTutorial(answer.content,phrase,source).marks,marks)
+  assert.deepEqual(readScreenshotTutorial(answer.content,shortQuestion,source).marks,marks)
 } finally {
   globalThis.fetch = originalFetch
   if (oldGemini === undefined) delete process.env.GEMINI_API_KEY
