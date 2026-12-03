@@ -14,7 +14,7 @@ corresponding route and behavior still match. See the existing
 | 04 Memory | NOT_STARTED | Audit cross-session selection, account isolation, edits and deletion against fixtures. |
 | 05 Search | IN_PROGRESS | Keep conversational text out of named lookup; test factual lookups and evidence windows independently. |
 | 06 Tool routing | TESTING | Check no web, images or exports on a conversational acknowledgment. |
-| 07 MVIE 2.0 | IN_PROGRESS | Reproduce unrelated image cards on named software and short follow-ups; add admission regressions. |
+| 07 MVIE 2.0 | IN_PROGRESS | Renderer regression: 26 negative and 9 positive cases; exact brand registry reuses known identities, not all software. |
 | 08 Response | NOT_STARTED | Confirm Markdown, maths, language and stop/continue behavior on the integrated build. |
 | 09 Code | NOT_STARTED | Audit concrete repository editing, validation and error-recovery paths. |
 | 10 Execution | NOT_STARTED | Check existing sandbox permission boundaries and bounded benign execution. |
@@ -24,7 +24,7 @@ corresponding route and behavior still match. See the existing
 | 14 Science | NOT_STARTED | Benchmark bounded numerical and explanatory tasks with verified references. |
 | 15 Orchestration | NOT_STARTED | Audit when bounded specialist dispatch improves the result. |
 | 16 Skills | NOT_STARTED | Audit registry, permission declarations, validation and fallback. |
-| 17 Continuity | TESTING | Reproduce phased Work restart and explicit retry without GET. |
+| 17 Continuity | TESTING | Actual retry route fixture resumes once from the original SHA without a prior GET; lease across workers still unproven. |
 | 18 Reliability | IN_PROGRESS | Exercise offline regressions; live latency and rendering are separate. |
 | 19 Chat experience | NOT_STARTED | Keep approved home and branding; test output and accessibility. |
 | 20 Final acceptance | BLOCKED | Requires a known deployed revision and authorized isolated Flash/MAX acceptance. |

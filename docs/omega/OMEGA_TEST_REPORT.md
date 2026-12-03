@@ -29,3 +29,15 @@ calls, or deployments are counted here.
 - `test:domain-intelligence` and `test:live-intelligence` passed as **offline
   deterministic suites**, including the 37/37 chat reliability fixtures.
   Their names do not mean that live Flash/MAX ran.
+
+
+## Renderer and Work candidates
+
+- `verify-inline-photos`: actual renderer, 26 negative prompt/context fixtures
+  and 9 positive visual controls passed. Named scenes remain separate from
+  chart blocks; the legacy mixed-photo regression passes. This does not certify
+  image relevance for arbitrary products or live search results.
+- `test:work-runtime`: 16/16 against real retry route, executor and storage
+  with fixture I/O. Bad scope fails closed; a deliberately delayed stale read
+  does not execute a recovered step twice. Original SHA retained, zero
+  repeated file reads and exactly one fixture model call.

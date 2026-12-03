@@ -100,7 +100,7 @@
     "test:coding-models": "node scripts/verify-coding-models.mjs",
     "test:answer-format": "node scripts/verify-answer-format.mjs",
     "test:rich-answers": "node scripts/verify-rich-answers.mjs && node scripts/verify-visual-skills.mjs && node --experimental-strip-types --no-warnings --import ./scripts/ts-resolve.mjs scripts/verify-tap-guide.mjs",
-    "test:reference-intent": "node scripts/verify-reference-intent.mjs && node --experimental-strip-types --no-warnings --import ./scripts/ts-resolve.mjs scripts/verify-provider-photos.mjs",
+    "test:reference-intent": "node scripts/verify-reference-intent.mjs && node --experimental-strip-types --no-warnings --import ./scripts/ts-resolve.mjs scripts/verify-provider-photos.mjs && node scripts/verify-inline-photos.mjs",
     "test:browser-and-photos": "node scripts/verify-browser-and-source-photos.mjs",
     "test:visual-skills": "node scripts/verify-visual-skills.mjs",
     "test:illustrated-answers": "node scripts/verify-illustrated-answers.mjs",

@@ -34,15 +34,35 @@
     "20": "BLOCKED"
   },
   "nextActions": [
-    "Validate shared intent and named lookup without provider calls.",
-    "Apply image admission and direct retry fixes; rerun targeted tests.",
-    "Publish a reviewable branch and verify exact GitHub Actions before main.",
-    "Continue with an independent file or tool audit while CI runs."
+    "Follow exact GitHub Actions for the current Project OMEGA PR and verify merge if clean.",
+    "Trace current file intake and choose a reproducible integrity or format defect.",
+    "Continue production gates only with an isolated Flash/MAX test account and explicit deployment authorization."
   ],
   "publication": {
     "mergeVerified": false,
     "renderStarted": false,
     "liveFlashPassed": false,
     "liveMaxPassed": false
+  },
+  "localEvidence": {
+    "dialogueContinuity": {
+      "baseline": [
+        81,
+        88
+      ],
+      "candidate": [
+        88,
+        88
+      ]
+    },
+    "visualAdmission": {
+      "negative": 26,
+      "positive": 9
+    },
+    "workRuntime": {
+      "passed": 16,
+      "total": 16
+    },
+    "providerMode": "offline-fixtures"
   }
 }

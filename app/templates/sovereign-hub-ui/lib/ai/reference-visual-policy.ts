@@ -9,6 +9,7 @@ import { resolveVisualContext, type VisualContext } from "./visual-context"
 import { asksAssistantModel, withoutChatGreeting } from "./question-shape"
 import { actionableRequest } from "./artifact-intent"
 import { isScreenshotNavigation } from "./screenshot-tutorial"
+import { ordinaryConversationVisualVeto } from "../generative-ui/presentation-policy"
 
 export type ReferenceVisualPlan = {
   topic: string
@@ -169,7 +170,7 @@ const ASKS_FOR_CALCULATOR = /^(?:покажи(?:те)?|дай(?:те)?|show|give
 
 export function suppressesConversationPhotos(question: string): boolean {
   const text = withoutChatGreeting(question).replace(/\s+/gu, " ")
-  if ((question.trim() && !text) || asksAssistantModel(text) || NON_VISUAL.test(text) || CAPABILITIES_QUESTION.test(text)) return true
+  if ((question.trim() && !text) || asksAssistantModel(text) || NON_VISUAL.test(text) || CAPABILITIES_QUESTION.test(text) || ordinaryConversationVisualVeto(question)) return true
   if (ASKS_FOR_CALCULATOR.test(text) && !isReferenceImageRequest(text)) return true
   return HELP_REQUEST.test(text) && !isReferenceImageRequest(text) && !planTutorialVisuals(text)
 }
@@ -390,10 +391,19 @@ export function planAnswerVisualSlots(question: string, segments: AnswerVisualSe
   }
   // Section photos only where the items are things to look at; «Ингредиенты»
   // or «Определи цель» found unrelated pictures.
+  const normalizedQuestion = question.normalize("NFKC").toLowerCase()
+  const namedAnchors = candidates.filter((segment) => {
+    const label = visualSegmentLabel(segment.text).normalize("NFKC").toLowerCase()
+    if (!concreteImplicitPhotoTopic(label)) return false
+    const escaped = label.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&")
+    return new RegExp("(?<![\\p{L}\\p{N}])" + escaped + "(?![\\p{L}\\p{N}])", "u").test(normalizedQuestion)
+  }).filter((segment, index, entries) =>
+    entries.findIndex(other => visualSegmentLabel(other.text).toLowerCase() === visualSegmentLabel(segment.text).toLowerCase()) === index,
+  ).slice(0, 3)
   const photographableList = base.explicit || LISTS_PHOTOGRAPHABLE.test(question)
     // A guide to getting into a venue shows the app, the ticket and the building.
     || /(?<!\p{L})(?:зайти|войти|попасть|добраться|вход\p{L}*|выставк\p{L}*|мероприяти\p{L}*|venue|event|enter|get\s+to)(?!\p{L})/iu.test(question)
-  const useful = !photographableList ? [] : candidates.filter((segment) => {
+  const useful = namedAnchors.length > 1 ? namedAnchors : !photographableList ? [] : candidates.filter((segment) => {
     const label = visualSegmentLabel(segment.text)
     return label.length > 3 && label.split(/\s+/u).length <= 10 && !isAbstractPhotoSubject(label) && !/^\d{4}$/u.test(label)
       && !/^(?:истори[яи]|биографи[яи]|особенности|классическ|эпоха|открой|нажми|выбери|перейди|введи|вернись|как\s|how\s|экосистемы\s+и\s+инструменты|сравнение\s+результатов|большое\s+изображение|условия\s+и\s+цены|логистика|маршрут|click|tap|open|select|enter)/iu.test(label)
