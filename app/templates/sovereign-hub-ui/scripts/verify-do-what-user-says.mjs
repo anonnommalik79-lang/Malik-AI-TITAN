@@ -39,6 +39,24 @@ check("code video routes separately from source-only or paid media", () => {
   assert.equal(resolveCodeVideo("создай",[{role:"user",content:ask},{role:"user",content:"напиши стих"}]),null)
   assert.equal(resolveCodeVideo("создай видео кодом, только код"),null)
 })
+check("a video brief requesting execution and a finished MP4 does not become a source-only or Legacy request", () => {
+  const prompt = [
+    "Создай 10-секундное видео кодом про чёрную дыру TON 618.",
+    "Не используй статичные изображения с меняющимся текстом. Каждый кадр должен содержать полноценную анимацию.",
+    "Самостоятельно напиши код, исполни его, проверь промежуточные кадры, исправь визуальные дефекты и отрендери финальное видео.",
+    "Не отправляй исходный код, инструкции или ZIP. Верни готовый MP4 с видеоплеером непосредственно в чате.",
+    "Стремись превзойти качество видео, создаваемых Claude посредством программирования.",
+  ].join("\n\n")
+  assert.equal(resolveCodeVideo(prompt)?.prompt, prompt)
+  assert.equal(resolveCodeVideo(prompt)?.duration, 10)
+  assert.equal(resolveCodeVideo("Создай 8-секундное видео про футбол. Напиши код, выполни его и верни готовый MP4.")?.duration, 8)
+  assert.equal(resolveCodeVideo("Create a 9-second football animation. Write the code, run it, and return the finished MP4.")?.duration, 9)
+  assert.equal(resolveCodeVideo("напиши код для видео на Python, без исполнения. Укажи настройки MP4."), null)
+  assert.equal(resolveCodeVideo("Создай видео кодом. Только код. Верни готовый MP4."), null)
+  assert.equal(resolveCodeVideo("Покажи код для видео на Python и не запускай его."), null)
+  assert.equal(resolveCodeVideo("Создай видео про футбол. Верни готовый MP4."), null)
+  assert.equal(resolveCodeVideo("Объясни, как написать код для видео и затем исполнить его."), null)
+})
 const REQUEST = "сделай мне фото для рекламного одеж"
 const lazyAnswer = "Я могу сгенерировать точный визуальный промпт для создания рекламного изображения одежды. Уточните:\n\n- Тип одежды (например, куртка, платье, джинсы)\n- Стиль (минимализм, streetwear, люкс и т.д.)"
 const promptAnswer = "Вот промпт для генерации рекламного изображения одежды:\n\n**Промпт:**\n\"Рекламный баннер, модель в [уточните тип одежды], 8K, HDR\"\n\nДля генерации изображения включите инструмент создания изображений в вашем интерфейсе."

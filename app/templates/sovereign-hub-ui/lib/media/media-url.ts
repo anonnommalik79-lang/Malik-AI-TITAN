@@ -57,3 +57,27 @@ export function isRealVideoUrl(url?: string) {
   if (!/^https?:\/\//i.test(url) && !url.startsWith("/")) return false
   return /\.(mp4|webm|mov|m4v)(\?|#|$)/i.test(url) || /output\.mp4|\.mp4\?|\.webm\?|rendered-video/i.test(url)
 }
+
+type InlineVideoPayload = {
+  ok?: unknown; status?: unknown; publicError?: unknown; error?: unknown; message?: unknown
+  videoUrl?: unknown; url?: unknown; outputUrl?: unknown; resultUrl?: unknown; mediaUrl?: unknown
+  asset?: { url?: unknown }; result?: { url?: unknown }; assets?: { video?: unknown }
+}
+
+/** Trust typed output fields, not arbitrary URLs in prompts, posters, or status data. */
+export function readInlineVideoResult(payload?: InlineVideoPayload | null) {
+  const status = String(payload?.status || "").toLowerCase()
+  if (payload?.ok === false || /^(?:failed|error|cancelled|canceled)$/.test(status)) {
+    const detail = [payload?.publicError, payload?.error, payload?.message]
+      .find((value): value is string => typeof value === "string" && !!value.trim())
+    return { url: "", error: detail || "Не удалось создать видео." }
+  }
+  const url = [payload?.videoUrl, payload?.url, payload?.outputUrl, payload?.resultUrl, payload?.mediaUrl,
+    payload?.asset?.url, payload?.result?.url, payload?.assets?.video]
+    .find((value): value is string => typeof value === "string" && isRealVideoUrl(value)) || ""
+  return {
+    url,
+    error: !url && /^(?:ready|completed|succeeded)$/.test(status)
+      ? "Генератор завершил задачу, но не вернул ссылку на видео." : undefined,
+  }
+}

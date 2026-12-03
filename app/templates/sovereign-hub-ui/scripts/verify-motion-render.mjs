@@ -47,6 +47,7 @@ const cases = [
   ["sine-wave", "Синус толқыны туралы 8 секундтық бейне код арқылы жаса", 8],
   ["aurora-ad", "Create a programmatic product promo video for «Aurora» in 8 seconds", 8],
   ["city-history", "Создай видео кодом про развитие цивилизации: первобытное поселение, древний город, средневековый замок, промышленная революция, современный мегаполис и футуристический город будущего, 30 секунд", 30],
+  ["chat-code-brief", "Создай 10-секундное видео кодом про чёрную дыру TON 618.\n\nСамостоятельно напиши код, исполни его, проверь кадры и отрендери финальное видео.\n\nНе отправляй исходный код, инструкции или ZIP. Верни готовый MP4 с видеоплеером непосредственно в чате.", 10],
   ["native-hd", "Создай видео кодом про чёрную дыру TON 618 в 1080p", 6],
   ["origami-lighthouse", "Create a 9 seconds procedural video of an origami lighthouse rising through lilac clouds", 9],
   ["coffee-shorts", "Create a 9 seconds procedural Shorts video about brewing a cup of coffee", 9],

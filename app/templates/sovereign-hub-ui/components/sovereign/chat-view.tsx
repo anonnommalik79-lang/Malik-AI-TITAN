@@ -75,7 +75,7 @@ import { PetroleumMentionMenu, usePetroleumMention } from "@/components/sovereig
 import { canUseUltra, loadResponseDepth, saveResponseDepth, type ChatSendOptions, type ResponseDepth } from "@/lib/ai/response-depth"
 import { VoiceWaveIcon } from "@/components/voice/VoiceWaveIcon"
 import { isExplicitImageEditRequest, isExplicitImageGenerationRequest } from "@/lib/ai/image-intent"
-import { isDataSvgUrl, isImageLikeUrl, isRealVideoUrl } from "@/lib/media/media-url"
+import { isDataSvgUrl, isImageLikeUrl, isRealVideoUrl, readInlineVideoResult } from "@/lib/media/media-url"
 import { normalizeClientImage } from "@/lib/media/client-image-normalize"
 import { isStoredGeneratedImageUrl, resolveGeneratedImageUrl } from "@/lib/media/client-generated-image-store"
 import { queueMalikImageLineage } from "@/lib/media/image-history"
@@ -745,8 +745,9 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
         const payload = await response.json().catch(() => ({}))
         if (cancelled) return
 
-        if (payload?.ok && payload?.status === "ready" && (payload?.videoUrl || payload?.url)) {
-          const nextUrl = String(payload.videoUrl || payload.url)
+        const result = readInlineVideoResult(payload)
+        if (payload?.status === "ready" && result.url) {
+          const nextUrl = result.url
           setLiveMedia((previous) => ({
             ...previous,
             status: "ready",
@@ -758,12 +759,12 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
           return
         }
 
-        if (payload?.status === "failed" || payload?.ok === false) {
+        if (result.error) {
           setLiveMedia((previous) => ({
             ...previous,
             status: "failed",
             progress: 100,
-            error: payload?.publicError || payload?.error || "Видео не завершилось.",
+            error: result.error,
           }))
           return
         }
@@ -1871,6 +1872,19 @@ function MessageBubble({
   const [cursor, setCursor] = useState<{ index: number; revision: number } | null>(null)
   const shownVersion = cursor?.revision === revision ? Math.min(cursor.index, versionTotal - 1) : versionTotal - 1
   const olderVersion = versionTotal > 1 && shownVersion < versionTotal - 1 ? message.versions![shownVersion] : null
+  const videoMedia = message.generatedMedia?.kind === "video" ? message.generatedMedia : undefined
+  const videoHasFile = isRealVideoUrl(videoMedia?.url || videoMedia?.thumbnailUrl)
+  const videoFailed = videoMedia?.status === "failed" || (videoMedia?.status === "ready" &&
+    !videoHasFile && !videoMedia.statusUrl && !videoMedia.jobId)
+  const videoWaiting = videoMedia && !videoHasFile && !videoFailed && videoMedia.status !== "ready"
+  const terminalMismatch = message.execution?.state === "completed" && (videoFailed || videoWaiting)
+  const correctedState = videoFailed ? "failed" as const : "running" as const
+  const visibleExecution = terminalMismatch && message.execution ? {
+    ...message.execution, state: correctedState,
+    steps: message.execution.steps.map(step => step.tool === "video.generate" && step.state === "completed"
+      ? { ...step, state: correctedState, output: undefined, error: videoFailed ? videoMedia?.error || "Генератор не вернул видеофайл." : undefined }
+      : step),
+  } : message.execution
   const visibleResearch = olderVersion ? olderVersion.research : message.research
   const visibleMetrics = olderVersion ? olderVersion.responseMetrics : message.responseMetrics
   const visibleModelId = olderVersion ? olderVersion.modelId : message.modelId
@@ -1945,7 +1959,7 @@ function MessageBubble({
           ) : null}
           {!isUser && message.actionPlan ? <MalikActionPlanCard plan={message.actionPlan} onOpenTarget={onOpenActionTarget} /> : null}
           {compactTurn && streaming && !displayContent && !buildLive ? <MalikLiveActivity /> : null}
-          {!isUser && !compactTurn && !buildLive && !buildDone ? <ChatExecution key={`${message.id}:${shownVersion}`} trace={olderVersion ? undefined : message.execution} legacyThought={olderVersion ? undefined : message.thought} live={streaming} sources={olderVersion ? [] : message.research?.sources} compact={compactTurn} workMode={workspaceMode === "work"} writing={Boolean(displayContent)} browserTask={olderVersion ? "" : question} latest={isLatest} stages={!olderVersion && !message.generatedMedia && !message.imageConfirmation && !message.superflow && !videoAnalysis} /> : null}
+          {!isUser && !compactTurn && !buildLive && !buildDone ? <ChatExecution key={`${message.id}:${shownVersion}`} trace={olderVersion ? undefined : visibleExecution} legacyThought={olderVersion ? undefined : message.thought} live={streaming} sources={olderVersion ? [] : message.research?.sources} compact={compactTurn} workMode={workspaceMode === "work"} writing={Boolean(displayContent)} browserTask={olderVersion ? "" : question} latest={isLatest} stages={!olderVersion && !message.generatedMedia && !message.imageConfirmation && !message.superflow && !videoAnalysis} /> : null}
           {isUser && message.attachments?.length ? <UserAttachmentGallery items={message.attachments} /> : null}
           {!isUser && message.superflow ? (
             <SuperflowBlock messageId={message.id} reference={message.superflow} />

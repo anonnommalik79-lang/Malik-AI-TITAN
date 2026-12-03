@@ -20,7 +20,7 @@ async function loadModule(file) {
   return import(`data:text/javascript,${encodeURIComponent(outputText)}`)
 }
 
-const { isImageLikeUrl, isRealVideoUrl, isJobStatusUrl, isMediaFileRoute } = await loadModule("lib/media/media-url.ts")
+const { isImageLikeUrl, isRealVideoUrl, readInlineVideoResult, isJobStatusUrl, isMediaFileRoute } = await loadModule("lib/media/media-url.ts")
 
 // A finished file must render.
 for (const url of [
@@ -59,6 +59,18 @@ assert.equal(isRealVideoUrl("https://s3.example.com/out/output.mp4"), true, "Ren
 assert.equal(isRealVideoUrl("blob:https://app/abc"), true, "Blob video must play")
 assert.equal(isRealVideoUrl("/api/ai/video/status?jobId=x"), false, "Video status is not a video")
 assert.equal(isRealVideoUrl("/api/storage/photos/a.png"), false, "A photo is not a video")
+const videoMp4 = "https://s3.example.com/out/output.mp4?key=signed"
+assert.deepEqual(readInlineVideoResult({ ok: true, status: "ready", videoUrl: videoMp4 }), { url: videoMp4, error: undefined })
+assert.deepEqual(readInlineVideoResult({ ok: true, status: "queued", statusUrl: "/api/generate/video/status?jobId=x" }), { url: "", error: undefined })
+assert.deepEqual(readInlineVideoResult({ ok: false, status: "failed", prompt: "/video write code", videoUrl: videoMp4, publicError: "Provider refused" }), { url: "", error: "Provider refused" })
+for (const url of ["/video create a video", "/api/generate/video/status?jobId=x", "https://example.com/poster.png"]) {
+  assert.match(readInlineVideoResult({ ok: true, status: "ready", url }).error, /не вернул ссылку/)
+}
+const chatView = fs.readFileSync("components/sovereign/chat-view.tsx", "utf8")
+const dashboardSource = fs.readFileSync("components/sovereign/dashboard.tsx", "utf8")
+assert.match(chatView, /trace=\{olderVersion \? undefined : visibleExecution\}/)
+assert.match(dashboardSource, /if \(videoResult\?\.error\) throw new Error\(videoResult.error\)/)
+assert.match(dashboardSource, /if \(polledVideo.error\) throw new Error\(polledVideo.error\)/)
 
 // The card must always be able to reach a terminal state.
 const motion = fs.readFileSync("components/sovereign/image-generation-motion.tsx", "utf8")
