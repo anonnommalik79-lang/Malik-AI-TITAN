@@ -2,6 +2,7 @@ import "server-only"
 
 import { asksWhichModelGeneratedImage, flashHistoryQuery, flashReceiptTarget, retrieveFlashMessages } from "@/lib/ai/malik-flash-memory"
 import { functionVisualSuffix } from "@/lib/generative-ui/function-visual"
+import { pendulumExampleSuffix } from "@/lib/visual/pendulum-visual"
 import { userDataVisualSuffix } from "@/lib/generative-ui/user-data-visual"
 import { isExplicitVideoGenerationRequest } from "@/lib/ai/image-intent"
 import { flashImageOperation } from "@/lib/ai/malik-flash-intent"
@@ -106,7 +107,7 @@ export async function runFlashChat(input: {
       })).content,
     })
   }
-  const visualSuffix = uploads.length ? "" : functionVisualSuffix(question, answer.content) || userDataVisualSuffix(question, answer.content)
+  const visualSuffix = uploads.length ? "" : functionVisualSuffix(question, answer.content) || userDataVisualSuffix(question, answer.content) || pendulumExampleSuffix(question, answer.content)
   // The chart is derived locally, not billed as worker output. Keep the answer
   // within the same delivery envelope and persist what this turn emits.
   const chartFits = visualSuffix && (input.maxOutputTokens === undefined

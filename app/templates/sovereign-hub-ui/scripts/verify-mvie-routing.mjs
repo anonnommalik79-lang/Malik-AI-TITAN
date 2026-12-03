@@ -139,7 +139,13 @@ test("actual Flash chat path streams and persists the same locally compiled comp
   assert.match(slider.content, /"kind":"slider"/u)
   assert.match(slider.content, /"origin":"computed"/u)
   assert.equal(saved.answer, slider.content)
-  assert.equal(workerCalls, 4, "Each original Flash turn uses only its single provider response")
+  const pendulum = await runFlashChat({ question: "Покажи симулятор простого маятника", body: {}, account: { authenticated: true, userId: "test-owner" } })
+  assert.match(pendulum.content, /"model":"simple-pendulum"/u)
+  assert.match(pendulum.content, /"dataKind":"example"/u)
+  assert.equal(saved.answer, pendulum.content)
+  const noOverride = await runFlashChat({ question: "Покажи симулятор простого маятника длиной два метра", body: {}, account: { authenticated: true, userId: "test-owner" } })
+  assert.equal(noOverride.content, "Answer")
+  assert.equal(workerCalls, 6, "Each original Flash turn uses only its single provider response")
 })
 
 test("real native MAX router returns one computed plot after ordinary provider prose", async () => {
