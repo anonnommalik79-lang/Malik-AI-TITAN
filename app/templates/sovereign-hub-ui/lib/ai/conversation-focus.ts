@@ -74,6 +74,19 @@ export function shortFollowUp(prompt: string): ShortFollowUp | undefined {
   return SHORT_ACTIONS.find(([, pattern]) => pattern.test(text))?.[0] || PHONE_ALIASES.get(text.toLowerCase()) || (isContinueRequest(prompt) ? "extend" : undefined)
 }
 
+/** A discourse opener is not evidence of a follow-up when the clause names
+ * the thing to define or make. Keep this narrow: "and how much?" still needs
+ * its antecedent, and "what is it?" is not a standalone definition. */
+function hasStandaloneSubjectAfterOpener(clause: string): boolean {
+  const subject = /^(?:что\s+такое|как\s+(?:приготовить|сварить)|what\s+(?:is|are)|how\s+to\s+(?:cook|make))\s+(.+)$/iu.exec(clause)?.[1]
+    || /^(.+?)\s+деген(?:іміз)?\s+не$/iu.exec(clause)?.[1]
+  if (!subject || REFERENCE.test(subject)) return false
+  const content = subject.replace(/^(?:a|an|the)\s+/iu, "").trim()
+  return !ORDINAL_ONLY.test(content) && !BARE.test(content) && !QUESTION_START.test(content) &&
+    /\p{L}{2}/u.test(content) &&
+    !/^(?:[0-9]+(?:st|nd|rd|th)?|вообще|сейчас|дальше|другое|первое|второе|третье|wrong\b.*|next|new|going\s+on|(?:i|you|we|me|us)(?:\s.*)?|сонымен|жалпы)$/iu.test(content)
+}
+
 /** True when the message only makes sense together with the previous turn. */
 export function isContextDependent(prompt: string): boolean {
   const text = String(prompt || "").trim()
@@ -88,6 +101,7 @@ export function isContextDependent(prompt: string): boolean {
   }
   if (FOLLOW_START.test(text)) {
     const rest = strip(text)
+    if (hasStandaloneSubjectAfterOpener(rest)) return false
     return !QUESTION_WORD.test(rest) || !ownSubject(rest) || REFERENCE.test(rest)
   }
   if (ORDINAL_ONLY.test(text)) return true
