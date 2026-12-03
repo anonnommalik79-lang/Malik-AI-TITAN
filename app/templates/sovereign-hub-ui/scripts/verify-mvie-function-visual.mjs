@@ -80,6 +80,26 @@ test("unsupported discontinuities, missing ranges and non-arithmetic requests st
     "> Plot y=x^2", "```text\nPlot y=x^2\n```",
   ]) assert.equal(compileFunctionVisual(question), null, question)
 })
+test("periodic plots never alias fast oscillations onto a flat line", () => {
+  const highRate = "Plot y = sin(40*pi()*x) on [0,1]"
+  assert.equal(evaluate("sin(40*pi()*x)", { x: 1/80 }), 1, "there is a peak between two sparse samples")
+  assert.equal(compileFunctionVisual(highRate), null)
+  assert.match(functionVisualSuffix(highRate, "Answer."), /narrower x interval/u)
+  assert.doesNotMatch(functionVisualSuffix(highRate, "Answer."), /malik-ui/u)
+  assert.equal(compileFunctionVisual("Plot y = sin(x*x) on [0,10]"), null, "unproved varying frequency is not drawn")
+  assert.equal(compileFunctionVisual("Plot y = sin(2*x)^4 on [-10,10]"), null, "powers can introduce faster harmonics")
+  const narrower = block("Plot y = sin(40*pi()*x) on [0,0.1]")
+  const peak = Math.max(...narrower.series[0].values.map(item => Math.abs(evaluate(item.expr, {}))))
+  assert.ok(peak >= 0.99)
+})
+test("moderate periodic curves use a denser bounded grid instead of clipping it", () => {
+  const plot = block("Plot y = sin(2.3*x) on [-10,10]")
+  assert.equal(plot.labels.length, 45)
+  assert.equal(plot.labels[0], "-10")
+  assert.equal(plot.labels.at(-1), "10")
+  assert.ok(2.3 * (+plot.labels[1] - +plot.labels[0]) <= Math.PI / 3)
+  assert.equal(block("Plot y=x*x").labels.length, 41)
+})
 test("chart remains validated and gap-safe on JSON copy and stream finalization", () => {
   const q = "Plot f(x)=1/(x-1) on [0, 2]"
   const m = compileFunctionVisual(q)
