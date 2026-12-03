@@ -41,6 +41,14 @@ export function isPendulumSimulationRequest(prompt: string): boolean {
 }
 const PENDULUM_GUIDANCE = "SIMPLE PENDULUM: provide ONE legacy malik-visual calculator with model simple-pendulum; inputs lengthM (m), gravity (m/s²), angleDegrees (°); released from rest, no drag and small angle 0–15° only. The local widget draws θ(t) and computes T ≈ 2π√(L/g); do not duplicate it with a separate plotted dataset. Do not silently clamp user-supplied numbers or claim an exact model if the requested angle exceeds 15°. Missing numerical inputs are an illustrative example, not user or measured data (dataKind example, state what is assumed)."
 
+/** Keep a direct paired-observation plot on the schema with explicit x/y fields. */
+export function isScatterVisualRequest(prompt: string): boolean {
+  const text = String(prompt || "").trim().slice(0, 1000)
+  return !NO_VISUALS.test(text) && !WANTS_CODE.test(text) &&
+    /^(?:(?:построй|сделай|покажи)\s+(?:мне\s+)?(?:точечную\s+диаграмму|диаграмму\s+рассеяния)|(?:show|make|create|draw|plot)\s+(?:an?\s+)?scatter\s+(?:plot|chart)|нүктелік\s+диаграмманы\s+(?:сал|көрсет))(?!\p{L})/iu.test(text)
+}
+const SCATTER_GUIDANCE = "PAIRED SCATTER: use exact xLabel and yLabel with units in parentheses (e.g. Volume (L) and Mass (kg)), and preserve unique observation labels in scatter[].points[].label. For dataKind sourced, both values must be explicitly stated together for the same observation in one read cited source. Never reconstruct row membership from flattened text or match unordered numbers. When pairs are missing, describe the limitation in prose."
+
 export function selectVisualKinds(prompt: string): VisualEngineType[] {
   const value = String(prompt || "").slice(0, 4000)
   if (!value.trim() || NO_VISUALS.test(value)) return []
@@ -50,6 +58,7 @@ export function selectVisualKinds(prompt: string): VisualEngineType[] {
     return SEPARATE_DRAW_GRAPH.test(value) ? ["graph"] : []
   }
   if (isPendulumSimulationRequest(value)) return ["calculator"]
+  if (isScatterVisualRequest(value)) return ["chart"]
   const kinds = PATTERNS.filter(([, pattern]) => pattern.test(value)).map(([kind]) => kind)
   if (requestedGraph && !kinds.includes("graph")) kinds.unshift("graph")
   if (GRID_TABLE.test(value) && !kinds.includes("table")) kinds.unshift("table")
@@ -94,12 +103,12 @@ export function visualEngineContract(prompt: string): string {
       ...(presets.length ? [`Relevant ANALYSIS PRESETS (visual-design specifications, NOT claims of completed engines): ${presets.map((p) => `#${p.id} ${p.name} [${p.kind}; needs: ${p.required}]`).join("; ")}.`] : []),
     ]
     : []
-  return [...COMMON, `Suitable for this request: ${kinds.join(", ")}.`, ...guidance, ...(isPendulumSimulationRequest(prompt) ? [PENDULUM_GUIDANCE] : []), ...kinds.map((kind) => SCHEMAS[kind])].join("\n")
+  return [...COMMON, `Suitable for this request: ${kinds.join(", ")}.`, ...guidance, ...(isPendulumSimulationRequest(prompt) ? [PENDULUM_GUIDANCE] : []), ...(isScatterVisualRequest(prompt) ? [SCATTER_GUIDANCE] : []), ...kinds.map((kind) => SCHEMAS[kind])].join("\n")
 }
 
 /** The contract for an explicit set of kinds (the analyst asks for KPI cards, a chart and a table). */
 export function visualContractFor(kinds: VisualEngineType[], prompt = ""): string {
-  if (isPendulumSimulationRequest(prompt)) return visualEngineContract(prompt)
+  if (isPendulumSimulationRequest(prompt) || isScatterVisualRequest(prompt)) return visualEngineContract(prompt)
   const unique = [...new Set(kinds)].filter((kind) => SCHEMAS[kind]).slice(0, 4)
   return unique.length ? [...COMMON, `Suitable for this request: ${unique.join(", ")}.`, ...unique.map((kind) => SCHEMAS[kind])].join("\n") : ""
 }

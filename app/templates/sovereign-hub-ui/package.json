@@ -204,7 +204,7 @@
     "test:chat-build": "node --experimental-strip-types --no-warnings --import ./scripts/ts-resolve.mjs --test scripts/verify-chat-build.mjs",
     "test:chat-build-browser": "node --experimental-strip-types --no-warnings scripts/verify-chat-build-browser.mjs",
     "test:proof-passport": "node scripts/verify-proof-passport.mjs",
-    "test:generative-ui": "node --test scripts/verify-generative-ui.mjs scripts/verify-olympus-baseline.mjs scripts/verify-mvie-chart-evidence.mjs scripts/verify-mvie-legacy-evidence.mjs scripts/verify-mvie-routing.mjs scripts/verify-mvie-function-visual.mjs scripts/verify-mvie-identity.mjs scripts/verify-mvie-control-scope.mjs scripts/verify-mvie-pendulum.mjs scripts/verify-coordinate-map.mjs scripts/verify-mvie-coordinate-map-integration.mjs",
+    "test:generative-ui": "node --test scripts/verify-generative-ui.mjs scripts/verify-olympus-baseline.mjs scripts/verify-mvie-chart-evidence.mjs scripts/verify-mvie-legacy-evidence.mjs scripts/verify-mvie-routing.mjs scripts/verify-mvie-function-visual.mjs scripts/verify-mvie-identity.mjs scripts/verify-mvie-control-scope.mjs scripts/verify-mvie-pendulum.mjs scripts/verify-coordinate-map.mjs scripts/verify-mvie-coordinate-map-integration.mjs scripts/verify-mvie-scatter-admission.mjs",
     "postbuild": "node scripts/install-procedural-video.mjs",
     "postbuild:render": "node scripts/install-procedural-video.mjs",
     "test:motion-render": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/verify-motion-render.mjs"
