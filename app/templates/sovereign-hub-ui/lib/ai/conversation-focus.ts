@@ -42,7 +42,9 @@ const SEARCH_AGAIN = /^(?:(?:а|и|теперь|then|now|actually|please|енд�
 // A request to recheck the news without a subject is about the current topic.
 const NEWS_RECHECK = /^(?:(?:ну|а|и|теперь|пожалуйста)\s+)*(?:(?:прочитай|читай|посмотри|проверь|поищи|пойщи|найди)\s+(?:свежие\s+|последние\s+)?новости(?:[\s,]+(?:поищи|пойщи|проверь|прочитай))?|(?:check|read|search)\s+(?:the\s+)?(?:latest\s+)?news)[.!?\s]*$/iu
 const LIFE_CORRECTION = /^(?:(?:нет|неа|но|no|but)[,\s]+)?(?:он|она|они|he|she|they|ол)\s+(?:же\s+|уже\s+|ведь\s+|actually\s+|already\s+)*(?:не\s+жив\p{L}*|умер\p{L}*|скончал\p{L}*|погиб\p{L}*|жив\p{L}*|died|passed\s+away|is\s+(?:dead|alive)|қайтыс\s+болды)[.!?\s]*$/iu
-const TIME_SCOPE = /(?<![\p{L}\p{N}])(?:(?:за\s+)?(?:последн\p{L}*\s+)?(?:24\s+час\p{L}*|(?:7|семь)\s+дн\p{L}*)|сегодня|вчера|сейчас|на\s+данный\s+момент|на\s+этой\s+неделе|в\s+прошлом\s+(?:месяце|году)|(?:за\s+)?(?:текущ\p{L}*|прошл\p{L}*)\s+(?:недел\p{L}*|месяц\p{L}*|год\p{L}*)|(?:in\s+the\s+)?(?:last|past)\s+(?:24\s+hours|(?:7|seven)\s+days)|today|yesterday|currently|now|(?:this|last)\s+(?:week|month|year)|бүгін|кеше|қазір|соңғы\s+(?:24\s+сағат|7\s+күн|апта)|осы\s+(?:апта|ай|жыл)|(?:в|за|in)\s+(?:19|20)\d{2}(?:\s+году)?|(?:19|20)\d{2}\s+жылы)(?![\p{L}\p{N}])/giu
+const TIME_SCOPE = /(?<![\p{L}\p{N}])(?:(?:за\s+)?(?:последн\p{L}*\s+)?(?:24\s+час\p{L}*|(?:7|семь)\s+дн\p{L}*)|сегодня|вчера|завтра|послезавтра|позавчера|сейчас|на\s+данный\s+момент|на\s+(?:этой|прошлой|следующей)\s+неделе|в\s+(?:этом|прошлом|следующем)\s+(?:месяце|году)|(?:за\s+)?(?:текущ\p{L}*|прошл\p{L}*)\s+(?:недел\p{L}*|месяц\p{L}*|год\p{L}*)|(?:in\s+the\s+)?(?:last|past)\s+(?:24\s+hours|(?:7|seven)\s+days)|today|yesterday|tomorrow|currently|now|(?:this|last|next)\s+(?:week|month|year)|бүгін|кеше|ертең|қазір|соңғы\s+(?:24\s+сағат|7\s+күн|апта)|(?:осы|келесі|өткен)\s+(?:апта(?:да)?|ай(?:да)?|жыл(?:ы)?)|(?:в|за|in)\s+(?:19|20)\d{2}(?:\s+году)?|(?:19|20)\d{2}\s+жылы)(?![\p{L}\p{N}])/giu
+// A bare date is an edit to the previous question, not a new topic.
+const TIME_ONLY = new RegExp(`^(?:${TIME_SCOPE.source})$`, "iu")
 const ENTITY = /^[\p{Lu}\p{Lt}\d][\p{L}\p{N}.&+-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.&+-]*){0,3}$/u
 const ROLE_OR_VERSION = /^(.{0,120}?(?<!\p{L})(?:(?:ceo|cto|founder|chief\s+executive\s+officer|директор|основател\p{L}*|верси\p{L}*|version)(?:\s+(?:of|at|for))?)\s+)([\p{L}\p{N}][\p{L}\p{N}.&+-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.&+-]*){0,3})$/iu
 
@@ -94,6 +96,7 @@ export function isContextDependent(prompt: string): boolean {
   const count = words(text).length
   if (count > 10) return false
   if (shortFollowUp(text) || CONTEXT_EDIT.test(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) return true
+  if (TIME_ONLY.test(strip(text))) return true
   if (BARE.test(text) || REACTION.test(text) || RANK_FOLLOW_UP.test(normalizeColloquial(text))) return true
   if (CORRECTION.test(text)) {
     const correction = text.replace(CORRECTION, "").trim()
@@ -114,7 +117,7 @@ export function isContextDependent(prompt: string): boolean {
 export function isContextQuestion(prompt: string): boolean {
   const text = String(prompt || "").trim()
   const normalized = normalizeColloquial(strip(text))
-  return QUESTION_START.test(normalized) || REACTION.test(normalized) || RANK_FOLLOW_UP.test(normalized)
+  return TIME_ONLY.test(normalized) || QUESTION_START.test(normalized) || REACTION.test(normalized) || RANK_FOLLOW_UP.test(normalized)
     || FOLLOW_START.test(text) && /\?$/u.test(text) && !TRANSFORM.test(text) && !CONTEXT_EDIT.test(text) && !PREFERENCE_ONLY.test(text)
 }
 

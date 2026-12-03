@@ -48,7 +48,7 @@ const MONEY_NOW = /(?:оценива\p{L}*ся|(?<!\p{L})оценк[аиуе]\s+
 export function asksCompanyMoney(prompt: string): boolean {
   return MONEY_NOW.test(normalizeColloquial(String(prompt || "")))
 }
-const VOLATILE = /(?:новост|погод|курс\s+(?:валют|доллар|евро)|(?<!\p{L})цен[ауы]|стоимост|сколько(?:\s+\p{L}+){0,3}\s+стоит|президент|министр|расписани|спикер|релиз|выпуст|выш[её]л|(?<!\p{L})(?:версии?|версия)|доступност|\b(?:news|weather|price|pricing|exchange rate|president|ceo|schedule|release|version|available|availability)\b|жаңалық|бағасы|бағам|нұсқа|шығарыл|президент|министр)/iu
+const VOLATILE = /(?:новост|погод|курс\s+(?:валют|доллар|евро)|(?<!\p{L})цен[ауы]|стоимост|сколько(?:\s+\p{L}+){0,3}\s+стоит|президент|министр|расписани|спикер|релиз|выпуст|выш[её]л|(?<!\p{L})(?:версии?|версия)|доступност|\b(?:news|weather|price|pricing|exchange rate|president|ceo|schedule|release|version|available|availability)\b|ауа\s+рай\p{L}*|жаңалық|бағасы|бағам|нұсқа|шығарыл|президент|министр)/iu
 const AI = /(?:\b(?:AI|LLM|GPT|OpenAI|Anthropic|Claude|Gemini|DeepMind|Meta|Llama|DeepSeek|Alibaba|Qwen|Mistral|xAI|Grok)\b|(?<!\p{L})ИИ[ -]?модел|модел.{0,20}(?<!\p{L})ИИ(?!\p{L})|искусственн.{0,20}интеллект|жасанды\s+интеллект|ЖИ[ -]?модел)/iu
 /** A ranked model list is a changing factual claim, even without words like "today". */
 const LEADERBOARD = /(?:\b(?:top[\s-]?\d+|rankings?|leaderboards?|benchmarks?|best|strongest)\b|(?:^|[^\p{L}])топ(?:[\s-]?\d+|(?=[^\p{L}]|$))|рейтинг\p{L}*|лидерборд\p{L}*|бенчмарк\p{L}*|лучш\p{L}*\s+\d+|үздік\p{L}*)/iu
@@ -113,6 +113,8 @@ export function temporalWindow(prompt: string, now = new Date(), timeZone = "Asi
   if (/24\s*(?:час|hours|сағат)/iu.test(prompt)) { from = end - day; label = "last-24-hours" }
   else if (/(?:вчера|\byesterday\b|кеше)/iu.test(prompt)) { to = localMidnight(date, timeZone); from = localMidnight(localDateAt(new Date(to - 1), timeZone), timeZone); label = "yesterday" }
   else if (/(?:сегодня|\btoday\b|бүгін)/iu.test(prompt)) { from = localMidnight(date, timeZone); label = "today" }
+  // Future periods must not inherit a retrospective publication filter.
+  else if (/(?:на\s+следующей\s+неделе|в\s+следующем\s+(?:месяце|году)|\bnext\s+(?:week|month|year)\b|келесі\s+(?:апта|ай|жыл))/iu.test(prompt)) return undefined
   else if (/(?:семь|7|seven)\s*(?:дн|days|күн)|недел|this week|соңғы\s+апта/iu.test(prompt)) { from = end - 7 * day; label = "last-seven-days" }
   else if (/текущ.{0,8}месяц|this month|осы ай/iu.test(prompt)) { from = localMidnight(date.slice(0, 7) + "-01", timeZone); label = "this-month" }
   else if (/текущ.{0,8}год|this year|осы жыл/iu.test(prompt)) { from = localMidnight(date.slice(0, 4) + "-01-01", timeZone); label = "this-year" }
@@ -136,7 +138,7 @@ export function classifyFreshness(prompt: string, now = new Date(), requestedZon
     const window = needsSearch && !historical ? temporalWindow(text, now, timeZone) : undefined
     // "Latest model today" asks what is current as of today, not what was released today.
     const asOf = window?.label === "today" && !isNewsRequest(text) && !/(?:произошл|выш|выпуст|released|announced|launch|опублик|событ|не\s+болды|шығарыл)/iu.test(text)
-      && (reason === "demographic-statistic" || /(?:модел|models?|верс|version|price|pricing|цен|курс|exchange\s+rate|погод|weather|президент|president|министр|minister|бағам|нұсқа)/iu.test(text))
+      && (reason === "demographic-statistic" || /(?:модел|models?|верс|version|price|pricing|цен|курс|exchange\s+rate|погод|weather|ауа\s+рай\p{L}*|президент|president|министр|minister|бағам|нұсқа)/iu.test(text))
     return { ...base, category, needsSearch, reason, news: needsSearch && !historical && isNewsRequest(text), ttlMs: category === "LIVE" || needsSearch && isNewsRequest(text) ? 60_000 : category === "STATIC" ? 1_200_000 : 300_000, ...(window && !asOf ? { window } : {}) }
   }
   if (!text) return result("STATIC", false, "empty")

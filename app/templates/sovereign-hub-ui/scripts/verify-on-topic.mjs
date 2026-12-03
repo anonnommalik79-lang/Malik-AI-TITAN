@@ -5,6 +5,7 @@ import { instantReply } from "../lib/ai/instant-replies.ts"
 import { isCodeRequest, isFastChatRequest, isTinyCodeRequest, wantsFullShape } from "../lib/ai/request-kind.ts"
 import { conversationFocus, conversationFocusInstruction, isContextDependent } from "../lib/ai/conversation-focus.ts"
 import { userContextBlocks } from "../lib/ai/client-context.ts"
+import { planIntelligenceEvidence, planIntelligenceTurn } from "../lib/ai/intelligence-engine.ts"
 import { shouldUseWeb } from "../lib/ai/web-search-policy.ts"
 import { localRoleQuery, normalizeWebSearchQuery } from "../lib/ai/web-search-query.ts"
 import { analyzeResponseRequest, buildMalikResponseSystemPrompt } from "../lib/ai/response-intelligence.ts"
@@ -146,6 +147,33 @@ check("«а третий?» is searched and shaped together with the question it
   const instruction = conversationFocusInstruction("а третий?", focus)
   assert.match(instruction, /CONVERSATION FOCUS/)
   assert.match(instruction, /«скажи про второго президента»/)
+})
+
+check("a follow-up replaces the earlier date without losing the subject in RU/EN/KK", () => {
+  for (const [anchor, follow, expected] of [
+    ["Какая погода в Алматы сегодня?", "А завтра?", "Какая погода в Алматы завтра"],
+    ["Какая погода в Алматы сегодня?", "Завтра?", "Какая погода в Алматы Завтра"],
+    ["Какая погода в Алматы на этой неделе?", "На следующей неделе?", "Какая погода в Алматы На следующей неделе"],
+    ["Weather in Almaty today?", "Tomorrow?", "Weather in Almaty Tomorrow"],
+    ["Weather in Almaty today?", "And next week?", "Weather in Almaty next week"],
+    ["Алматыда бүгін ауа райы қандай?", "Ал ертең?", "Алматыда ауа райы қандай ертең"],
+  ]) {
+    const messages = history(anchor)
+    for (const flash of [true, false]) {
+      const { domain } = planIntelligenceTurn({ prompt: follow, messages, flash })
+      const { focus, freshness } = planIntelligenceEvidence({ prompt: follow, messages, domain })
+      assert.equal(focus.followUp, true, follow)
+      assert.equal(focus.searchText, expected, follow)
+      assert.equal(freshness.needsSearch, true, follow)
+      assert.equal(freshness.window, undefined, follow)
+    }
+  }
+
+  const chained = conversationFocus("And yesterday?", history("Weather in Almaty today?", "Tomorrow?"))
+  assert.equal(chained.searchText, "Weather in Almaty yesterday")
+  assert.equal(conversationFocus("Tomorrow?", []).followUp, false)
+  const standalone = "Tomorrow Never Dies"
+  assert.equal(conversationFocus(standalone, history("Weather in Almaty today?")).followUp, false)
 })
 
 check("a chain of follow-ups keeps the original subject", () => {
