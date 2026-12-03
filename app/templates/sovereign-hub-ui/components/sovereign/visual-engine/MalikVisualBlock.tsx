@@ -38,11 +38,18 @@ export function MalikVisualBlock({ block, stateKey }: { block: VisualBlock; stat
  * What Markdown renders for a closed fence that claims a Visual Engine type:
  * validated here with Zod, drawn when valid, a short text note when not.
  */
-export function MalikVisualEngineBlock({ raw, stateKey, sources }: { raw: string; stateKey?: string; sources?: readonly UiEvidenceSource[] }) {
+export function MalikVisualEngineBlock({ raw, stateKey, sources, omitCharts = false }: { raw: string; stateKey?: string; sources?: readonly UiEvidenceSource[]; omitCharts?: boolean }) {
   const parsed = useMemo(() => {
     const shaped = parseVisualBlock(raw)
-    return shaped.ok ? verifyLegacyVisualEvidence(shaped.block, sources) : shaped
-  }, [raw, sources])
+    if (!shaped.ok) return shaped
+    const block = shaped.block
+    // Keep dashboard metrics. Chart data that will not be shown must not
+    // influence source validation of the metrics that remain.
+    const visible = omitCharts && block.type === "dashboard"
+      ? { ...block, periods: block.periods.map(period => ({ label: period.label, metrics: period.metrics })) }
+      : block
+    return verifyLegacyVisualEvidence(visible, sources)
+  }, [raw, sources, omitCharts])
   if (!parsed.ok) return <VisualFallback title={parsed.title} reason={parsed.reason === "unverified-numbers"
     ? "Источники не подтверждают данные с указанными подписями и единицами. Визуализация скрыта; текст ответа остаётся." : undefined} />
   return <MalikVisualBlock block={parsed.block} stateKey={stateKey} />

@@ -27,7 +27,7 @@ const bundle = await build({
       import { createRoot } from "react-dom/client"
       import { MalikMarkdown } from "./components/sovereign/MalikMarkdown"
       const root = createRoot(document.getElementById("root"))
-      root.render(<MalikMarkdown text={location.search ? ${JSON.stringify(fixture(dashboard))} : ${JSON.stringify(fixture(block))}} allowImages={false} referencePhotos={false} visualContext={{ question: location.search ? "Show a dashboard with illustrative data" : "Show a line chart with illustrative data", messageId: location.search ? "qa-dashboard-periods" : "qa-chart-periods" }} />)
+      root.render(<MalikMarkdown text={location.search ? ${JSON.stringify(fixture(dashboard))} : ${JSON.stringify(fixture(block))}} allowImages={false} referencePhotos={false} visualContext={{ question: location.search.includes("no-chart") ? "Show a dashboard with illustrative data. Do not create a chart." : location.search ? "Show a dashboard with illustrative data" : "Show a line chart with illustrative data", messageId: location.search ? "qa-dashboard-periods" : "qa-chart-periods" }} />)
     `,
   },
   bundle: true, write: false, outfile: "fixture.js", jsx: "automatic",
@@ -92,8 +92,21 @@ try {
     await tab("2026").click()
     assert.equal(await hidden("Retail"), true, "The second period retains its filter after reload")
   }
+  await page.goto(`http://127.0.0.1:${server.address().port}/?no-chart`)
+  const metricDashboard = page.locator('[data-malik-visual-engine="dashboard"]')
+  for (const width of [320, 375, 390, 430, 768, 1440]) {
+    await page.setViewportSize({width,height:820})
+    for (const period of ["2025", "2026", "2027"]) {
+      await metricDashboard.getByRole("tab", {name: period, exact:true}).click()
+      await metricDashboard.getByRole("listitem").filter({hasText:"Total"}).waitFor()
+      assert.equal(await metricDashboard.locator(".mv-section, .mv-well, .mv-legend").count(), 0, "Explicit opt-out must hide charts in every dashboard period")
+    }
+  }
+  await page.reload()
+  await metricDashboard.getByRole("tabpanel", {name:"2027"}).waitFor()
+  assert.equal(await metricDashboard.locator(".mv-section, .mv-well, .mv-legend").count(), 0, "Opt-out still applies after reload")
   assert.deepEqual(browserErrors,[])
-  console.log("PASS six viewport widths: period keyboard, focus, legend scopes, last-visible guards and reload in real Markdown")
+  console.log("PASS six viewport widths: period keyboard, focus, legend scopes, last-visible guards, reload and nested chart opt-out in real Markdown")
 
 } finally {
   await browser?.close()
