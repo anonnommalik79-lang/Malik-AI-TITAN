@@ -527,6 +527,51 @@ for (const width of WIDTHS) {
     await shot(page, `regenerated-${width}`)
   })
 
+  await check("MVIE calculators keep inputs and labels separate", width, async (page) => {
+    let photoLookups = 0
+    await page.route("**/api/chat/reference-images?*", route => {
+      photoLookups += 1
+      return route.fulfill({ json: { images: [] } })
+    })
+    const block = { version: 2, type: "calculator", title: "Тестовый расчёт подписки", dataKind: "example", model: "saas", currency: "USD",
+      inputs: { users: { value: 650, min: 0, max: 1500, step: 10 }, price: { value: 17, min: 1, max: 50 }, fixedCosts: { value: 1120, min: 0, max: 3000 }, variableCost: { value: 1.8, min: 0, max: 10, step: 0.1 } } }
+    const answer = "Демонстрационный расчёт.\n\n" + "```malik-visual\n" + JSON.stringify(block) + "\n```"
+    const cards = page.locator('[data-malik-visual-engine="calculator"]')
+    const result = index => cards.nth(index).locator('[data-output="mrr"]')
+    const exact = index => cards.nth(index).locator("input.mv-slider__value").nth(1)
+    await send(page, "Покажи пример калькулятора выручки для сервиса А", { chunks: [answer] })
+    await result(0).filter({ hasText: /^\$11,050$/u }).waitFor()
+    await waitIdle(page)
+    await send(page, "Покажи отдельный пример калькулятора выручки для сервиса Б", { chunks: [answer] })
+    await result(1).filter({ hasText: /^\$11,050$/u }).waitFor()
+    await waitIdle(page)
+    const labels = await cards.evaluateAll(items => items.map(card => {
+      const label = card.querySelector(".mv-slider__label")
+      const range = card.querySelector("input.mv-range")
+      return { target: range?.id, matches: Boolean(range && label?.control === range) }
+    }))
+    assert.equal(new Set(labels.map(label => label.target)).size, 2, "slider IDs must be unique across answers")
+    assert.ok(labels.every(label => label.matches), "each label must address its own slider")
+    await exact(1).click()
+    await exact(1).fill("20")
+    await exact(1).press("Enter")
+    await result(1).filter({ hasText: /^\$13,000$/u }).waitFor()
+    for (const value of ["", "oops", "2oops5"]) {
+      await exact(1).click()
+      await exact(1).fill(value)
+      await exact(1).press("Enter")
+      assert.equal(await result(1).innerText(), "$13,000", "invalid input must leave the last valid price unchanged")
+    }
+    assert.equal(await result(0).innerText(), "$11,050", "another answer must not inherit the edited value")
+    assert.equal(await page.evaluate(() => window.__qa.requests), 2, "calculator edits must not call the model")
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await result(1).filter({ hasText: /^\$13,000$/u }).waitFor({ timeout: 30_000 })
+    assert.equal(await result(0).innerText(), "$11,050")
+    assert.equal(await page.evaluate(() => window.__qa.requests), 0, "reload must not call the model")
+    assert.equal(photoLookups, 0, "requesting a calculator must not look up stock photos")
+    await shot(page, `calculator-isolation-reload-${width}`)
+  })
+
   await check("Olympus: sources, chart gaps, flow and sortable table survive reload", width, async (page) => {
     const sources = [
       { title: "Monthly report", url: "https://example.org/actual-table", domain: "example.org", snippet: "Jan: 12 units. Mar: 30 units.", publishedAt: "2026-01-12", checkedAt: "2026-01-13", readAt: "2026-01-13" },

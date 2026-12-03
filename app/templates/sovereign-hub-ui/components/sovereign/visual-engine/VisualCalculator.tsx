@@ -1,6 +1,6 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useId, useMemo, useState } from "react"
 import { ChartNoAxesColumnIncreasing, CircleCheck, RotateCcw } from "lucide-react"
 import type { CalculatorBlock } from "@/lib/visual/schema"
 import { CALCULATOR_MODELS, calculatorInputs, clamp, computeCalculator, type CalculatorInputState, type CalculatorOutput } from "@/lib/visual/calculators"
@@ -35,11 +35,15 @@ function inputText(input: CalculatorInputState, value: number, currency: VisualC
 
 function Slider({ input, value, currency, onChange }: { input: CalculatorInputState; value: number; currency: VisualCurrency; onChange: (value: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
-  const id = `mv-in-${input.key}`
+  const id = useId()
   const commit = () => {
     if (draft === null) return
-    const parsed = Number(draft.replace(/[^\d.,-]/g, "").replace(",", "."))
-    if (Number.isFinite(parsed)) onChange(clamp(parsed, input.min, input.max))
+    // An empty field, a partial number or trailing junk is not a new value.
+    const text = draft.trim()
+    if (/^-?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/u.test(text)) {
+      const parsed = Number(text.replace(",", "."))
+      if (Number.isFinite(parsed)) onChange(clamp(parsed, input.min, input.max))
+    }
     setDraft(null)
   }
   return <div className="mv-slider">
