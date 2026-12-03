@@ -29,7 +29,7 @@ function explicitFormat(text:string):OutputFormat|undefined {
  return format
 }
 /** Recognize an ordered document deliverable, not a format used by the website. */
-export function orderedWebsiteDocumentFormat(text: string): OutputFormat | undefined {
+export function orderedWebsiteDocumentFormat(text: string, purpose?: "site-guide"): OutputFormat | undefined {
  const clauses=text.split(/(?<!\p{L})(?:затем|потом|then|сосын)(?!\p{L})/iu)
  for(const clause of clauses.slice(1)){
   const task=clause.split(/[;.!?\n]/u,1)[0].trim()
@@ -43,7 +43,15 @@ export function orderedWebsiteDocumentFormat(text: string): OutputFormat | undef
   const tail=command.slice((prefixed?.[0].length??0)+noun[0].length)
   const boundFormat=/^\s+(pdf|docx|pptx|xlsx|word|ворд|excel|powerpoint)(?!\p{L})|(?<!\p{L})(?:в(?:\s+формате)?|in(?:\s+the\s+format)?|as(?:\s+a)?)\s+(pdf|docx|pptx|xlsx|word|ворд|excel|powerpoint)(?!\p{L})/iu.exec(tail)
   const format=explicitFormat(prefixed?.[1]??boundFormat?.[1]??boundFormat?.[2]??"")
-  if(format)return format
+  if(!format)continue
+  if(purpose==="site-guide"){
+   if(!/^(?:инструкци\p{L}*|руководств\p{L}*|manual|guide)$/iu.test(noun[0]))continue
+   // A generic site receipt cannot satisfy an independently scoped manual.
+   // Accept a bare guide or one explicitly describing this site's use/setup.
+   const topic=(boundFormat ? tail.slice(0,boundFormat.index)+tail.slice(boundFormat.index+boundFormat[0].length) : tail).trim()
+   if(topic&&!/^(?:(?:к|для|по\s+(?:работе\s+с|запуску|настройке|публикации))\s+(?:(?:этому|этого|созданному|созданного)\s+)?(?:сайт\p{L}*|лендинг\p{L}*)|(?:for|to)\s+(?:(?:this|the|generated)\s+){0,2}(?:site|website)|to\s+(?:open|run|use|edit|publish)\s+(?:(?:this|the|generated)\s+){0,2}(?:site|website))$/iu.test(topic))continue
+  }
+  return format
  }
 }
 const FILE_REQUEST=/(?:скача|скачи|скачя|файл|документ|экспорт|download|export|as\s+a\s+file|файлға)/iu
