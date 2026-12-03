@@ -128,8 +128,10 @@ await check("contextual search commands with colloquial spelling keep the prior 
     caching.setCache(prompt, { content: "outdated comparison" })
     assert.equal(caching.getCache(prompt), null, "changing facts are rechecked, not restored from a stale answer")
     assert.equal(cache.size, 0)
-    caching.setCache("Что такое Медеу", { content: "stable overview" })
-    assert.equal(caching.getCache("Что такое Медеу").content, "stable overview")
+    caching.setCache("Что такое Медеу", { content: "unverified named overview" })
+    assert.equal(caching.getCache("Что такое Медеу"), null, "named lookups still require verified evidence")
+    caching.setCache("Что такое фотосинтез", { content: "stable overview" })
+    assert.equal(caching.getCache("Что такое фотосинтез")?.content, "stable overview")
   })
   await check("programme answers offer fact checking instead of code review", () => {
     const chips = buildContextualFollowUps(screenshotPrompt, "Проверь раздел «Программа» на сайте мероприятия.")
