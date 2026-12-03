@@ -200,6 +200,7 @@ import {
 import { clientFetchWithTimeout } from "@/lib/api-client"
 import { resolveCodeVideo, isCodeVideoDiscussion } from "@/lib/ai/code-video-intent"
 import { requestMotionVideo } from "@/lib/media/motion-client"
+import { readInlineVideoResult } from "@/lib/media/media-url"
 import type { MotionMode, MotionStage } from "@/lib/media/motion-pipeline"
 import { isExplicitImageGenerationRequest, isExplicitImageEditRequest, isExplicitVideoGenerationRequest, isReferenceImageRequest, isTextOnlyMediaDiscussion } from "@/lib/ai/image-intent"
 import { isBareMediaOrder, isMusicCreationRequest, mediaHandoffText, resolveMediaTurn, type MediaTurn } from "@/lib/ai/do-what-user-says"
@@ -811,7 +812,7 @@ function createInlineMediaSeed(kind: "image" | "video", prompt: string): InlineM
   }
 }
 
-function extractInlineMediaUrl(payload: any, kind: "image" | "video"): string {
+function extractInlineImageUrl(payload: any): string {
   if (!payload) return ""
   const direct =
     payload.url ||
@@ -844,7 +845,7 @@ function extractInlineMediaUrl(payload: any, kind: "image" | "video"): string {
   const scan = (value: any): string => {
     if (!value || typeof value !== "object") return ""
     for (const item of Object.values(value)) {
-      if (typeof item === "string" && (item.startsWith("http") || item.startsWith("/")) && (kind === "video" ? /\.(mp4|webm|mov)(\?|$)/i.test(item) || /video|mp4|generation|storage/i.test(item) : /\.(png|jpg|jpeg|webp)(\?|$)/i.test(item) || /image|asset|generation|storage/i.test(item))) return item
+      if (typeof item === "string" && (item.startsWith("http") || item.startsWith("/")) && (/\.(png|jpg|jpeg|webp)(\?|$)/i.test(item) || /image|asset|generation|storage/i.test(item))) return item
       if (item && typeof item === "object") {
         const nested = scan(item)
         if (nested) return nested
@@ -5486,16 +5487,17 @@ export function Dashboard({ guestMode = false, initialView = "home", initialWork
           const response = await fetch(statusUrl, { cache: "no-store" })
           const payload = await response.json().catch(() => ({}))
           const rawStatus = String(payload?.status || payload?.job?.status || "").toLowerCase()
-          if (/failed|error|cancelled|canceled/.test(rawStatus) || payload?.ok === false) {
+          const videoResult = media.kind === "video" ? readInlineVideoResult(payload) : undefined
+          if (videoResult?.error || /failed|error|cancelled|canceled/.test(rawStatus) || payload?.ok === false) {
             applyPersistentMediaPatch(media.id, {
               status: "failed",
               progress: 100,
-              error: payload?.publicError || payload?.error || payload?.job?.error || "Генератор не вернул готовое изображение.",
+              error: videoResult?.error || payload?.publicError || payload?.error || payload?.job?.error || "Генератор не вернул готовое изображение.",
             })
             return
           }
 
-          const mediaUrl = extractInlineMediaUrl(payload, media.kind)
+          const mediaUrl = videoResult ? videoResult.url : extractInlineImageUrl(payload)
           if (mediaUrl) {
             const ephemeralImage = media.kind === "image" && payload?.ephemeral === true
             const durableMediaUrl = media.kind === "image" && !ephemeralImage
@@ -6989,6 +6991,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     }
     const mediaActivity = createExecutionReporter(() => applyExecution(mediaActivity.snapshot()), getMalikModel(selectedModelId).label)
     const mediaCall = mediaActivity.start(inlineMediaKind === "video" ? "Генерация видео" : editingImage ? "Редактирование загруженного изображения" : "Генерация изображения", "media", inlineMediaKind === "video" ? "video.generate" : "image.generate", { prompt: inlineMediaPrompt, editing: Boolean(editingImage) })
+    let videoProvider: string | undefined
     try {
       setIsGeneratingTerminal(false)
       if (codeVideo) {
@@ -7090,6 +7093,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
 
       if (!flashImageRequest) patchInlineMedia({ status: "rendering", progress: 72 })
       const payload = await response.json().catch(() => ({}))
+      if (inlineMediaKind === "video" && typeof payload?.engine === "string") videoProvider = payload.engine
 
       const isFallback =
         payload?.fallback === true ||
@@ -7102,7 +7106,6 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
       }
 
       const isProcessingStatus = (value: any) => /queued|queue|processing|rendering|running|submitted|starting/i.test(String(value || ""))
-      const isFailedStatus = (value: any) => /failed|error|cancelled|canceled/i.test(String(value || ""))
       const statusUrlFrom = (value: any) =>
         typeof value?.statusUrl === "string" ? value.statusUrl :
         typeof value?.output?.statusUrl === "string" ? value.output.statusUrl :
@@ -7110,7 +7113,9 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
         ""
 
       let finalPayload: any = payload
-      let mediaUrl = extractInlineMediaUrl(finalPayload, inlineMediaKind)
+      const videoResult = inlineMediaKind === "video" ? readInlineVideoResult(finalPayload) : undefined
+      if (videoResult?.error) throw new Error(videoResult.error)
+      let mediaUrl = videoResult ? videoResult.url : extractInlineImageUrl(finalPayload)
       let statusUrl = statusUrlFrom(finalPayload)
       let jobId =
         typeof finalPayload?.jobId === "string" ? finalPayload.jobId :
@@ -7160,12 +7165,11 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
             const statusResponse = await fetch(pollUrl, { cache: "no-store" })
             const statusPayload = await statusResponse.json().catch(() => ({}))
 
-            if (isFailedStatus(statusPayload?.status)) {
-              throw new Error(statusPayload?.publicError || statusPayload?.error || "Video render failed.")
-            }
+            const polledVideo = readInlineVideoResult(statusPayload)
+            if (polledVideo.error) throw new Error(polledVideo.error)
 
             finalPayload = { ...finalPayload, ...statusPayload }
-            mediaUrl = extractInlineMediaUrl(finalPayload, inlineMediaKind)
+            mediaUrl = polledVideo.url
 
             if (mediaUrl) break
 
@@ -7270,7 +7274,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     } catch (error) {
       const failedMedia: InlineMediaGeneration = {
         ...assistantMessage.generatedMedia,
-        ...(codeVideo ? { provider: "Malik Motion", indeterminate: false } : {}),
+        ...(codeVideo ? { provider: "Malik Motion", indeterminate: false } : inlineMediaKind === "video" && videoProvider ? { provider: videoProvider } : {}),
         status: "failed",
         progress: 100,
         error: mediaController?.signal.aborted && mediaController.signal.reason === "user"
