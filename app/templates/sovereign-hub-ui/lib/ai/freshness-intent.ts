@@ -168,7 +168,9 @@ export function classifyFreshness(prompt: string, now = new Date(), requestedZon
   if (BASIC_SHORT_DEFINITION.test(text)) return result("STATIC", false, "stable-task")
   // Generic named lookups must not replace news or other time-sensitive evidence rules.
   if (publicLookup && (publicLookup.kind === "person" || !BASIC.test(text))) {
-    return { ...base, category: "CURRENT", needsSearch: true, reason: "public-lookup", ttlMs: 0, publicLookup }
+    const framing = text.replace(publicLookup.term, "")
+    const lookupLanguage = /[әіңғүұқөһ]/iu.test(framing) ? "kk" : /[а-я]/iu.test(framing) ? "ru" : /[a-z]/iu.test(framing) ? "en" : language
+    return { ...base, language: lookupLanguage, category: "CURRENT", needsSearch: true, reason: "public-lookup", ttlMs: 0, publicLookup }
   }
   if (BASIC.test(text) || /(?:код|code|python|typescript|javascript|html|css)/iu.test(text) && WRITING.test(text)) return result("STATIC", false, "stable-task")
   if (/^(?:привет|салам|сәлем|hi|hello|спасибо|thanks|как дела|мне грустно|сегодня я устал)[.!?\s]*$/iu.test(text)) return result("STATIC", false, "conversation")

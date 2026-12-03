@@ -6,6 +6,7 @@ import { classifyFreshness, temporalWindow, publicSearchText, freshnessMode, loc
 import { shouldUseWeb } from "../lib/ai/web-search-policy.ts"
 import { conversationFocus } from "../lib/ai/conversation-focus.ts"
 import { assessSources, currentEvidenceAvailable, evidenceDate, safeEvidenceUrl, sanitizeEvidenceText, sourceAuthority, conflictingClaims, sourceDisagreements, finalizeFreshAnswer } from "../lib/live-intelligence/evidence.ts"
+import { publicLookupReadOrder, resolvePublicLookup } from "../lib/live-intelligence/public-lookup-evidence.ts"
 import { EvidenceSearchCache, ProviderCircuits, runLiveSearch } from "../lib/live-intelligence/search-engine.ts"
 import { parseKnowledgeFeed, updateKnowledgeIndex, KNOWLEDGE_FEEDS } from "../lib/live-intelligence/feed-updater.ts"
 import { emptyKnowledgeIndex, validateKnowledgeIndex, modelsFromItems, retrieveKnowledge, knowledgeHealth } from "../lib/live-intelligence/knowledge-index.ts"
@@ -458,6 +459,61 @@ await check("one guessed spelling or copied publication cannot establish an iden
   assert.equal(currentEvidenceAvailable([ortega], intent), false)
   assert.equal(currentEvidenceAvailable([ortega, { ...ortega, domain: "bios.goldenglobes.com", url: "https://bios.goldenglobes.com/jena" }], intent), false)
   assert.equal(currentEvidenceAvailable([ortega, academy], intent), true)
+})
+await check("an independent profile and the article body outweigh a shared headline typo", () => {
+  const intent = classifyFreshness("Jenna Ortgea", NOW)
+  const reference = { ...ortega, url: "https://en.wikipedia.org/wiki/Jenna_Ortega", domain: "en.wikipedia.org" }
+  const typo = { ...academy, title: "Five facts about Jenna Ortgea", snippet: "Jenna Ortega plays Wednesday Addams in the Netflix series and is the subject of this feature." }
+  const noisy = { ...typo, url: "https://example.com/story", domain: "example.com" }
+  const tempting = { ...typo, url: "https://example.org/report", domain: "example.org" }
+  assert.equal(publicLookupReadOrder(intent.publicLookup, [typo, noisy, tempting, reference], 3)[1], reference)
+  const reading = resolvePublicLookup(intent.publicLookup, [typo, reference])
+  assert.equal(reading.spelling, "Jenna Ortega")
+  assert.deepEqual(reading.sources, [reference, typo])
+  assert.match(finalizeFreshAnswer("Jenna Ortgea is an actor [1].", intent, [typo, reference]), /Possible match — Jenna Ortega/u)
+  assert.equal(resolvePublicLookup(intent.publicLookup, [typo, noisy]).spelling, "Jenna Ortega")
+})
+await check("a genuine name supported by independent body text wins over a similar spelling", () => {
+  const intent = classifyFreshness("Leila Sarynova", NOW)
+  const genuine = { ...ortega, title: "Leila Sarynova", snippet: "Leila Sarynova is a stage director featured in the theatre's repertoire for this season." }
+  const other = { ...academy, title: "Leila Sarynowa", snippet: "Leila Sarynowa is a film actor described in the archives of an unrelated production." }
+  const records = [
+    genuine,
+    { ...genuine, domain: "theatre.example.org", url: "https://theatre.example.org/bio/leila" },
+    other,
+    { ...other, domain: "film.example.com", url: "https://film.example.com/bio/leila" },
+  ]
+  const result = resolvePublicLookup(intent.publicLookup, records)
+  assert.equal(result.spelling, undefined)
+  assert.deepEqual(result.sources, records.slice(0, 2))
+})
+const birthBio = { ...ortega, title: "Мира Кеннеди", snippet: "Mira Kennedy was born in Aktobe, Kazakhstan. She performed at a festival in Aktau and now lives near the Caspian Sea." }
+await check("a city elsewhere on a read page does not verify a birthplace", () => {
+  const question = "Кто такая Мира Кеннеди?"
+  const intent = classifyFreshness(question, NOW)
+  const mistaken = "Мира Кеннеди родилась 4 мая 1994 г. в Актау [1]."
+  const sources = [{ ...birthBio, snippet: "Мира Кеннеди родилась 4 мая 1994 года в Актобе. Артистка впервые выступила в Актау." }]
+  assert.doesNotMatch(finalizeFreshAnswer(mistaken, intent, sources, sources, { question }), /родилась|в Актау/u)
+  assert.match(finalizeFreshAnswer("Мира Кеннеди родилась в Актобе [1].", intent, [birthBio]), /родилась в Актобе/u)
+})
+await check("explicit birthplace queries require a place supported by the read page", () => {
+  for (const question of ["Где родилась Мира Кеннеди?", "Where was Mira Kennedy born?", "Мира Кеннеди қайда туған?"]) {
+    const intent = classifyFreshness(question, NOW)
+    assert.equal(intent.publicLookup?.detail, "birthplace")
+    assert.equal(shouldUseWeb(question, { research: false }), true)
+  }
+  const intent = classifyFreshness("Мира Кеннеди қайда туған?", NOW)
+  assert.match(finalizeFreshAnswer("Мира Кеннеди Ақтөбеде дүниеге келген [1].", intent, [birthBio]), /Ақтөбеде дүниеге келген/u)
+  assert.doesNotMatch(finalizeFreshAnswer("Мира Кеннеди Ақтауда дүниеге келген [1].", intent, [birthBio]), /Ақтауда/u)
+})
+await check("Kazakh question framing controls the reply even when a name is shared across languages", () => {
+  const question = "Мира Кеннеди деген кім?"
+  assert.equal(classifyFreshness("Кто такой Абай Құнанбайұлы?", NOW).language, "ru")
+  const intent = classifyFreshness(question, NOW)
+  assert.equal(intent.language, "kk")
+  const source = { ...birthBio, snippet: "Mira Kennedy is a singer who performed at a music festival featured in this biographical record." }
+  assert.doesNotMatch(finalizeFreshAnswer("Мира Кеннеди — певица, известна выступлениями [1].", intent, [source]), /певица|известна/u)
+  assert.match(finalizeFreshAnswer("Мира Кеннеди — өнерімен танымал әнші [1].", intent, [source]), /танымал әнші/u)
 })
 await check("public namesakes stay separate and keep distinct citation indexes", () => {
   const intent = classifyFreshness("Who is Daniel Song?", NOW)
