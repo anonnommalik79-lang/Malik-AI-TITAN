@@ -52,6 +52,7 @@ import { attributionKind, attributionSystemInstruction, attributionUnavailable, 
 import { currentModelQueries, currentModelSubjects, currentResearchDate, currentSourcePriority, mentionedCurrentModels, needsCurrentEvidence, officialProductQuery } from "@/lib/ai/current-evidence"
 import { normalizeWebSearchQuery, eventSearchTitle, localRoleQuery, birthCohortDataQuery } from "@/lib/ai/web-search-query"
 import { fetchResearchResponse } from "@/lib/malik-research/bounded-fetch"
+import { coordinateMapAnswer } from "@/lib/generative-ui/coordinate-map-visual"
 import { functionVisualSuffix } from "@/lib/generative-ui/function-visual"
 import { buildMalikResponseSystemPrompt, cleanModelText } from "@/lib/ai/response-intelligence"
 import { analyzeMalikBrainV1, buildMalikBrainSystemInstruction } from "@/lib/ai/brain-v1"
@@ -1295,6 +1296,13 @@ export async function malikGodAnswer(
       sources: [],
       attempts: [],
     }
+  }
+
+  const mapAnswer = format || fusionActive || body?.attachments?.length ? "" : coordinateMapAnswer(requestPrompt)
+  if (mapAnswer) {
+    activity?.status("Карта из ваших координат, без внешних инструментов")
+    return { content: mapAnswer, provider: "local-smart", model: "coordinate-map",
+      selectedModelId: selection?.modelId, usedWeb: false, sources: [], attempts: [] }
   }
 
   const requestedConnected = !serverConnected && connectorIds.length

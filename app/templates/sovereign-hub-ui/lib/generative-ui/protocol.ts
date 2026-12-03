@@ -15,6 +15,8 @@
  * the same parts, so a new kind of answer needs no new code.
  */
 
+import type { CoordinateMapPoint } from "./coordinate-map"
+
 export const UI_FENCE = "malik-ui"
 export const UI_VERSION = 1
 
@@ -71,12 +73,13 @@ export type DrawingShape =
   | { kind: "polyline"; points: number[][]; stroke: string; fill: string; closed: boolean }
   | { kind: "text"; x: number; y: number; text: string; size: number; fill: string; align: "start" | "middle" | "end" }
 export type DrawingBlock = Base & { type: "drawing"; title?: string; description: string; width: number; height: number; shapes: DrawingShape[] }
+export type CoordinateMapBlock = Base & { type: "coordinate-map"; title: string; language: "ru" | "kk" | "en"; points: CoordinateMapPoint[] }
 export type StatusBlock = Base & { type: "status"; items: Array<{ label: string; detail?: string; state: "done" | "running" | "pending" | "failed" }> }
 
 export type Block =
   | HeadingBlock | TextBlock | ListBlock | QuoteBlock | CalloutBlock | DividerBlock | BadgeBlock
   | ImageBlock | GalleryBlock | MetricBlock | ProgressBlock | CodeBlock | FileBlock | CitationBlock
-  | TableBlock | ChartBlock | TimelineBlock | FlowBlock | TreeBlock | ControlBlock | DrawingBlock | StatusBlock
+  | TableBlock | ChartBlock | TimelineBlock | FlowBlock | TreeBlock | ControlBlock | DrawingBlock | StatusBlock | CoordinateMapBlock
   | (Base & { type: "card"; title?: Value; eyebrow?: string; body?: Value; image?: ImageRef; badge?: string; footer?: string; variant?: "plain" | "outline" | "hero" | "emphasis" | "numbered"; number?: string; href?: string; items?: Block[] })
   | (Base & { type: "row"; items: Block[] })
   | (Base & { type: "grid"; columns?: 1 | 2 | 3 | 4; items: Block[] })
@@ -98,7 +101,7 @@ export type UiDocument = {
 
 export const BLOCK_TYPES: readonly BlockType[] = [
   "heading", "text", "list", "quote", "callout", "divider", "badge", "image", "gallery", "metric", "progress", "code", "file", "citation",
-  "table", "chart", "timeline", "flow", "tree", "control", "drawing", "status", "card", "row", "grid", "stack", "section", "tabs", "accordion",
+  "table", "chart", "timeline", "flow", "tree", "control", "drawing", "status", "coordinate-map", "card", "row", "grid", "stack", "section", "tabs", "accordion",
 ]
 
 /** Limits that keep one answer light enough to render on a phone. */

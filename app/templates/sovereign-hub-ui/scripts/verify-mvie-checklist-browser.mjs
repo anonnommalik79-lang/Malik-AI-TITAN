@@ -189,6 +189,30 @@ try {
     await turn(0).screenshot({ path: resolve(process.env.MVIE_CHECKLIST_QA_OUTPUT, "mvie-interactive-coefficient.png") })
   }
   console.log("PASS real coefficient slider changes a computed graph and persists after reload")
+  const { coordinateMapAnswer } = workTestLoader()("lib/generative-ui/coordinate-map-visual.ts")
+  const mapQuestion = "Построй карту по координатам:\nТочка А: 43.2389, 76.8897\nТочка Б: 51.1694, 71.4491\nТочка В: 42.3170, 69.5900"
+  await render([[coordinateMapAnswer(mapQuestion), mapQuestion, "coordinate-map-turn"]])
+  const map = turn(0).locator("figure.mgu-coordinate-map")
+  await map.waitFor()
+  assert.equal(await map.locator("[data-coordinate-marker]").count(), 3)
+  assert.match(await map.getByRole("list", { name: "Точки на карте" }).textContent(), /43.2389, 76.8897/)
+  const point = map.getByRole("button", { name: /Точка А/ })
+  await point.click()
+  assert.equal(await point.getAttribute("aria-pressed"), "true")
+  assert.equal(await map.locator("[data-coordinate-marker='1']").evaluate(node => node.classList.contains("is-active")), true)
+  await map.getByRole("button", { name: "Увеличить карту" }).click()
+  await map.getByText("2×", { exact: true }).waitFor()
+  await map.getByRole("button", { name: "Показать все точки" }).click()
+  assert.equal(await map.locator("[data-coordinate-marker]").count(), 3)
+  for (const width of [320, 375, 390, 430, 768, 1440]) {
+    await page.setViewportSize({ width, height: 820 })
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `map exceeds ${width}px`)
+  }
+  if (process.env.MVIE_CHECKLIST_QA_OUTPUT) {
+    await page.setViewportSize({ width: 390, height: 820 })
+    await map.screenshot({ path: resolve(process.env.MVIE_CHECKLIST_QA_OUTPUT, "mvie-coordinate-map-mobile.png") })
+  }
+  console.log("PASS local coordinate map renders user-provided points, selection, zoom and fit at six widths")
   assert.deepEqual(browserErrors, [])
   console.log("PASS real chat Markdown → checklist; reactive sibling; keyboard and full-row touch; restore and isolation; unsupported controls unchanged; 320/375/390/430/768/1440")
 } finally {
