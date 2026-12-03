@@ -23,8 +23,8 @@ const BASE = (process.env.MALIK_QA_BASE_URL || "http://localhost:3017").replace(
 const OUT = process.env.MALIK_QA_OUTPUT || ""
 const ONLY = process.env.MALIK_QA_ONLY || ""
 const TEST_FLASH_PHOTO = process.env.MALIK_QA_FLASH_PHOTO === "1"
-if (TEST_FLASH_PHOTO && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(BASE).hostname)) {
-  throw new Error("The Flash photo fixture must use a loopback dashboard.")
+if ((TEST_FLASH_PHOTO || process.env.MALIK_QA_TEXT_EXCERPT === "1") && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(BASE).hostname)) {
+  throw new Error("The attachment fixtures must use a loopback dashboard.")
 }
 
 // ---- answers ---------------------------------------------------------------
@@ -861,6 +861,35 @@ for (const width of WIDTHS) {
       }
     }
     assert.equal(await page.evaluate(() => window.__qa.requests), 2)
+  })
+
+  if (process.env.MALIK_QA_TEXT_EXCERPT === "1") await check("OMEGA oversized text keeps the beginning, end and a notice in both composers", width, async (page) => {
+    const bookendBytes = Buffer.from("ЗАГОЛОВОК-OMEGA\n" + "т".repeat(650_000) + "\nКОНЕЦ-OMEGA-702")
+    for (const [surface, name, answer] of [
+      [".thome-welcome", "omega-long-home.txt", "Начальный файл получен."],
+      [".malik-active-chat-shell", "omega-long-thread.txt", "Следующее вложение получено."],
+    ]) {
+      await page.locator(surface + ' input[type="file"][multiple]').last().setInputFiles({ name, mimeType: "text/plain", buffer: bookendBytes })
+      await page.getByText(name, { exact: true }).first().waitFor()
+      const hasNotice = await page.getByText(/В длинных файлах сохранены начало и конец/).first().isVisible()
+      await send(page, "Какой маркер в конце приложенного файла?", { chunks: [answer] })
+      await assistant(page).getByText(answer, { exact: true }).waitFor()
+      await waitIdle(page)
+      const item = await page.evaluate(fileName => window.__qa.lastRequest.attachments?.find(file => file.name === fileName), name)
+      assert.ok(item?.text?.includes("ЗАГОЛОВОК-OMEGA"), `${surface}: keep the first section`)
+      assert.ok(item.text.endsWith("КОНЕЦ-OMEGA-702"), `${surface}: preserve the actual end, not just a prefix`)
+      assert.match(item.text, /середина файла не включена/)
+      assert.match(item.text, /Ограничение вложения/)
+      assert.ok(item.text.length <= 600_000, "request budget stays bounded")
+      assert.equal(hasNotice, true, "the user can see that the file is partial before sending")
+    }
+    await page.waitForFunction(() => {
+      const raw = localStorage.getItem("malik_dashboard_state_v3")
+      const parsed = raw ? JSON.parse(raw) : {}
+      const saved = parsed.chats?.flatMap(chat => chat.messages || []).flatMap(message => message.attachments || [])
+        .find(attachment => attachment.name === "omega-long-thread.txt")
+      return saved?.text?.endsWith("КОНЕЦ-OMEGA-702") && saved.text.length <= 180_000
+    })
   })
 
   await check("Olympus: file selection submits the actual attachment", width, async (page) => {

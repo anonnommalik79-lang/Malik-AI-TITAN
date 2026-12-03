@@ -34,6 +34,7 @@ import type { ChatAttachment } from "../chat-view"
 import type { AiModeId } from "../power-registry"
 import { VoiceWaveIcon } from "@/components/voice/VoiceWaveIcon"
 import { prepareChatUploadImage } from "@/lib/media/client-image-normalize"
+import { CHAT_TEXT_EXCERPT_NOTICE, fitChatAttachmentText } from "@/lib/media/chat-text-excerpt"
 import { ChatDrawingPad } from "../ChatDrawingPad"
 import { ChatLibraryPicker } from "../ChatLibraryPicker"
 import { ChatImageCreator, type ChatImageResolution } from "../ChatImageCreator"
@@ -52,7 +53,6 @@ const HOME_VIDEO_FRAME_COUNT = 6
 const HOME_VIDEO_LONG_EDGE = 960
 const MAX_HOME_BINARY_BYTES = 10 * 1024 * 1024
 const MAX_HOME_TEXT_BYTES = 12 * 1024 * 1024
-const MAX_HOME_TEXT_CHARS = 600_000
 
 const HOME_TEXT_EXTENSIONS = new Set([
   "txt", "md", "mdx", "csv", "tsv", "json", "jsonl", "yaml", "yml", "xml", "html", "htm", "css",
@@ -308,13 +308,15 @@ async function homeFileToAttachment(file: File, preservePhoto: boolean): Promise
     if (file.size > MAX_HOME_TEXT_BYTES) {
       throw new Error(`${file.name}: слишком большой текстовый файл. Максимум 12 MB.`)
     }
+    const { text, excerpted } = fitChatAttachmentText(await file.text())
     return {
       id: attachmentId(),
       name: file.name || "document.txt",
       mime,
       size: file.size,
       kind: HOME_CODE_EXTENSIONS.has(ext) ? "code" : "file",
-      text: (await file.text()).slice(0, MAX_HOME_TEXT_CHARS),
+      text,
+      textExcerpt: excerpted || undefined,
     }
   }
 
@@ -795,6 +797,7 @@ function HomeComposer({
         </div>
       ) : null}
       {notice ? <div className="thome-connector mct-notice" role="status" data-composer-notice>{notice}</div> : null}
+      {attachments.some(item => item.textExcerpt) ? <p className="thome-connector mct-notice" role="status">{CHAT_TEXT_EXCERPT_NOTICE}</p> : null}
 
       {attachments.length || attachmentError ? (
         <div className="thome-attachments" aria-live="polite">

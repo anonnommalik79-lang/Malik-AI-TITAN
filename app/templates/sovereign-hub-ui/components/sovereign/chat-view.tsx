@@ -79,6 +79,7 @@ import { VoiceWaveIcon } from "@/components/voice/VoiceWaveIcon"
 import { isExplicitImageEditRequest, isExplicitImageGenerationRequest } from "@/lib/ai/image-intent"
 import { isDataSvgUrl, isImageLikeUrl, isRealVideoUrl, readInlineVideoResult } from "@/lib/media/media-url"
 import { prepareChatUploadImage } from "@/lib/media/client-image-normalize"
+import { CHAT_TEXT_EXCERPT_NOTICE, fitChatAttachmentText } from "@/lib/media/chat-text-excerpt"
 import { isStoredGeneratedImageUrl, resolveGeneratedImageUrl } from "@/lib/media/client-generated-image-store"
 import { queueMalikImageLineage } from "@/lib/media/image-history"
 import { MALIK_IMAGE_EDITOR_REQUEST_EVENT, type MalikImageEditorRequest } from "@/lib/media/image-editor-events"
@@ -221,6 +222,7 @@ export interface ChatAttachment {
   kind: "image" | "video" | "audio" | "file" | "code" | "url"
   base64?: string
   text?: string
+  textExcerpt?: boolean
   url?: string
   /** Cached first frame for an uploaded video; not the full video bytes. */
   posterUrl?: string
@@ -292,7 +294,6 @@ const MAX_VIDEO_DURATION_SECONDS = 10
 const VIDEO_ANALYSIS_FRAME_COUNT = 6
 const VIDEO_ANALYSIS_LONG_EDGE = 640
 const MAX_TEXT_FILE_SIZE = 12 * 1024 * 1024
-const MAX_INLINE_TEXT_CHARS = 600_000
 const TEXT_UPLOAD_EXTENSIONS = new Set([
   "txt", "md", "mdx", "csv", "tsv", "json", "jsonl", "yaml", "yml", "xml", "html", "htm", "css",
   "js", "jsx", "ts", "tsx", "mjs", "cjs", "py", "java", "kt", "go", "rs", "rb", "php", "swift",
@@ -470,7 +471,7 @@ async function fileToAttachment(file: File, preservePhoto = false): Promise<Chat
     if (file.size > MAX_TEXT_FILE_SIZE) {
       throw new Error(`Файл слишком большой: ${file.name}. Лимит 12MB для текстового файла.`)
     }
-    const text = (await file.text()).slice(0, MAX_INLINE_TEXT_CHARS)
+    const { text, excerpted } = fitChatAttachmentText(await file.text())
     return {
       id: crypto.randomUUID(),
       name: file.name,
@@ -478,6 +479,7 @@ async function fileToAttachment(file: File, preservePhoto = false): Promise<Chat
       size: file.size,
       kind: CODE_UPLOAD_EXTENSIONS.has(ext) ? "code" : "file",
       text,
+      textExcerpt: excerpted || undefined,
     }
   }
 
@@ -3302,6 +3304,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
               <button type="button" onClick={() => setComposerNotice("")} className="rounded-md p-0.5 text-zinc-500 hover:bg-white/10 hover:text-white" aria-label="Скрыть сообщение"><X className="h-3.5 w-3.5" /></button>
             </div>
           ) : null}
+          {attachments.some(item => item.textExcerpt) ? <p className="mb-2 px-2 text-xs text-zinc-300" role="status">{CHAT_TEXT_EXCERPT_NOTICE}</p> : null}
           {researchMode !== "off" ? (
             <ResearchChip mode={researchMode} onClear={() => { setResearchMode("off"); focusComposerEnd() }} className="mct-phone-only mb-2" />
           ) : null}

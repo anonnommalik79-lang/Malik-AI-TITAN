@@ -36,9 +36,9 @@
     "20": "BLOCKED"
   },
   "nextActions": [
-    "Verify CI for the original Flash upload fix.",
-    "Trace text file truncation and whether the user/model see that only a prefix was read.",
-    "Keep live Flash/MAX acceptance blocked until a permitted test account and deployment are available."
+    "Verify CI and guarded merge for the long text attachment excerpt candidate.",
+    "Audit file formats. Review deterministic DOCX/XLSX/PDF extraction with real fixture files; document missing OCR without claiming support.",
+    "Keep production gates blocked until an isolated Flash/MAX test identity and deployment are permitted."
   ],
   "publication": {
     "mergeVerified": true,
@@ -65,13 +65,22 @@
       "passed": 16,
       "total": 16
     },
-    "providerMode": "offline-fixtures"
+    "providerMode": "offline-fixtures",
+    "textExcerptUnit": {
+      "passed": 28,
+      "total": 28
+    }
   },
   "integratedBatches": [
     {
       "pr": 227,
       "commit": "9ea3c9d58b0ff228e3aa291db228d8fb95d98316",
       "prChecksPassed": 6
+    },
+    {
+      "pr": 228,
+      "commit": "ad954432f972b686a305fe7ccc2013e41321bf4f",
+      "prChecksPassed": 7
     }
   ]
 }

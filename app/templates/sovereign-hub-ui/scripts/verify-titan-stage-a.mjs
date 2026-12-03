@@ -15,6 +15,7 @@ import fs from "node:fs"
 const completion = await import("../lib/ai/answer-completion.ts")
 const overlap = await import("../lib/ai/continuation-overlap.ts")
 const documents = await import("../lib/ai/document-context.ts")
+const chatText = await import("../lib/media/chat-text-excerpt.ts")
 const followups = await import("../lib/ai/chat-followups.ts")
 const recovery = await import("../lib/ai/chat-stream-recovery.ts")
 
@@ -193,6 +194,27 @@ await check("everything that fits is passed unchanged, with labels", () => {
   const result = documents.fitDocumentContext([{ label: "a.txt", text: "Альфа" }, { label: "b.txt", text: "Бета" }], "Сравни", 10_000)
   assert.equal(result.truncated, false)
   assert.equal(result.text, "[a.txt]\nАльфа\n\n[b.txt]\nБета")
+})
+
+await check("chat upload and reloaded history keep file bookends, an honest gap, and valid Unicode", () => {
+  assert.deepEqual(chatText.fitChatAttachmentText("не менять 𐐷"), { text: "не менять 𐐷", excerpted: false })
+  const original = "НАЧАЛО ДЛИННОГО ФАЙЛА\n" + "🙂".repeat(330_000) + "\nAUTHENTIC-TAIL-OMEGA-702"
+  const upload = chatText.fitChatAttachmentText(original)
+  const saved = chatText.fitChatAttachmentText(upload.text, chatText.MAX_CHAT_HISTORY_TEXT_CHARS)
+  for (const [sample, cap] of [[upload, 600_000], [saved, 180_000]]) {
+    assert.equal(sample.excerpted, true)
+    assert.ok(sample.text.length <= cap)
+    assert.match(sample.text, /Ограничение вложения/)
+    assert.match(sample.text, /середина файла не включена/)
+    assert.ok(sample.text.includes("НАЧАЛО ДЛИННОГО ФАЙЛА"))
+    assert.ok(sample.text.endsWith("AUTHENTIC-TAIL-OMEGA-702"))
+    assert.equal(Buffer.from(sample.text, "utf8").toString("utf8"), sample.text, "clip boundaries do not split surrogate pairs")
+    const context = documents.fitDocumentContext([{ label: "long.txt", text: sample.text }], "Найди AUTHENTIC-TAIL-OMEGA-702", 35_000)
+    assert.match(context.text, /Ограничение вложения/)
+    assert.ok(context.text.includes("AUTHENTIC-TAIL-OMEGA-702"))
+    assert.doesNotMatch(context.text, /не относящихся к вопросу/)
+  }
+  assert.equal(chatText.fitChatAttachmentText(saved.text, 180_000).text, saved.text)
 })
 
 await check("«Сравни два больших документа»: both are present, each with its start and end", () => {
