@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Check, CheckCircle2, Co
 import { evaluate, type ExprValue } from "@/lib/generative-ui/expr"
 import { rawFallbackText, resolveValue, uiToText } from "@/lib/generative-ui/fallback"
 import { parsePartialUi } from "@/lib/generative-ui/partial"
+import { routeUiLayout } from "@/lib/generative-ui/router"
 import { UI_LIMITS, type Block, type ChartBlock, type ControlBlock, type DataOrigin, type Format, type ImageRef, type TableBlock, type UiDocument, type Value } from "@/lib/generative-ui/protocol"
 import { validateUi, type UiCheck, type UiValidationOptions } from "@/lib/generative-ui/validate"
 import { layoutGraph } from "@/lib/visual/graph-layout"
@@ -13,8 +14,9 @@ import { reportReferenceImageFailure, subscribeReferenceImages } from "@/lib/med
 import { isSafeVisualUrl, type MalikVisualImage } from "@/lib/media/reference-catalog"
 import { suppressesConversationPhotos, type ReferenceVisualPlan } from "@/lib/ai/reference-visual-policy"
 import { citationName, hostOf, safeHttps, type MalikCitation } from "@/lib/ai/citation-names"
+import { MalikAnswerChecklist } from "../MalikAnswerChecklist"
 import { ChartView, pieSlices } from "../visual-engine/VisualChart"
-import { SERIES_COLORS, VisualBoundary, blockHash, useVisualField } from "../visual-engine/shared"
+import { SERIES_COLORS, VisualBoundary, useVisualField } from "../visual-engine/shared"
 import "../visual-engine/visual-engine.css"
 import "./generative-ui.css"
 
@@ -32,8 +34,8 @@ import "./generative-ui.css"
  */
 
 type Scope = Record<string, ExprValue>
-type Ctx = { scope: Scope; set: (key: string, value: ExprValue) => void; sources: readonly MalikCitation[]; uid: string }
-const UiContext = createContext<Ctx>({ scope: {}, set: () => {}, sources: [], uid: "ui" })
+type Ctx = { scope: Scope; set: (key: string, value: ExprValue) => void; sources: readonly MalikCitation[]; uid: string; trackTasks: boolean }
+const UiContext = createContext<Ctx>({ scope: {}, set: () => {}, sources: [], uid: "ui", trackTasks: false })
 const NO_SOURCES: readonly MalikCitation[] = []
 
 type Props = {
@@ -44,6 +46,7 @@ type Props = {
   streaming?: boolean
   sources?: readonly MalikCitation[]
   userText?: string
+  allowReferencePhotos?: boolean
   /** Per-message key: control positions survive a reload. */
   stateKey?: string
   /** How Markdown text is drawn (tables, lists) when a composition falls back to text. */
@@ -65,12 +68,13 @@ function readUi(raw: string, closed: boolean, options: UiValidationOptions): Rea
   }
 }
 
-export function MalikGenerativeUi({ raw, closed, streaming = false, sources = NO_SOURCES, userText, stateKey, renderMarkdown }: Props) {
+export function MalikGenerativeUi({ raw, closed, streaming = false, sources = NO_SOURCES, userText, allowReferencePhotos, stateKey, renderMarkdown }: Props) {
   const read = useMemo(() => readUi(raw, closed, {
     sources,
     userText,
-    allowImages: !userText || !suppressesConversationPhotos(userText),
-  }), [raw, closed, sources, userText])
+    allowImages: allowReferencePhotos !== false && (!userText || !suppressesConversationPhotos(userText)),
+  }), [raw, closed, sources, userText, allowReferencePhotos])
+  const layout = useMemo(() => userText ? routeUiLayout(userText).layout : "plain", [userText])
   const text = (markdown: string) => renderMarkdown ? renderMarkdown(markdown) : markdown.split(/\n{2,}/u).map((part, index) => <p key={index}>{part}</p>)
   if (!read.doc) {
     if (!closed) return streaming ? <section className="mgu" data-malik-ui="pending" aria-busy="true"><UiSkeleton type={read.pendingType} /></section> : null
@@ -79,26 +83,27 @@ export function MalikGenerativeUi({ raw, closed, streaming = false, sources = NO
   }
   const doc = read.doc
   return <VisualBoundary fallback={<UiFallback>{text(uiToText(doc))}</UiFallback>}>
-    <UiRoot doc={doc} sources={sources} stateKey={stateKey} pending={!closed && streaming ? read.pendingType || "text" : undefined} cut={!closed && !streaming} fixes={read.fixes.length} issues={read.issues.length} />
+    <UiRoot doc={doc} sources={sources} stateKey={stateKey} trackTasks={closed && (layout === "plan" || layout === "checklist")} pending={!closed && streaming ? read.pendingType || "text" : undefined} cut={!closed && !streaming} fixes={read.fixes.length} issues={read.issues.length} />
   </VisualBoundary>
 }
 
 const isPlainObject = (value: unknown): value is Record<string, unknown> | null => value === null || (typeof value === "object" && !Array.isArray(value))
 
-function UiRoot({ doc, sources, stateKey, pending, cut, fixes, issues }: { doc: UiDocument; sources: readonly MalikCitation[]; stateKey?: string; pending?: string; cut: boolean; fixes: number; issues: number }) {
+function UiRoot({ doc, sources, stateKey, trackTasks, pending, cut, fixes, issues }: { doc: UiDocument; sources: readonly MalikCitation[]; stateKey?: string; trackTasks: boolean; pending?: string; cut: boolean; fixes: number; issues: number }) {
   const initialJson = JSON.stringify(doc.state || {})
-  const storeKey = stateKey ? `ui:${stateKey}` : `ui-anon:${blockHash(initialJson + doc.blocks.length)}`
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "")
+  // Unsaved answers do not share control state just because their defaults match.
+  const storeKey = stateKey ? `ui:${stateKey}` : `ui-anon:${uid}`
   const [stored, setStored] = useVisualField<Record<string, unknown> | null>(storeKey, Boolean(stateKey), "state", null, isPlainObject)
   const scope = useMemo(() => {
     const initial = JSON.parse(initialJson) as Scope
     const merged: Scope = { ...initial }
     // A restored value counts only for a variable that still exists, with the same type.
-    if (stored) for (const [key, value] of Object.entries(stored)) if (key in initial && typeof value === typeof initial[key]) merged[key] = value as ExprValue
+    if (stored) for (const [key, value] of Object.entries(stored)) if (Object.hasOwn(initial, key) && typeof value === typeof initial[key]) merged[key] = value as ExprValue
     return merged
   }, [initialJson, stored])
   const set = useCallback((key: string, value: ExprValue) => setStored({ ...scope, [key]: value }), [scope, setStored])
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "")
-  const ctx = useMemo<Ctx>(() => ({ scope, set, sources, uid }), [scope, set, sources, uid])
+  const ctx = useMemo<Ctx>(() => ({ scope, set, sources, uid, trackTasks }), [scope, set, sources, uid, trackTasks])
   return <section className="mgu" data-malik-ui={pending ? "streaming" : "ready"} data-preserve-brand-color="true" data-ui-fixes={fixes} data-ui-issues={issues} aria-label={doc.title || "Визуальный ответ"} aria-busy={pending ? true : undefined}>
     <UiContext.Provider value={ctx}><UiBlocks blocks={doc.blocks} /></UiContext.Provider>
     {pending ? <UiSkeleton type={pending} /> : null}
@@ -365,10 +370,33 @@ function UiPhoto({ image, aspect, inCard = false }: { image: ImageRef; aspect: "
 
 /* ----------------------------------------------------------------- cards */
 
+function checklistControls(items: readonly Block[] | undefined, scope: Scope): ControlBlock[] {
+  if (!items || items.length < 2 || items.length > 12) return []
+  const distinct = new Set<string>()
+  const controls: ControlBlock[] = []
+  for (const item of items) {
+    if (item.type !== "control" || item.kind !== "toggle" || item.when ||
+      !Object.hasOwn(scope, item.bind) || typeof scope[item.bind] !== "boolean" || distinct.has(item.bind)) return []
+    distinct.add(item.bind)
+    controls.push(item)
+  }
+  return controls
+}
+
+function UiChecklist({ items, label }: { items: readonly ControlBlock[]; label?: string }) {
+  const { scope, set } = useContext(UiContext)
+  const values = items.map(item => scope[item.bind] === true)
+  return <MalikAnswerChecklist title={label || "Список задач"}
+    items={items.map((item, index) => ({ label: item.label, checked: values[index] }))}
+    controlled={{ values, toggle: index => set(items[index].bind, !values[index]) }} />
+}
+
 function UiCard({ block }: { block: Extract<Block, { type: "card" }> }) {
   const title = asText(useValue(block.title))
   const body = asText(useValue(block.body))
   const variant = block.variant || "plain"
+  const { scope, trackTasks } = useContext(UiContext)
+  const tasks = trackTasks ? checklistControls(block.items, scope) : []
   const href = block.href ? safeHttps(block.href) : ""
   return <article className={`mgu-card is-${variant}${block.image ? " has-image" : ""}`}>
     {block.image ? <UiPhoto image={block.image} aspect={variant === "hero" ? "banner" : "wide"} inCard /> : null}
@@ -380,7 +408,7 @@ function UiCard({ block }: { block: Extract<Block, { type: "card" }> }) {
       {block.eyebrow ? <p className="mgu-eyebrow">{block.eyebrow}</p> : null}
       {title ? <h4 className="mgu-card__title">{href ? <a href={href} target="_blank" rel="noopener noreferrer nofollow">{title}<ExternalLink aria-hidden="true" /></a> : <RichText text={title} />}</h4> : null}
       {body ? <p className="mgu-card__text"><RichText text={body} /></p> : null}
-      {block.items?.length ? <div className="mgu-card__items"><UiBlocks blocks={block.items} /></div> : null}
+      {tasks.length ? <UiChecklist items={tasks} label={title} /> : block.items?.length ? <div className="mgu-card__items"><UiBlocks blocks={block.items} /></div> : null}
       {block.footer ? <p className="mgu-card__footer">{block.footer}</p> : null}
     </div>
   </article>
