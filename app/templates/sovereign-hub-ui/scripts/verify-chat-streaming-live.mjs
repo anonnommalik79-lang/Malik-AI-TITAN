@@ -624,10 +624,16 @@ for (const width of WIDTHS) {
     const figure = assistant(page).locator("[data-malik-screenshot-tutorial]")
     const mark = figure.locator('[data-malik-screenshot-box="1"]')
     const assertAligned = async () => {
-      const box = await mark.boundingBox(), image = await figure.locator("img").boundingBox()
-      assert.ok(box && image)
-      assert.ok(Math.abs(box.x - image.x - .1 * image.width) < 1)
-      assert.ok(Math.abs(box.y - image.y - .15 * image.height) < 1)
+      // Read both rectangles in one layout to avoid comparing different frames
+      // of the desktop/mobile answer-entry animation.
+      const bounds = await figure.evaluate(parent => {
+        const box = parent.querySelector('[data-malik-screenshot-box="1"]')?.getBoundingClientRect()
+        const image = parent.querySelector("img")?.getBoundingClientRect()
+        return box && image ? { dx: box.x - image.x, dy: box.y - image.y, width: image.width, height: image.height } : null
+      })
+      assert.ok(bounds)
+      assert.ok(Math.abs(bounds.dx - .1 * bounds.width) < 1, JSON.stringify(bounds))
+      assert.ok(Math.abs(bounds.dy - .15 * bounds.height) < 1, JSON.stringify(bounds))
     }
     await mark.waitFor()
     await assertAligned()
