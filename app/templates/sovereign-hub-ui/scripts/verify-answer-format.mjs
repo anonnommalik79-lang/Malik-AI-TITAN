@@ -111,6 +111,7 @@ new Function("require", "module", "exports", "React", js.replace(/require\("reac
     if (name === "./SitePublish") return { isForgeSiteHtml: (code) => String(code).includes('id="malik-site"'), SitePublishButton: () => null, SitePublishStrip: () => null, useSitePublish: () => ({ state: { status: "idle" }, publish() {}, unpublish() {}, reset() {} }) }
     // Interactive Visual Engine blocks have their own suite (test:visual-engine);
     // here only their placement in the answer matters.
+    if (name === "@/lib/visual/intent") return loadPure("lib/visual/intent.ts")
     if (name === "@/lib/visual/detect") return loadPure("lib/visual/detect.ts")
     if (name === "./visual-engine/MalikVisualBlock") return {
       MalikVisualEngineBlock: ({ raw }) => React.createElement("section", { "data-test-visual-engine": JSON.parse(raw).type }),
