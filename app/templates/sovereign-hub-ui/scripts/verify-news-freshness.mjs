@@ -30,8 +30,8 @@ for (const [prompt, label] of [["Новости сегодня", "today"], ["New
 for (const prompt of ["Реши 17 * 23", "Напиши стих", "Объясни теорему Пифагора", "Напиши React компонент кнопки", "Explain CUDA", "Өлең жаз", "Переведи: latest news", "Без интернета: последние новости"]) {
   test(`ordinary task/opt-out preserved: ${prompt}`, () => assert.equal(classifyFreshness(prompt, NOW).needsSearch, false))
 }
-test("stable optics stays offline unless the user asks for search", () => {
-  for (const question of ["Что такое радуга?", "What is a rainbow?", "Кемпірқосақ деген не?"]) {
+test("stable definitions stay offline unless the user asks for search", () => {
+  for (const question of ["Что такое радуга?", "What is a rainbow?", "Кемпірқосақ деген не?", "Что такое React?", "React деген не?"]) {
     assert.equal(classifyFreshness(question, NOW).needsSearch, false, question)
   }
   assert.equal(classifyFreshness("Поищи, что такое радуга", NOW).needsSearch, true)
