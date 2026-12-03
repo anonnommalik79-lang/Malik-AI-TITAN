@@ -72,6 +72,34 @@ const graph = { version: 2, type: "graph", title: "Malik AI Architecture", dataK
 const table = { version: 2, type: "table", title: "Сравнение моделей", dataKind: "example", columns: [{ label: "Модель" }, { label: "Тип" }, { label: "Скорость", kind: "number", unit: "ток/с" }],
   rows: Array.from({ length: 12 }, (_, at) => [`M${at}`, at % 2 ? "Код" : "Чат", 160 - at * 10]), highlight: { column: 2, best: "max" } }
 
+const { VISUAL_STORAGE_PREFIX, writeVisualState } = load("lib/visual/state-storage.ts")
+
+await check("a failed visual-state write never evicts choices from other chats", () => {
+  const map = new Map([["theme", "dark"], ...Array.from({ length: 80 }, (_, index) => [VISUAL_STORAGE_PREFIX + index, "{}"])])
+  let quota = false
+  const store = {
+    get length() { return map.size },
+    key: index => [...map.keys()][index] ?? null,
+    setItem(key, value) { if (quota) throw new Error("quota"); map.set(key, value) },
+    removeItem: key => map.delete(key),
+  }
+  const before = [...map]
+  writeVisualState(store, "too-big", { state: "x".repeat(8_000) })
+  assert.deepEqual([...map], before)
+  quota = true
+  writeVisualState(store, "new", { value: 9 })
+  assert.deepEqual([...map], before)
+  quota = false
+  writeVisualState(store, "new", { value: 9 })
+  assert.equal(map.size, 81)
+  assert.equal(map.get("theme"), "dark")
+  assert.equal(map.has(VISUAL_STORAGE_PREFIX + "0"), false)
+  assert.equal(map.get(VISUAL_STORAGE_PREFIX + "new"), '{"value":9}')
+  writeVisualState(store, "1", { value: 2 })
+  assert.equal(map.size, 81)
+  assert.equal(map.get(VISUAL_STORAGE_PREFIX + "1"), '{"value":2}')
+})
+
 console.log("\nVisual Engine: contract")
 
 await check("every screenshot block validates", async () => {
