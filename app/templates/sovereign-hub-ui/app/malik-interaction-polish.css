@@ -117,6 +117,14 @@ html body :is(#malik-root .malik-dashboard-shell *, #malik-root *, body *):is(
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* Tokens also cover high-specificity :active rules. */
+  :root {
+    --malik-ui-press: 0ms;
+    --malik-ui-release: 0ms;
+    --malik-ui-menu: 0ms;
+    --malik-ui-dialog: 0ms;
+    --malik-ui-sheet: 0ms;
+  }
   html body :is(#malik-root .malik-dashboard-shell *, #malik-root *, body *):is(
     button, a[href], summary, input[type="button"], input[type="submit"], input[type="reset"],
     [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"],
