@@ -9,7 +9,7 @@ const stubs = {
   "@/lib/server/request-entitlement": "./scripts/stubs/switchable-entitlement.mjs",
   "./private-json-store": "./scripts/stubs/memory-private-json-store.mjs",
 }
-const result = spawnSync(process.execPath, ["--experimental-transform-types", "--no-warnings", "--import", "./scripts/ts-resolve.mjs", "scripts/verify-titan-stage-b.mjs"], {
+const result = spawnSync(process.execPath, ["--expose-gc", "--experimental-transform-types", "--no-warnings", "--import", "./scripts/ts-resolve.mjs", "scripts/verify-titan-stage-b.mjs"], {
   stdio: "inherit",
   env: { ...process.env, TS_RESOLVE_STUBS: JSON.stringify(stubs) },
 })
