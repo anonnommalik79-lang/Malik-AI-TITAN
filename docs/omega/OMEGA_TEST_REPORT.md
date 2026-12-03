@@ -57,3 +57,18 @@ calls, or deployments are counted here.
   for the local server. Run `MALIK_QA_FLASH_PHOTO=1 MALIK_QA_ONLY="OMEGA Flash photo"
   MALIK_QA_WIDTHS=390,1440 node scripts/verify-chat-streaming-live.mjs` from the
   web app, with the usual local Chromium settings.
+
+## Long text attachment bookends
+
+- Red at `ad95443`: a browser fixture exceeded 600,000 UTF-16 code units.
+  The first real composer sent the heading but dropped the final marker.
+- Green in Chromium at 390 and 1440 px: both real composers include the actual
+  beginning and end within the unchanged upload cap, announce that the middle
+  was omitted, and retain the end in the compact local history snapshot within
+  its separate 180,000-unit cap. No provider was called.
+- `test:titan-stage-a` equivalent: 28/28, including unchanged short text,
+  Unicode-safe clipping, a bounded history snapshot, and the final marker in
+  the context fed to the model. The server labels omitted material as a context
+  limit, not as proven irrelevant.
+- Scope: text file uploads in chat. This is not a full-file index or a claim to
+  read the unuploaded middle; other file extractors and OCR remain separate.

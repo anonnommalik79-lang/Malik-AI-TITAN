@@ -90,7 +90,7 @@ export function fairShares(lengths: number[], budget: number) {
 }
 
 function omitted(chars: number) {
-  return `[… пропущено ≈${chars.toLocaleString("ru-RU")} символов, не относящихся к вопросу …]`
+  return `[… пропущено ≈${chars.toLocaleString("ru-RU")} символов из-за лимита контекста …]`
 }
 
 /** Room one gap marker and its paragraph breaks can take; reserved per kept piece so the result never exceeds its allowance. */

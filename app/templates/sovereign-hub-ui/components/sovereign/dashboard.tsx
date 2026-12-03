@@ -9,10 +9,11 @@ import { MALIK_CLOSE_MOBILE_MENU_EVENT, MALIK_OPEN_WORK_EVENT, Sidebar } from ".
 import { MobileViewport } from "./MobileViewport"
 const ComputePanel = dynamic(() => import("./compute/ComputePanel"))
 import { WelcomeScreen } from "./welcome-screen"
+import { fitChatAttachmentText, MAX_CHAT_HISTORY_TEXT_CHARS } from "@/lib/media/chat-text-excerpt"
 import { splitPluginCommand } from "./composer-tools/model"
 import { chatAnswerNotice, isContinueRequest, stripIncompleteNote } from "@/lib/ai/answer-completion"
 import { getMalikPlugin } from "./features/plugin-registry"
-import { ChatView } from "./chat-view"
+import { ChatView, type ChatAttachment } from "./chat-view"
 import { ChatInvestorBackground } from "./ChatInvestorBackground"
 import { PerformanceGuard } from "./performance-guard"
 import { PreviewPanel } from "./preview-panel"
@@ -327,25 +328,6 @@ type ImageGenerationConfirmation = {
   prompt: string
   status: "pending" | "confirmed" | "generating" | "cancelled"
   imageSize?: ImageResolution
-}
-
-interface ChatAttachment {
-  id: string
-  name: string
-  mime: string
-  size: number
-  kind: "image" | "video" | "audio" | "file" | "code" | "url"
-  base64?: string
-  text?: string
-  url?: string
-  posterUrl?: string
-  durationSeconds?: number
-  analysisFrames?: Array<{
-    name: string
-    mime: "image/jpeg"
-    base64: string
-    timestampSeconds: number
-  }>
 }
 
 function expandVideoAnalysisAttachments(items: ChatAttachment[]): ChatAttachment[] {
@@ -1441,6 +1423,7 @@ function toStorableAttachment(item: ChatAttachment): ChatAttachment {
   const durableUrl = typeof item.url === "string" && !/^(?:blob:|data:)/i.test(item.url) ? item.url : undefined
   const posterUrl = typeof item.posterUrl === "string" && !/^(?:blob:|data:)/i.test(item.posterUrl) ? item.posterUrl : undefined
   const keepText = item.kind === "code" || item.kind === "file" || item.kind === "url"
+  const boundedText = keepText && typeof item.text === "string" ? fitChatAttachmentText(item.text, MAX_CHAT_HISTORY_TEXT_CHARS) : undefined
   return {
     id: item.id,
     name: item.name,
@@ -1449,7 +1432,8 @@ function toStorableAttachment(item: ChatAttachment): ChatAttachment {
     kind: item.kind,
     url: durableUrl,
     posterUrl,
-    text: keepText && typeof item.text === "string" ? item.text.slice(0, 180_000) : undefined,
+    text: boundedText?.text,
+    textExcerpt: boundedText && (item.textExcerpt === true || boundedText.excerpted) || undefined,
     durationSeconds: item.durationSeconds,
   }
 }
@@ -1531,6 +1515,7 @@ function reviveMessage(message: any): Message {
         const rawUrl = typeof item.url === "string" ? item.url.trim() : ""
         const rawPosterUrl = typeof item.posterUrl === "string" ? item.posterUrl.trim() : ""
         const historyUrl = (value: string) => value && !/^(?:blob:|data:)/i.test(value) ? value : undefined
+        const boundedText = typeof item.text === "string" ? fitChatAttachmentText(item.text, MAX_CHAT_HISTORY_TEXT_CHARS) : undefined
         return {
           id: String(item.id || crypto.randomUUID()),
           name: String(item.name || "attachment").slice(0, 240),
@@ -1539,7 +1524,8 @@ function reviveMessage(message: any): Message {
           kind,
           url: historyUrl(rawUrl),
           posterUrl: historyUrl(rawPosterUrl),
-          text: typeof item.text === "string" ? item.text.slice(0, 180_000) : undefined,
+          text: boundedText?.text,
+          textExcerpt: boundedText && (item.textExcerpt === true || boundedText.excerpted) || undefined,
           durationSeconds: Number.isFinite(Number(item.durationSeconds)) ? Number(item.durationSeconds) : undefined,
         }
       }).filter((item: ChatAttachment | null): item is ChatAttachment => Boolean(item))

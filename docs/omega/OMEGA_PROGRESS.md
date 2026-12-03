@@ -18,7 +18,7 @@ corresponding route and behavior still match. See the existing
 | 08 Response | NOT_STARTED | Confirm Markdown, maths, language and stop/continue behavior on the integrated build. |
 | 09 Code | NOT_STARTED | Audit concrete repository editing, validation and error-recovery paths. |
 | 10 Execution | NOT_STARTED | Check existing sandbox permission boundaries and bounded benign execution. |
-| 11 Files | TESTING | Flash original-image upload parity is covered through both browser composers; other input formats and OCR remain open. |
+| 11 Files | TESTING | Flash image parity and bounded text bookends in both composers; remaining file formats and OCR are open. |
 | 12 Artifacts | NOT_STARTED | Verify outputs by parsing files and through chat downloads. |
 | 13 Multimodal | TESTING | Verify attachment identity before inference; model understanding and real provider handoff are separate gates. |
 | 14 Science | NOT_STARTED | Benchmark bounded numerical and explanatory tasks with verified references. |
@@ -33,3 +33,5 @@ A stage label is not a completion percentage. Fixtures, live provider runs,
 browser rendering and deployment each need their own evidence.
 
 First OMEGA runtime batch: PR #227 merged to main as `9ea3c9d58b0ff228e3aa291db228d8fb95d98316` after six pull-request checks. No Render deployment.
+
+Original Flash photo intake: PR #228 landed as `ad954432f972b686a305fe7ccc2013e41321bf4f`, seven pull-request checks, no Render deployment.
