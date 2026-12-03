@@ -14,6 +14,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
+import sharp from "sharp"
 import { createRequire } from "node:module"
 
 const require = createRequire(import.meta.url)
@@ -63,6 +64,16 @@ function installFakeStream() {
     qa.requests += 1
     qa.lastRequest = JSON.parse(String(init.body || "{}"))
     const plan = qa.queue.shift() || { chunks: ["Ответ."] }
+    let flashAttachments
+    if (plan.screenshot) {
+      const file = qa.lastRequest.attachments?.find(item => item.name?.startsWith("qa-screenshot"))
+      if (!file?.id) return Promise.reject(new Error("Missing original screenshot attachment ID"))
+      const fence = String.fromCharCode(96).repeat(3)
+      const mark = { label: "Settings", box: [.1, .15, .4, .12] }
+      plan.chunks.push("\n\n" + fence + "malik-screenshot\n" +
+        JSON.stringify({ version: 1, attachmentId: file.id, marks: [mark] }) + "\n" + fence)
+      flashAttachments = [{ id: file.id, name: file.name, kind: "image", mime: file.mime, size: file.size, url: "/api/chat/flash-image/qa-fixture" }]
+    }
     const signal = init.signal
     const encoder = new TextEncoder()
     const traceId = `qa-${qa.requests}`
@@ -98,7 +109,7 @@ function installFakeStream() {
           }
           if (plan.cut) { controller.close(); return }
           const endedAt = Date.now()
-          send("done", { type: "done", tookMs: endedAt - startedAt, ...(plan.sources?.length ? { sources: plan.sources, usedWeb: true } : {}), execution: { version: 1, id: traceId, startedAt, endedAt, state: "completed", steps: [{ ...step(1, "Обработка запроса", "completed"), endedAt }, step(2, "Ответ поступает в чат", "completed")] } })
+          send("done", { type: "done", ...(flashAttachments ? { flashAttachments } : {}), tookMs: endedAt - startedAt, ...(plan.sources?.length ? { sources: plan.sources, usedWeb: true } : {}), execution: { version: 1, id: traceId, startedAt, endedAt, state: "completed", steps: [{ ...step(1, "Обработка запроса", "completed"), endedAt }, step(2, "Ответ поступает в чат", "completed")] } })
           controller.close()
         } catch (error) {
           qa.aborted += 1
@@ -208,6 +219,30 @@ async function send(page, text, plan) {
 
 const assistant = (page) => page.locator('[data-malik-message="assistant"]').last()
 const stopButton = (page) => page.locator('button[aria-label="Остановить генерацию"]')
+
+async function answerAction(page, inlineName, compactName = inlineName) {
+  const row = assistant(page)
+  const inline = row.getByRole("button", { name: inlineName, exact: true })
+  if (await inline.isVisible()) return inline
+  const trigger = row.getByRole("button", { name: "Другие действия с ответом", exact: true })
+  await trigger.scrollIntoViewIfNeeded()
+  await trigger.click()
+  return page.getByRole("group", { name: "Другие действия с ответом", exact: true })
+    .getByRole("button", { name: compactName, exact: true })
+}
+
+async function offeredRegeneration(page) {
+  const action = await answerAction(page, "Перегенерировать ответ", "Перегенерировать")
+  await action.waitFor()
+  if (await action.evaluate(el => Boolean(el.closest(".malik-answer-more-popover")))) {
+    await page.keyboard.press("Escape")
+  }
+}
+
+async function regenerate(page) {
+  await (await answerAction(page, "Перегенерировать ответ", "Перегенерировать")).click()
+}
+
 async function waitIdle(page, timeout = 60_000) {
   await page.waitForFunction(() => !document.querySelector('button[aria-label="Остановить генерацию"]'), null, { timeout })
   await page.waitForTimeout(400)
@@ -280,7 +315,7 @@ for (const width of WIDTHS) {
     assert.ok(text.replace(/\s+/g, " ").includes(SHORT.replace(/\s+/g, " ").trim()), "the whole answer stays")
     assert.equal(await stopButton(page).count(), 0, "Stop leaves when the answer is done")
     assert.ok(await assistant(page).locator('button[aria-label="Копировать ответ"]').count() >= 1, "Copy is offered")
-    assert.ok(await assistant(page).locator('button[title="Перегенерировать"]').count() >= 1, "Regenerate is offered")
+    await offeredRegeneration(page)
     await shot(page, `short-${width}`)
     return `${growth.steps} growth steps`
   })
@@ -392,7 +427,7 @@ for (const width of WIDTHS) {
     assert.match(await assistant(page).innerText(), /Остановлено/, "the answer says it was stopped")
     assert.equal(await page.evaluate(() => window.__qa.aborted), 1, "the request itself was cancelled")
     assert.equal(await page.evaluate(() => window.__qa.stops), 1, "the server is told to stop the turn")
-    assert.ok(await assistant(page).locator('button[title="Перегенерировать"]').count() >= 1, "Regenerate is offered after Stop")
+    await offeredRegeneration(page)
     await shot(page, `stopped-${width}`)
   })
 
@@ -407,7 +442,7 @@ for (const width of WIDTHS) {
     assert.equal(await row.locator(".malik-md").count(), 0, "an empty turn does not render a fake answer")
     assert.equal(await row.locator('[data-malik-answer-notice="stopped"]').count(), 1, "Stop has a visible status")
     assert.equal(await row.getByRole("button", { name: "Копировать ответ" }).count(), 0, "nothing to copy")
-    assert.equal(await row.locator('button[title="Перегенерировать"]').count(), 1, "can retry")
+    await offeredRegeneration(page)
     assert.deepEqual(await page.evaluate(() => [window.__qa.requests, window.__qa.stops, window.__qa.aborted]), [1, 1, 1])
   })
 
@@ -434,7 +469,7 @@ for (const width of WIDTHS) {
     await waitIdle(page)
   })
 
-  await check("turn: one ready payload is shown once and the journal stays available", width, async (page) => {
+  await check("turn: one ready payload is shown once in compact chat", width, async (page) => {
     await send(page, "Ответь кратко", { chunks: [SHORT], everyMs: 0, thinkMs: 750 })
     const row = assistant(page)
     await row.locator('[data-malik-live-activity="thinking"]').waitFor({ timeout: 10_000 })
@@ -446,6 +481,17 @@ for (const width of WIDTHS) {
     assert.equal(lengths.size, 1, "a complete payload is not retyped after done")
     assert.match(await row.locator(".malik-md").innerText(), /Привет/)
     assert.equal(await row.locator("[data-malik-live-activity], [data-malik-response-stages]").count(), 0, "ordinary completed reply has no waiting animation")
+    assert.equal(await row.getAttribute("data-malik-compact-answer"), "1")
+    assert.equal(await row.locator(".malik-execution__summary").count(), 0, "compact chat does not add a journal")
+  })
+
+  await check("Work: the execution journal is available on demand", width, async (page) => {
+    await page.goto(`${BASE}/dashboard?feature=work`, { waitUntil: "domcontentloaded" })
+    await page.locator("textarea:visible").first().waitFor()
+    await send(page, "Ответь кратко", { chunks: [SHORT] })
+    const row = assistant(page)
+    await row.locator(".malik-md").waitFor({ timeout: 12000 })
+    await waitIdle(page)
     const journal = row.locator(".malik-execution__summary")
     assert.equal(await journal.getAttribute("aria-expanded"), "false")
     await journal.click()
@@ -472,7 +518,7 @@ for (const width of WIDTHS) {
     assert.ok(copied.replace(/\s+/g, " ").includes("короткий ответ"), `copied: ${copied.slice(0, 80)}`)
     await page.evaluate((next) => window.__qa.queue.push(next), { chunks: words(REGENERATED), everyMs: 30, thinkMs: 300 })
     const rowsBefore = await page.locator('[data-malik-message="assistant"]').count()
-    await assistant(page).locator('button[title="Перегенерировать"]').first().click()
+    await regenerate(page)
     await page.waitForFunction(() => !!document.querySelector('button[aria-label="Остановить генерацию"]'), null, { timeout: 10_000 })
     await waitIdle(page)
     assert.equal(await page.locator('[data-malik-message="assistant"]').count(), rowsBefore, "the answer is replaced in place, not appended")
@@ -527,18 +573,18 @@ for (const width of WIDTHS) {
   await check("Olympus: regenerated answer evidence survives reload", width, async (page) => {
     const source = suffix => ({ title: `История ${suffix}`, domain: `${suffix}.example`, url: `https://${suffix}.example/report`, snippet: `История ${suffix}.` })
     await send(page, "Расскажи о городском парке", { chunks: ["Первый ответ [1]."], sources: [source("first")] })
-    await assistant(page).getByRole("button", { name: "Перегенерировать ответ" }).waitFor()
+    await waitIdle(page)
     await page.evaluate(plan => window.__qa.queue.push(plan), { chunks: ["Второй ответ [1]."], sources: [source("second")] })
-    await assistant(page).getByRole("button", { name: "Перегенерировать ответ" }).click()
+    await regenerate(page)
     await assistant(page).getByText(/Второй ответ/u).waitFor()
-    await assistant(page).getByRole("button", { name: "Предыдущая версия" }).click()
+    await (await answerAction(page, "Предыдущая версия")).click()
     assert.equal(await assistant(page).locator('.malik-md a[href="https://first.example/report"]').count(), 1)
     assert.equal(await assistant(page).locator('.malik-md a[href="https://second.example/report"]').count(), 0)
     await page.waitForFunction(() => Object.keys(localStorage).some(key => localStorage.getItem(key)?.includes("Второй ответ")))
     await page.waitForFunction(() => sessionStorage.getItem("malik-dashboard-open-chat"))
     await page.reload({ waitUntil: "domcontentloaded" })
     await assistant(page).getByText(/Второй ответ/u).waitFor()
-    await assistant(page).getByRole("button", { name: "Предыдущая версия" }).click()
+    await (await answerAction(page, "Предыдущая версия")).click()
     await assistant(page).locator('.malik-md a[href="https://first.example/report"]').waitFor()
     await shot(page, `olympus-versions-${width}`)
   })
@@ -546,7 +592,7 @@ for (const width of WIDTHS) {
   await check("Olympus: editing makes a new branch and preserves the original", width, async (page) => {
     await send(page, "Начальная формулировка", { chunks: ["Исходный ответ."] })
     const oldQuestion = page.locator('[data-malik-message="user"]').last()
-    await assistant(page).getByRole("button", { name: "Перегенерировать ответ" }).waitFor()
+    await waitIdle(page)
     await oldQuestion.hover()
     await oldQuestion.getByRole("button", { name: "Изменить сообщение и создать ветку" }).click()
     await send(page, "Формулировка в новой ветке", { chunks: ["Ответ в новой ветке."] })
@@ -565,9 +611,48 @@ for (const width of WIDTHS) {
     assert.equal(await page.locator('[data-malik-message="assistant"]').count(), 1)
   })
 
+  await check("MVIE screenshot marks survive zoom and chat reload", width, async (page) => {
+    await send(page, "Привет", { chunks: ["Привет."] })
+    await assistant(page).getByText("Привет.", { exact: true }).waitFor()
+    await waitIdle(page)
+    const screenshot = await sharp(Buffer.from('<svg width="400" height="600" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="600" fill="white"/><rect x="40" y="90" width="160" height="72" fill="navy"/><text x="55" y="128" fill="white">Settings</text></svg>')).png().toBuffer()
+    await page.route("**/api/chat/flash-image/qa-fixture", route => route.fulfill({ contentType: "image/png", body: screenshot }))
+    await page.locator('input[type="file"][multiple]').last().setInputFiles({ name: "qa-screenshot.png", mimeType: "image/png", buffer: screenshot })
+    await page.locator(".malik-composer-attachment-preview img").waitFor()
+    await send(page, "Куда здесь жать?", { chunks: ["Нажмите Settings."], screenshot: true })
+    await assistant(page).getByText("Нажмите Settings.", { exact: true }).waitFor()
+    const figure = assistant(page).locator("[data-malik-screenshot-tutorial]")
+    const mark = figure.locator('[data-malik-screenshot-box="1"]')
+    const assertAligned = async () => {
+      // Read both rectangles in one layout to avoid comparing different frames
+      // of the desktop/mobile answer-entry animation.
+      const bounds = await figure.evaluate(parent => {
+        const box = parent.querySelector('[data-malik-screenshot-box="1"]')?.getBoundingClientRect()
+        const image = parent.querySelector("img")?.getBoundingClientRect()
+        return box && image ? { dx: box.x - image.x, dy: box.y - image.y, width: image.width, height: image.height } : null
+      })
+      assert.ok(bounds)
+      assert.ok(Math.abs(bounds.dx - .1 * bounds.width) < 1, JSON.stringify(bounds))
+      assert.ok(Math.abs(bounds.dy - .15 * bounds.height) < 1, JSON.stringify(bounds))
+    }
+    await mark.waitFor()
+    await assertAligned()
+    await figure.getByRole("button", { name: "Увеличить", exact: true }).click()
+    await figure.getByRole("button", { name: "Уменьшить", exact: true }).waitFor()
+    await assertAligned()
+    await waitIdle(page)
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await mark.waitFor({ timeout: 20000 })
+    await assertAligned()
+    assert.equal(await figure.getByRole("button", { name: "1. Settings", exact: true }).count(), 1)
+    assert.equal(await page.evaluate(() => window.__qa.requests), 0, "reload must not resubmit the question")
+    assert.doesNotMatch(await assistant(page).innerText(), /malik-screenshot|attachmentId/)
+    await shot(page, `screenshot-reload-${width}`)
+  })
+
   await check("Olympus: file selection submits the actual attachment", width, async (page) => {
     await send(page, "Начнём работу с текстом", { chunks: ["Текстовый ответ."] })
-    await assistant(page).getByRole("button", { name: "Перегенерировать ответ" }).waitFor()
+    await waitIdle(page)
     await page.locator('input[type="file"][multiple]').last().setInputFiles({ name: "olympus-note.txt", mimeType: "text/plain", buffer: Buffer.from("куб и призма") })
     await page.getByText("olympus-note.txt", { exact: true }).first().waitFor()
     await send(page, "Кратко перескажи приложенный файл", { chunks: ["В тексте упомянуты куб и призма."] })
@@ -581,7 +666,9 @@ for (const width of WIDTHS) {
     await send(page, "Сломай ответ", { chunks: words("Начало ответа"), everyMs: 30, thinkMs: 300, error: "Сервис моделей временно недоступен." })
     await waitIdle(page)
     const text = await assistant(page).innerText()
-    assert.match(text, /недоступ|ошибк|не удалось|прервал/i, `the failure is visible: ${text.slice(0, 160)}`)
+    assert.match(text, /Начало ответа/u, "keep the partial reply")
+    assert.match(await assistant(page).locator('[data-malik-answer-notice="interrupted"]').innerText(), /неполным/u)
+    await offeredRegeneration(page)
     assert.equal(await page.locator(".malik-live-activity, .malik-thinking-line").count(), 0, "no thinking indicator stays after the error")
     assert.equal(await stopButton(page).count(), 0)
     await shot(page, `error-${width}`)

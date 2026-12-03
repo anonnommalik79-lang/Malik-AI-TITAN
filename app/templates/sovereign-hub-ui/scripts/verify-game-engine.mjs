@@ -115,10 +115,17 @@ for (const [label, prompt, fixture, engine] of [
   })
 }
 
-function core3d(fixture, plan) {
+function core3d(fixture, plan, seed = 12345) {
+  // Inject deterministic randomness into the isolated game fixture only.
+  // A random round can end before the configured zone wait has elapsed.
+  const math = Object.create(Math)
+  math.random = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+    return seed / 0x100000000
+  }
   const sandbox = { THREE, MalikGame: { plan } }
-  new Function(GAME_RUNTIME_3D_JS).call(sandbox)
-  new Function("MalikGame", "THREE", fixture)(sandbox.MalikGame, THREE)
+  new Function("Math", GAME_RUNTIME_3D_JS).call(sandbox, math)
+  new Function("MalikGame", "THREE", "Math", fixture)(sandbox.MalikGame, THREE, math)
   const core = sandbox.MalikGame.createCore3D({ THREE, plan, game: sandbox.MalikGame.definition })
   core.setup(); core.play()
   return core
