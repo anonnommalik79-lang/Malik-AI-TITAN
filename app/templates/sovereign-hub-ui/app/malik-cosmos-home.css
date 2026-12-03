@@ -220,12 +220,12 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboar
 
 /* Mobile only. Use the exact supplied artwork as the center panel, not as
    the page UI. The crop excludes the photographed header and composer. */
-html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .thome-mobile-poster-slot { display: none; }
+html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .thome-mobile-poster-slot { display: none; }
 @media (max-width: 767px) {
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .malik-main-column {
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .malik-main-column {
     background: #000 !important;
   }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome {
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome {
     display: flex !important;
     flex-direction: column !important;
     align-items: center !important;
@@ -235,13 +235,13 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .thome-mobile-p
     padding-top: 0 !important;
     background: #000 !important;
   }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > :is(.thome-welcome-logo, h1, .thome-welcome-tagline, .thome-welcome-subtitle, .thome-welcome-motto, .thome-chips) {
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > :is(.thome-welcome-logo, h1, .thome-welcome-tagline, .thome-welcome-subtitle, .thome-welcome-motto, .thome-chips) {
     display: none !important;
   }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .thome-welcome > .thome-composer .thome-chips {
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .thome-welcome > .thome-composer .thome-chips {
     display: none !important;
   }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-slot {
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-slot {
     container-type: size;
     display: grid;
     place-items: center;
@@ -249,15 +249,21 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .thome-mobile-p
     min-height: 0;
     width: calc(100% + 16px);
   }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster {
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster {
     position: relative;
     display: block;
     isolation: isolate;
-    width: min(100cqw, 67.8503cqh) !important;
+    /* A provisional flex height must not shrink the hero on first paint.
+       Keep its size tied to the stable small viewport, not dynamic chrome. */
+    --malik-mobile-poster-room: calc(100vh - 184px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    width: min(100%, calc(max(0px, var(--malik-mobile-poster-room)) * .678503)) !important;
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
     height: auto !important;
     aspect-ratio: 707 / 1042;
   }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster::before {
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -266,32 +272,45 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .thome-mobile-p
     pointer-events: none;
     filter: grayscale(1);
   }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action {
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action {
     position: absolute;
     top: 80.8%;
     height: 17.5%;
     min-height: min(44px, 18%);
     border: 0;
-    border-radius: min(15px, 3cqw);
+    border-radius: min(15px, 3vw);
     background: transparent;
     touch-action: manipulation;
     cursor: pointer;
   }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action:focus-visible {
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 2px;
   }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action:active { background: #ffffff22; }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="chat"] { left: 4.8%; width: 29.7%; }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="motion"] { left: 37.2%; width: 27.9%; }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="code"] { left: 67.6%; width: 27.9%; }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer {
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action:active { background: #ffffff22; }
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="chat"] { left: 4.8%; width: 29.7%; }
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="motion"] { left: 37.2%; width: 27.9%; }
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="code"] { left: 67.6%; width: 27.9%; }
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer {
+    /* Don't inherit the desktop entrance delay or reposition the mobile composer. */
+    animation: none !important;
     flex: 0 0 auto !important;
     margin-top: auto !important;
     margin-bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
     border: 1px solid rgba(255, 255, 255, .22) !important;
     background: rgba(10, 10, 12, .62) !important;
     background-image: none !important;
+  }
+  html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer textarea {
+    height: 44px !important;
+    min-height: 44px !important;
+    max-height: 44px !important;
+    overflow-y: auto !important;
+  }
+  @supports (height: 100svh) {
+    html:has(#malik-root .thome-mobile-poster-slot) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster {
+      --malik-mobile-poster-room: calc(100svh - 184px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
+    }
   }
 }
 @media (prefers-reduced-motion: reduce) {
