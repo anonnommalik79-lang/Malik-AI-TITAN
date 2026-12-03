@@ -37,7 +37,7 @@ globalThis.__malikTestUser = owner
 const { resolveCodeVideo } = await import("../lib/ai/code-video-intent.ts")
 const api = await import("../app/api/procedural-video/route.ts")
 const assets = await import("../app/api/media/asset/[id]/route.ts")
-const { acquireMotionSlot } = await import("../lib/media/motion-runtime.ts")
+const { acquireMotionSlot, motionHdMemoryIsLow } = await import("../lib/media/motion-runtime.ts")
 const endpoint = "http://localhost/api/procedural-video"
 const requestFor = (id, method = "GET") => new Request(endpoint + "?job=" + id, { method })
 const cases = [
@@ -73,6 +73,9 @@ async function finish(id) {
 }
 
 const original = globalThis.fetch
+const originalAvailable = process.availableMemory
+const originalConstraint = process.constrainedMemory
+const MiB = 1024 * 1024
 const providerCalls = []
 const providers = {
   "api.cerebras.ai": "CEREBRAS_API_KEY",
@@ -238,6 +241,46 @@ try {
   process.env.MALIK_RENDER_MAX_RESPONSE_BYTES = "900000"
   console.log("PASS HD fails explicitly for unsupported duration, quality, disabled capacity and undersized budget")
 
+  const memoryError = /Недостаточно свободной памяти для 1080p/
+  process.constrainedMemory = () => 0
+  process.availableMemory = () => 0
+  assert.equal(motionHdMemoryIsLow(), false, "Host readings are not container limits")
+  process.constrainedMemory = () => 512 * MiB
+  for (const [available, blocked] of [[undefined, false], [-1, false], [0, true], [128 * MiB - 1, true], [128 * MiB, false]]) {
+    process.availableMemory = () => available
+    assert.equal(motionHdMemoryIsLow(), blocked, String(available))
+  }
+  process.availableMemory = () => 96 * MiB
+  const initialCalls = providerCalls.length
+  const direct = await api.POST(new Request(endpoint, {
+    method: "POST", body: JSON.stringify({ prompt: hdPrompt, duration: 6 }),
+  }))
+  assert.equal(direct.status, 503)
+  assert.match((await direct.json()).error, memoryError)
+  const queued = await post(hdPrompt, 6)
+  assert.equal(queued.status, 202)
+  const blocked = await finish((await queued.json()).jobId)
+  assert.equal(blocked.stage, "failed")
+  assert.match(blocked.error, memoryError)
+  assert.equal(blocked.videoUrl, undefined)
+  assert.equal(providerCalls.length, initialCalls, "Low-memory HD must not contact planners")
+  console.log("PASS low memory rejects direct and queued HD explicitly, before planning")
+
+  process.availableMemory = () => 256 * MiB
+  reply = () => {
+    process.availableMemory = () => 96 * MiB
+    return JSON.stringify(artwork)
+  }
+  const afterPlanning = await post(hdPrompt, 6)
+  assert.equal(afterPlanning.status, 202)
+  const stopped = await finish((await afterPlanning.json()).jobId)
+  assert.equal(stopped.stage, "failed")
+  assert.match(stopped.error, memoryError)
+  assert.equal(stopped.previewUrl, undefined)
+  assert.equal(stopped.videoUrl, undefined)
+  reply = undefined
+  console.log("PASS memory is rechecked after planning, before starting Skia")
+
   const results = []
   for (const [name, prompt, seconds] of cases) {
     const intent = resolveCodeVideo(prompt)
@@ -267,6 +310,11 @@ try {
     assert.equal(response.status, 202, name)
     const job = await finish((await response.json()).jobId)
     assert.equal(job.stage, "ready", JSON.stringify(job))
+    if (name === "ton-618") {
+      console.log("PASS standard render succeeds under the same constrained memory reading")
+      process.constrainedMemory = originalConstraint
+      process.availableMemory = originalAvailable
+    }
     assert.equal(job.mode, reply ? "ai" : "local")
     assert.ok(job.previewUrl)
     const assetId = new URL(job.videoUrl, endpoint).pathname.split("/").at(-1)
@@ -359,5 +407,7 @@ try {
   await writeFile(join(output, "metrics.json"), JSON.stringify(results, null, 2) + "\n")
 } finally {
   globalThis.fetch = original
+  process.availableMemory = originalAvailable
+  process.constrainedMemory = originalConstraint
   await rm(scratch, { recursive: true, force: true })
 }

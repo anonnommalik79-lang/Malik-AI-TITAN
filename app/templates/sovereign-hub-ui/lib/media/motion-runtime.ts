@@ -10,6 +10,18 @@ export function acquireMotionSlot(){
   return ()=>{shared.malikMotionRenderBusy=false}
 }
 
+// The six-second HD smoke observed ~84 MiB for Python + FFmpeg. Keep
+// additional headroom for complexity and other work in the same container.
+const MOTION_HD_HEADROOM = 128 * 1024 * 1024
+export function motionHdMemoryIsLow() {
+  const limit = process.constrainedMemory?.()
+  // Without a known OS limit, don't treat host-wide free memory as a
+  // measurement of this container's headroom.
+  if (!Number.isSafeInteger(limit) || limit <= 0) return false
+  const available = process.availableMemory?.()
+  return Number.isSafeInteger(available) && available >= 0 && available < MOTION_HD_HEADROOM
+}
+
 export async function motionRuntime(kind:"legacy"|"motion"):Promise<MotionRuntime|null>{
   if(process.env.MALIK_MOTION_ENABLED==="0"||process.env.VERCEL==="1")return null
   const root=resolve(/* turbopackIgnore: true */ process.cwd(),".malik-motion")
