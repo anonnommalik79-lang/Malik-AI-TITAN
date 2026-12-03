@@ -1,16 +1,19 @@
-import { evaluate, MAX_EXPR_LENGTH, parseExpr } from "./expr"
+import { evaluate, exprVariables, MAX_EXPR_LENGTH, parseExpr } from "./expr"
 import { plainVisualReason } from "./presentation-policy"
-import { UI_FENCE, type ChartBlock, type UiDocument } from "./protocol"
+import { UI_FENCE, type ChartBlock, type ControlBlock, type UiDocument } from "./protocol"
 import { validateUi } from "./validate"
 
 type Syntax = ReturnType<typeof parseExpr>
 type Affine = { slope: number; bias: number }
+type PlotParameter = { name: string; initial: number; min: number; max: number; step: number; intervals: number }
 
 const DEFAULT_RANGE = [-10, 10] as const
 const INTERVALS = 40
 const MAX_BOUND = 10_000
 const MAX_Y = 1e14
 const MAX_POWER = 12
+const MAX_SLIDER_INTERVALS = 40
+const SLIDER_PREFIX = /^(?:slider|ползунок|жүгірткі)(?!\p{L})/iu
 const PLOT = /(?:график\p{L}*|\bplot\b|\bgraph\b|графиг\p{L}*)/iu
 const ACTION = /(?:построй|нарисуй|покажи|отобрази|начерти|\bplot\b|\bgraph\b|\bdraw\b|\bshow\b|жаса|сал\p{L}*|көрсет)/iu
 const CODE_ONLY = /(?:напиши\s+(?:мне\s+)?(?:код|скрипт|программ)|на\s+python|python\s+code|(?:write|generate|implement|give|show)\s+(?:(?:me|the|an?)\s+)*(?:code|script|program)|in\s+python|кодын\s+жаз)/iu
@@ -64,21 +67,21 @@ function collectZeros(node: Syntax, poles: number[]): boolean {
   return false
 }
 
-function checkSyntax(node: Syntax, poles: number[]): boolean {
+function checkSyntax(node: Syntax, poles: number[], parameter?: string): boolean {
   switch (node.t) {
     case "num": return Number.isFinite(node.v) && Math.abs(node.v) <= 1e8
-    case "var": return node.name === "x"
-    case "un": return (node.op === "+" || node.op === "-") && checkSyntax(node.a, poles)
+    case "var": return node.name === "x" || node.name === parameter
+    case "un": return (node.op === "+" || node.op === "-") && checkSyntax(node.a, poles, parameter)
     case "bin": {
       if (!["+", "-", "*", "/", "^"].includes(node.op)) return false
-      if (!checkSyntax(node.a, poles) || !checkSyntax(node.b, poles)) return false
-      if (node.op === "/") return collectZeros(node.b, poles)
+      if (!checkSyntax(node.a, poles, parameter) || !checkSyntax(node.b, poles, parameter)) return false
+      if (node.op === "/") return (!parameter || !exprVariables(node.b).has(parameter)) && collectZeros(node.b, poles)
       return node.op !== "^" || smallExponent(node.b) !== null
     }
     case "call": {
       if (node.fn === "pi") return node.args.length === 0
-      if (node.fn === "pow") return smallExponent(node.args[1]) !== null && checkSyntax(node.args[0], poles)
-      if (node.args.length !== 1 || !checkSyntax(node.args[0], poles)) return false
+      if (node.fn === "pow") return smallExponent(node.args[1]) !== null && checkSyntax(node.args[0], poles, parameter)
+      if (node.args.length !== 1 || !checkSyntax(node.args[0], poles, parameter)) return false
       if (["abs", "sin", "cos"].includes(node.fn)) return true
       // One affine boundary means undefined real values are a single prefix
       // or suffix, not a hidden interior hole between two valid samples.
@@ -100,9 +103,29 @@ function parseRange(raw: string): [number, number] | null {
   return [low, high]
 }
 
+function readParameter(line: string): PlotParameter | null {
+  const raw = /^(?:slider|ползунок|жүгірткі)\s+([a-df-wz])\s*[:=]\s*([+-]?[\d.,]+)\s*\[([^\]]{1,72})\]\s+(?:step|шаг|қадам)\s+([+-]?[\d.,]+)$/iu.exec(line)
+  if (!raw) return null
+  const initial = boundNumber(raw[2]), range = parseRange(raw[3]), step = boundNumber(raw[4])
+  if (!range || !Number.isFinite(initial) || !Number.isFinite(step) || step <= 0) return null
+  const [min, max] = range
+  if (initial < min || initial > max || Math.max(Math.abs(min), Math.abs(max)) > 1000) return null
+  const intervals = Math.round((max - min) / step)
+  const initialIndex = (initial - min) / step
+  if (!(intervals >= 1 && intervals <= MAX_SLIDER_INTERVALS)
+    || Math.abs((max - min) / step - intervals) > 1e-8
+    || Math.abs(initialIndex - Math.round(initialIndex)) > 1e-8) return null
+  return { name: raw[1].toLowerCase(), initial, min, max, step, intervals }
+}
+
 function parsePlot(question: string) {
-  const input = normal(String(question || "").trim())
-  if (!input || input.length > 360 || plainVisualReason(input) || CODE_ONLY.test(input) || NEGATED.test(input) || /(^|\n)\s*(?:>|\x60{3}|~{3})/u.test(input)) return null
+  const request = normal(String(question || "").trim())
+  if (!request || request.length > 440 || plainVisualReason(request) || CODE_ONLY.test(request) || NEGATED.test(request) || /(^|\n)\s*(?:>|\x60{3}|~{3})/u.test(request)) return null
+  const lines = request.split(/\r?\n/u).map(line => line.trim())
+  const directiveAt = lines.findIndex(line => SLIDER_PREFIX.test(line))
+  const parameter = directiveAt >= 0 ? readParameter(lines[directiveAt]) : null
+  if (directiveAt >= 0 && (directiveAt !== lines.length - 1 || !parameter) || !parameter && request.length > 360) return null
+  const input = parameter ? lines.slice(0, -1).join("\n").trim() : request
   const equal = /(?<![\p{L}\p{N}_])(?:y|f\(\s*x\s*\))\s*=\s*/iu.exec(input)
   if (!equal) return null
   const prefix = input.slice(0, equal.index)
@@ -117,15 +140,16 @@ function parsePlot(question: string) {
   if (rangeTail) rhs = rhs.slice(0, rangeTail.index).trim()
   rhs = rhs.replace(/[.!]$/u, "").trim()
   if (rhs.startsWith("`") && rhs.endsWith("`")) rhs = rhs.slice(1, -1).trim()
+  const impliedProduct = parameter ? new RegExp(String.raw`(?<=\d)\s*(?=[x${parameter.name}](?![\p{L}\p{N}_]))`, "giu") : /(?<=\d)\s*(?=x(?![\p{L}\p{N}_]))/giu
   const formula = rhs
     .replace(/×/gu, "*").replace(/÷/gu, "/")
     .replace(/[²³]/gu, char => char === "²" ? "^2" : "^3")
-    .replace(/(?<=\d)\s*(?=x(?![\p{L}\p{N}_]))/giu, "*")
+    .replace(impliedProduct, "*")
     .replace(/(?<=\d)(?=\()/gu, "*")
     .toLowerCase()
   if (!formula || formula.length > 100 || !ARITHMETIC.test(formula)) return null
   const language = kk || /(?:аралық|теңдеу|графиг|көрсет)/iu.test(prefix) ? "kk" : /^[^\p{Script=Cyrillic}]*$/u.test(prefix) ? "en" : "ru"
-  return { formula, bounds, language }
+  return { formula, bounds, language, parameter }
 }
 
 /**
@@ -137,17 +161,36 @@ function parsePlot(question: string) {
 export function compileFunctionVisual(question: string): UiDocument | null {
   const input = parsePlot(question)
   if (!input) return null
-  const { formula, bounds: [low, high], language } = input
+  const { formula, bounds: [low, high], language, parameter } = input
   const poles: number[] = []
-  try { if (!checkSyntax(parseExpr(formula), poles)) return null } catch { return null }
+  try {
+    const ast = parseExpr(formula)
+    if (!checkSyntax(ast, poles, parameter?.name) || parameter && !exprVariables(ast).has(parameter.name)) return null
+  } catch { return null }
   const xs = Array.from({ length: INTERVALS + 1 }, (_, index) => Number((low + (high - low) * index / INTERVALS).toPrecision(14)))
   if (new Set(xs).size !== xs.length) return null
+  const settings = parameter
+    ? Array.from({ length: parameter.intervals + 1 }, (_, at) => Number((parameter.min + at * parameter.step).toPrecision(14)))
+    : []
+  // A different parameter may change values but not the set of x at which the
+  // formula is mathematically undefined. Decline numerical overflow or a
+  // moving hole instead of sending the client an invalid interpolation.
+  const parameterToken = parameter ? new RegExp(String.raw`(?<![\p{L}\p{N}_])${parameter.name}(?![\p{L}\p{N}_])`, "gu") : null
+  let unsafe = false
   const values = xs.map(x => {
-    const y = evaluate(formula, { x })
-    if (typeof y !== "number" || Math.abs(y) > MAX_Y) return null
-    const expr = formula.replace(VARIABLE, () => `(${x})`)
-    return expr.length <= MAX_EXPR_LENGTH ? { expr } : null
+    const reading = evaluate(formula, parameter ? { x, [parameter.name]: parameter.initial } : { x })
+    const defined = typeof reading === "number"
+    if (parameter && settings.some(value => {
+      const check = evaluate(formula, { x, [parameter.name]: value })
+      return (typeof check === "number") !== defined || typeof check === "number" && Math.abs(check) > MAX_Y
+    })) unsafe = true
+    if (!defined || Math.abs(reading) > MAX_Y) return null
+    let expr = formula.replace(VARIABLE, () => `(${x})`)
+    if (parameter && parameterToken) expr = expr.replace(parameterToken, () => `clamp(${parameter.name},${parameter.min},${parameter.max})`)
+    if (expr.length > MAX_EXPR_LENGTH) { if (parameter) unsafe = true; return null }
+    return { expr }
   })
+  if (unsafe) return null
   for (const pole of new Set(poles)) {
     if (pole < low || pole > high) continue
     let at = 0
@@ -161,9 +204,14 @@ export function compileFunctionVisual(question: string): UiDocument | null {
       : `Показанный диапазон x: ${interval}, не вся область определения. Разрывы и значения за пределами масштаба не соединены.`
   const block: ChartBlock = { type: "chart", id: "explicit-function-plot", kind: "line", title: `y = ${formula}`,
     labels: xs.map(String), series: [{ name: "f(x)", values }], xLabel: "x", yLabel: "y", origin: "computed", note }
-  const valid = validateUi({ v: 1, blocks: [block] }, { allowImages: false })
-  return valid.doc?.blocks[0]?.type === "chart" && valid.doc.blocks[0].series.some(item => item.values.some(value => value !== null))
-    ? valid.doc : null
+  const control: ControlBlock | null = parameter ? { type: "control", id: "explicit-function-parameter", kind: "slider",
+    bind: parameter.name, label: language === "en" ? `Parameter ${parameter.name}` : `Параметр ${parameter.name}`,
+    min: parameter.min, max: parameter.max, step: parameter.step } : null
+  const valid = validateUi({ v: 1, blocks: control ? [control, block] : [block],
+    ...(parameter ? { state: { [parameter.name]: parameter.initial } } : {}) }, { allowImages: false })
+  const chart = valid.doc?.blocks.find(candidate => candidate.type === "chart")
+  return chart?.series.some(item => item.values.some(value => value !== null))
+    && (!parameter || valid.doc?.blocks[0]?.type === "control") ? valid.doc : null
 }
 
 export function functionVisualSuffix(question: string, answer: string): string {

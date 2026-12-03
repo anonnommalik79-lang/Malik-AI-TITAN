@@ -8,10 +8,10 @@ const { validateUi } = load("lib/generative-ui/validate.ts")
 const { uiFencesToText } = load("lib/generative-ui/fallback.ts")
 const { parsePartialUi } = load("lib/generative-ui/partial.ts")
 const { evaluate } = load("lib/generative-ui/expr.ts")
-const block = question => compileFunctionVisual(question)?.blocks[0]
-const value = (chart, x) => {
+const block = question => compileFunctionVisual(question)?.blocks.find(item => item.type === "chart")
+const value = (chart, x, scope = {}) => {
   const node = chart.series[0].values[chart.labels.indexOf(String(x))]
-  return node === null ? null : node && evaluate(node.expr, {})
+  return node === null ? null : node && evaluate(node.expr, scope)
 }
 const gapAt = (chart, x) => {
   const right = chart.labels.findIndex(label => +label >= x)
@@ -96,4 +96,71 @@ test("an open fence or a visual already present prevents duplicate or broken Mar
     assert.equal(functionVisualSuffix(q, answer), "", answer)
   }
   assert.match(functionVisualSuffix(q, "Explanation\n```js\na\n```"), /\n```malik-ui\n\{/u)
+})
+
+test("explicit slider preserves initial value, bounds, grid and locally recalculates the same chart", () => {
+  const doc = compileFunctionVisual("Построй график y=a*x^2 на [-4; 4]\nПолзунок a: 2 [0; 4] шаг 0.5")
+  const plot = doc.blocks.find(item => item.type === "chart")
+  assert.equal(doc.blocks[0].type, "control", "declare control before streaming the chart")
+  assert.deepEqual(doc.state, { a: 2 })
+  assert.deepEqual(doc.blocks[0], {
+    type: "control", id: "explicit-function-parameter", bind: "a", kind: "slider",
+    label: "Параметр a", min: 0, max: 4, step: 0.5
+  })
+  assert.equal(value(plot, 2, doc.state), 8)
+  assert.equal(value(plot, 2, { a: 3.5 }), 14)
+  assert.equal(value(plot, 2, { a: 200 }), 16, "stored numeric state cannot evaluate past the supplied range")
+  assert.equal(value(plot, 2, { a: -200 }), 0)
+  assert.equal(plot.series[0].values.length, 41)
+  assert.ok(plot.series[0].values.every(item => item === null || typeof item.expr === "string"))
+})
+test("English and Kazakh slider declarations and decimal comma are supported", () => {
+  const english = compileFunctionVisual("Plot y=2a*x+b on [-2,2]\nSlider a: 2 [0,4] step 0.5")
+  assert.equal(english, null, "a second unbound parameter is never guessed")
+  const single = compileFunctionVisual("Plot y=2a*x on [-2,2]\nSlider a: 2 [0,4] step 0.5")
+  assert.equal(single.blocks[0].label, "Parameter a")
+  assert.equal(value(single.blocks[1], 2, { a: 2.5 }), 10)
+  const kk = compileFunctionVisual("График сал: y=a*x аралықта [-2; 2]\nЖүгірткі a: 2,5 [0; 4] қадам 0,5")
+  assert.equal(value(kk.blocks[1], 2, kk.state), 5)
+})
+test("fixed rational poles stay gaps with slider changes; moving poles and root boundaries are refused", () => {
+  const q = "Plot f(x)=a/(x-0.03) on [-2,2]\nSlider a: 1 [0,2] step 0.5"
+  const doc = compileFunctionVisual(q)
+  const plot = doc.blocks.find(item => item.type === "chart")
+  gapAt(plot, 0.03)
+  assert.ok(Math.abs(value(plot, 1, { a: 2 }) - 2 / 0.97) < 1e-12)
+  for (const expression of ["1/(x-a)", "1/a", "x^a", "sqrt(x-a)", "log(a*x)", "pow(x,a)"]) {
+    assert.equal(compileFunctionVisual(`Plot y=${expression}\nSlider a: 1 [0,2] step 0.5`), null, expression)
+  }
+})
+test("partial UI sees the slider first; restored full document retains its scope and one chart", () => {
+  const q = "Plot y=a*x on [-2,2]\nSlider a: 1 [0,2] step 0.5"
+  const suffix = functionVisualSuffix(q, "Here is the graph.")
+  const raw = suffix.split("\n").slice(3, -1).join("\n")
+  const divider = raw.indexOf(',{"id":"explicit-function-plot"')
+  assert.ok(divider > 0)
+  const interim = parsePartialUi(raw.slice(0, divider))
+  assert.equal(interim.doc.blocks.length, 1)
+  assert.equal(interim.doc.blocks[0].kind, "slider")
+  assert.equal(interim.doc.state.a, 1)
+  const complete = parsePartialUi(raw).doc
+  assert.deepEqual(complete.blocks.map(item => item.type), ["control", "chart"])
+  assert.equal(value(complete.blocks[1], 2, { a: 2 }), 4)
+  assert.equal(functionVisualSuffix(q, "Here is the graph." + suffix), "")
+})
+test("uncertain or unbounded slider information never becomes a guessed control", () => {
+  for (const question of [
+    "Plot y=a*x",
+    "Plot y=x^2\nSlider a: 1 [0,2] step 0.5",
+    "Plot y=a*x\nSlider a: 1 [0,2]",
+    "Plot y=a*x\nSlider a: 1 [0,2] step -0.5",
+    "Plot y=a*x\nSlider a: 1.1 [0,2] step 0.5",
+    "Plot y=a*x\nSlider a: 1 [0,2] step 0.01",
+    "Plot y=a*x\nSlider a: 5 [0,2] step 0.5",
+    "Plot y=a*x\nSlider a: 1 [0,2] step 0.6",
+    "Plot y=a*x\nSlider a: 1 [0,2] step 0.5\nSlider b: 1 [0,2] step 0.5",
+    "Plot y=a^12+x\nSlider a: 1 [0,100] step 5",
+    "Slider a: 1 [0,2] step 0.5\nPlot y=x^2",
+    "Не рисуй график y=a*x\nПолзунок a: 1 [0;2] шаг 0.5",
+  ]) assert.equal(compileFunctionVisual(question), null, question)
 })
