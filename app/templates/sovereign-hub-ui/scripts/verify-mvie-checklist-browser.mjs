@@ -87,9 +87,6 @@ try {
   assert.equal(await turn(1).getByRole("checkbox", { name: items[0] }).isChecked(), false)
   await turn(0).getByText(items[1], { exact: true }).click()
   assert.equal(await progress.getAttribute("aria-valuenow"), "2")
-  await turn(0).getByRole("button", { name: "Копировать чек-лист" }).click()
-  const copied = await page.evaluate(() => navigator.clipboard.readText())
-  assert.ok(copied.includes(`- [x] ${items[0]}`) && copied.includes(`- [x] ${items[1]}`) && copied.includes(`- [ ] ${items[2]}`))
   for (const width of [320, 375, 390, 430, 768, 1440]) {
     await page.setViewportSize({ width, height: 820 })
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), true, `page exceeds ${width}px`)
@@ -101,6 +98,13 @@ try {
     await page.setViewportSize({ width: 390, height: 820 })
     await turn(0).screenshot({ path: resolve(process.env.MVIE_CHECKLIST_QA_OUTPUT, "mvie-checklist-mobile.png") })
   }
+  await turn(0).getByRole("button", { name: "Копировать чек-лист" }).click()
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  assert.ok(copied.includes(`- [x] ${items[0]}`) && copied.includes(`- [x] ${items[1]}`) && copied.includes(`- [ ] ${items[2]}`))
+  const live = turn(0).getByRole("status")
+  await turn(0).getByRole("button", { name: "Скопировано" }).waitFor()
+  assert.equal(await live.textContent(), "Скопировано")
+  assert.equal(await live.evaluate(node => getComputedStyle(node).clipPath), "inset(50%)")
   await render([[typed, question], [typed, question]])
   assert.equal(await check.isChecked(), false)
   await check.focus()

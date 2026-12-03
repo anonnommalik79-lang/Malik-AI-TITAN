@@ -75,6 +75,6 @@ export function MalikAnswerChecklist({ title, items, stateKey, renderLabel, cont
       </li>)}
     </ul>
     <button type="button" className="malik-answer-checklist__copy" onClick={() => void copy()}>{copyStatus === "Скопировано" ? <Check size={18} /> : <Copy size={18} />}{copyStatus === "Скопировано" ? copyStatus : "Копировать чек-лист"}</button>
-    {copyStatus && copyStatus !== "Скопировано" ? <p role="status">{copyStatus}</p> : <span className="sr-only" role="status">{copyStatus}</span>}
+    {copyStatus && copyStatus !== "Скопировано" ? <p role="status">{copyStatus}</p> : <span className="malik-answer-checklist__copy-status" role="status">{copyStatus}</span>}
   </section>
 }

@@ -16,6 +16,7 @@
 .malik-answer-checklist__text > span { display: block; margin-top: 5px; color: #a3a3a3; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .malik-answer-checklist__copy { display: flex; justify-content: center; align-items: center; gap: 10px; width: 100%; min-height: 44px; margin-top: 22px; padding: 10px 14px; border: 1px solid #484848; border-radius: 99px; background: #000; color: #fff; font-size: 14px; font-weight: 600; cursor: pointer; }
 .malik-answer-checklist__copy:hover { border-color: #a3a3a3; }
+.malik-answer-checklist__copy-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; border: 0; }
 .malik-answer-checklist__copy:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .malik-answer-comparison { margin: 24px 0; min-width: 0; color: #fff; }
 .malik-answer-comparison > figcaption { margin-bottom: 12px; font-size: 18px; line-height: 1.5; font-weight: 650; }
