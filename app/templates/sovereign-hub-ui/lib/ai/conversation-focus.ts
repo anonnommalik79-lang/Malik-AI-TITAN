@@ -12,7 +12,9 @@
 type Turn = { role?: unknown; content?: unknown }
 import { isContinueRequest } from "./answer-completion"
 import { NO_WEB } from "./freshness-intent"
-import { normalizeColloquial } from "./colloquial"
+import { isNumberReaction, normalizeColloquial } from "./colloquial"
+import { publicLookupRequest } from "./public-lookup"
+export { isNumberReaction } from "./colloquial"
 
 const ACKNOWLEDGEMENT = /^(?:спасибо|спс|рахмет|благодарю|thanks|thank\s+you|thx|ок|окей|ok|okay|да|нет|ага|угу|yes|no|понятно|ясно|хорошо|отлично|супер|класс|круто|жақсы|иә|жоқ)[\s!.)]*$/iu
 const FOLLOW_START = /^(?:а|и|но|ну|так|тогда|ещё|еще|(?:(?:and|but)\s+)?(?:what|how)\s+about|and|but|so|ал)(?![\p{L}])[,\s]*/iu
@@ -32,12 +34,8 @@ const PREFERENCE_ONLY = /^(?:(?:а|и|теперь|now|then|please|енді|в\s
 const QUESTION_WORD = /(?<![\p{L}])(?:почему|зачем|как|когда|где|откуда|сколько|кто|что|чем|какой|какая|какое|какие|why|how|when|where|who|what|which|неге|қалай|қашан|кім|не)(?![\p{L}])/iu
 const QUESTION_START = /^(?:почему|зачем|как|когда|где|откуда|сколько|кто|что|чем|какой|какая|какое|какие|why|how|when|where|who|what|which|неге|қалай|қашан|кім|не|қанша)(?!\p{L})/iu
 const RANK_FOLLOW_UP = /^(?:(?:\d{4}(?:\s+год)?|он|она|они)\s+)?(?:на\s+каком\s+месте(?:\s+(?:он|она|они|\d{4}))?|сколько\s+месте\s+сто[ий]т|какое\s+место(?:\s+(?:занимает|у\s+него))?|what\s+rank|where\s+(?:does\s+it|do\s+they)\s+rank)[\s?!.]*$/iu
-const REACTION = /^(?:по[чя]|почему)\s+(?:(?:так|очень)\s+)?(?:мало|много)[\s?!.]*$/iu
 const CORRECTION = /^(?:нет|неа|no|жоқ)[,\s]+/iu
 
-export function isNumberReaction(prompt: string): boolean {
-  return REACTION.test(prompt.trim())
-}
 const SEARCH_AGAIN = /^(?:(?:а|и|теперь|then|now|actually|please|енді)[,\s]+)*(?:по[ий]щи(?:\s+в\s+(?:сети|интернете))?(?:\s*[,—-]?\s*(?:и\s+)?(?:узнаешь|узнай|проверь|убедишься))?|проверь\s+(?:в\s+интернете|онлайн)|загугли|(?:look\s+it\s+up|search\s+the\s+web|browse\s+online)(?:\s+now)?|интернеттен\s+(?:ізде|тап))[.!?\s]*$/iu
 // A request to recheck the news without a subject is about the current topic.
 const NEWS_RECHECK = /^(?:(?:ну|а|и|теперь|пожалуйста)\s+)*(?:(?:прочитай|читай|посмотри|проверь|поищи|пойщи|найди)\s+(?:свежие\s+|последние\s+)?новости(?:[\s,]+(?:поищи|пойщи|проверь|прочитай))?|(?:check|read|search)\s+(?:the\s+)?(?:latest\s+)?news)[.!?\s]*$/iu
@@ -97,7 +95,7 @@ export function isContextDependent(prompt: string): boolean {
   if (count > 10) return false
   if (shortFollowUp(text) || CONTEXT_EDIT.test(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) return true
   if (TIME_ONLY.test(strip(text))) return true
-  if (BARE.test(text) || REACTION.test(text) || RANK_FOLLOW_UP.test(normalizeColloquial(text))) return true
+  if (BARE.test(text) || isNumberReaction(text) || RANK_FOLLOW_UP.test(normalizeColloquial(text))) return true
   if (CORRECTION.test(text)) {
     const correction = text.replace(CORRECTION, "").trim()
     return words(correction).length <= 4
@@ -117,7 +115,7 @@ export function isContextDependent(prompt: string): boolean {
 export function isContextQuestion(prompt: string): boolean {
   const text = String(prompt || "").trim()
   const normalized = normalizeColloquial(strip(text))
-  return TIME_ONLY.test(normalized) || QUESTION_START.test(normalized) || REACTION.test(normalized) || RANK_FOLLOW_UP.test(normalized)
+  return TIME_ONLY.test(normalized) || QUESTION_START.test(normalized) || isNumberReaction(normalized) || RANK_FOLLOW_UP.test(normalized)
     || FOLLOW_START.test(text) && /\?$/u.test(text) && !TRANSFORM.test(text) && !CONTEXT_EDIT.test(text) && !PREFERENCE_ONLY.test(text)
 }
 
@@ -168,6 +166,9 @@ function refineSubject(text: string, subject: string, rest: string): string | un
     const optOut = NO_WEB.exec(subject)?.[0]
     const previous = ROLE_OR_VERSION.exec(optOut ? subject.replace(optOut, "").trim() : subject)
     if (previous) return `${previous[1]}${rest}${optOut ? ` ${optOut}` : ""}`
+    if (publicLookupRequest(optOut ? subject.replace(optOut, "").trim() : subject) && publicLookupRequest(rest)) {
+      return `${rest}${optOut ? ` ${optOut}` : ""}`
+    }
   }
 }
 
@@ -197,7 +198,7 @@ export function conversationFocus(prompt: string, history: unknown): Conversatio
     anchor,
     // «почему?», «подробнее» ask about the answer already given: no new search.
     searchText: shortFollowUp(text) ? text : (SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) ? `${refined || subject} ${text}`
-      : BARE.test(text) || REACTION.test(text) || TRANSFORM.test(text) ? text
+      : BARE.test(text) || isNumberReaction(text) || TRANSFORM.test(text) ? text
       : refined || (rest ? `${subject} ${rank ? normalizeColloquial(rest).replace(/сколько\s+месте\s+сто[ий]т/iu, "место в рейтинге") : rest}` : subject),
     shapeText: substitution ? `${anchor}\n${text}` : text,
   }
@@ -212,7 +213,7 @@ export function conversationFocusInstruction(prompt: string, focus: Conversation
     `- The latest message «${clip(prompt)}» continues the conversation. The question it builds on was «${clip(focus.anchor)}».`,
     focus.searchText !== prompt ? `- Resolved topic for this turn: «${clip(focus.searchText)}».` : "",
     "- Resolve what it refers to (a person, an item, an ordinal such as «третий», «они», «он») from the conversation, then answer only the latest message about that subject.",
-    REACTION.test(prompt.trim()) ? "- This is a question about why the previous number seems small or large. Explain it with a meaningful comparison and show the scale. A standalone repetition of the number does not answer the question." : "",
+    isNumberReaction(prompt) ? "- This is a question about why the previous number seems small or large. Explain it with a meaningful comparison and show the scale. A standalone repetition of the number does not answer the question." : "",
     "- When the latest message changes the entity or time period, apply that change before answering. An earlier target is context, not a second request.",
     LIFE_CORRECTION.test(prompt.trim()) || NEWS_RECHECK.test(prompt.trim()) ? "- Treat the prior assistant claim as unverified. Recheck the subject against current independent sources before accepting or rejecting the correction; do not copy the prior answer." : "",
     "- Do not repeat or re-answer the earlier question. If the reference is genuinely ambiguous, take the most likely reading and name it in a few words.",

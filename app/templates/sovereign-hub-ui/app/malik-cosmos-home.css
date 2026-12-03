@@ -220,7 +220,7 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboar
 
 /* Mobile only. Use the exact supplied artwork as the center panel, not as
    the page UI. The crop excludes the photographed header and composer. */
-.thome-mobile-poster-slot { display: none; }
+html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .thome-mobile-poster-slot { display: none; }
 @media (max-width: 767px) {
   html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .malik-main-column {
     background: #000 !important;
@@ -241,7 +241,7 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboar
   html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .thome-welcome > .thome-composer .thome-chips {
     display: none !important;
   }
-  #malik-root .malik-dashboard-shell .thome-mobile-poster-slot {
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-slot {
     container-type: size;
     display: grid;
     place-items: center;
@@ -249,7 +249,7 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboar
     min-height: 0;
     width: calc(100% + 16px);
   }
-  #malik-root .malik-dashboard-shell .thome-mobile-poster {
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster {
     position: relative;
     display: block;
     isolation: isolate;
@@ -257,7 +257,7 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboar
     height: auto !important;
     aspect-ratio: 707 / 1042;
   }
-  #malik-root .malik-dashboard-shell .thome-mobile-poster::before {
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster::before {
     content: "";
     position: absolute;
     z-index: -1;
@@ -266,7 +266,7 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboar
     pointer-events: none;
     filter: grayscale(1);
   }
-  #malik-root .malik-dashboard-shell .thome-mobile-poster-action {
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action {
     position: absolute;
     top: 80.8%;
     height: 17.5%;
@@ -277,14 +277,14 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboar
     touch-action: manipulation;
     cursor: pointer;
   }
-  #malik-root .malik-dashboard-shell .thome-mobile-poster-action:focus-visible {
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action:focus-visible {
     outline: 2px solid #fff;
     outline-offset: 2px;
   }
-  #malik-root .malik-dashboard-shell .thome-mobile-poster-action:active { background: #ffffff22; }
-  #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="chat"] { left: 4.8%; width: 29.7%; }
-  #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="motion"] { left: 37.2%; width: 27.9%; }
-  #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="code"] { left: 67.6%; width: 27.9%; }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action:active { background: #ffffff22; }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="chat"] { left: 4.8%; width: 29.7%; }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="motion"] { left: 37.2%; width: 27.9%; }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="code"] { left: 67.6%; width: 27.9%; }
   html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer {
     flex: 0 0 auto !important;
     margin-top: auto !important;

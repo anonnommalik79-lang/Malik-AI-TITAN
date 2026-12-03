@@ -25,9 +25,12 @@ const auroraCurrentUrl = "https://example.org/aurora-latest"
 const readUrls = [], queries = []
 const parallelUrl = "https://city.example.kz/nurkent-planetarium"
 const parallelText = "Архив города об открытии планетария в Нуркенте. Городской планетарий открыт 16 мая 2019 года. ".repeat(12)
+const profileUrl = "https://theatre.example.org/bios/leila-sarynova"
+const profile = { title: "Leila Sarynova — Theatre bio", url: profileUrl, content: "Leila Sarynova is a stage actor and the lead performer in The Paper Harbour. This entry is a test fixture.", published_date: "2019-06-01T00:00:00Z" }
 const stubs = {
   "@/lib/server/malik-model-router": { runStrictMalikModel: async (input) => {
     inferences.push(input)
+    if (scenario === "public-lookup-model-error") throw Error("fixture model unavailable")
     if (!/1547|17,5%|2020 году|без интернета/.test(input.taskPrompt)) assert.equal(input.onToken, undefined, "current answers must not expose unchecked drafts")
     const quote = scenario === "quote-repair" ? input.systemPrompt.includes("verification gate rejected") ? "Цена Atlas — 319 990 ₸ [1]." : "Цена Atlas — 449 990 ₸ [1]." : ""
     return { content: quote || modelDraft || (/1547/.test(input.taskPrompt) ? "1547 × 829 = 1 282 463" : "Подтверждённый ответ по тестовым данным [1]."), provider: "fixture", model: "fixture", selectedModelId: input.modelId, latencyMs: 0 }
@@ -77,6 +80,15 @@ try {
   console.info = () => {}
   globalThis.fetch = async (url, init) => {
     calls.push(String(url))
+    if (scenario.startsWith("public-lookup")) {
+      if (scenario === "public-lookup-down") return new Response("", { status: 503 })
+      if (String(url).includes("serper.dev")) {
+        queries.push(JSON.parse(init.body))
+        return new Response("", { status: 503 })
+      }
+      if (String(url).includes("tavily.com")) return Response.json({ results: [profile, { ...profile, title: "Leila Smart", url: "https://example.com/leila-smart", content: "Leila Smart is a blogger, and has no relation to the name being searched." }] })
+      return new Response("", { status: 503 })
+    }
     if (scenario === "free-web") {
       const host = new URL(String(url)).hostname
       if (host === "mcp.parallel.ai") {
@@ -456,6 +468,46 @@ try {
     const page = await free.readTavilyPage(source, parallelUrl, signal)
     assert.equal(page.provider, "tavily-reader")
     assert.match(page.text, /2019/)
+  })
+  // Isolate the provider breaker after the preceding independent fault scenarios.
+  cache.clear()
+  process.env.PARALLEL_MCP_DISABLED = "true"
+  delete process.env.EXA_FREE_API_KEY
+  delete process.env.TAVILY_FREE_API_KEY
+  const publicRouter = load("lib/malik-god-router.ts")
+  const publicTurn = (question) => publicRouter.malikGodAnswer({ originalQuestion: question, research: false }, { modelId: "malik-max" })
+  await check("an unfamiliar Cyrillic name auto-searches again with a failed primary and reads a matching Latin bio", async () => {
+    scenario = "public-lookup"
+    modelDraft = "Лейла Сарынова — театральная актриса [1]."
+    const queryStart = queries.length
+    try {
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const providers = calls.length, reads = readUrls.length
+        const result = await publicTurn("Лейла Сарынова")
+        assert.ok(calls.slice(providers).some(url => url.includes("tavily")))
+        assert.ok(readUrls.slice(reads).includes(profileUrl))
+        assert.equal(result.selectedModelId, "malik-max")
+        assert.deepEqual(result.sources.map(source => source.url), [profileUrl])
+        assert.match(result.content, /театральная актриса \[1\]/u)
+        assert.match(inferences.at(-1).systemPrompt, /namesakes, aliases or meanings/u)
+      }
+      assert.equal(queries[queryStart].q, "Лейла Сарынова")
+    } finally { modelDraft = undefined }
+  })
+  await check("public lookup keeps matching source links if the selected model fails", async () => {
+    scenario = "public-lookup-model-error"
+    const result = await publicTurn("Leila Sarynova")
+    assert.equal(result.model, "partial-source-answer")
+    assert.equal(result.sources[0].url, profileUrl)
+    assert.match(result.content, /Leila Sarynova.*\[1\]/u)
+  })
+  await check("a complete provider outage yields a single honest result without model guesses", async () => {
+    scenario = "public-lookup-down"
+    const before = inferences.length
+    const result = await publicTurn("Who is Kalena Marden?")
+    assert.equal(inferences.length, before)
+    assert.doesNotMatch(result.content, /\[1\]/)
+    assert.match(result.content, /couldn't verify a reliable match/)
   })
   console.log(`${checks}/${checks} runtime acceptance checks passed (fixture transports, not live model accuracy)`)
 } finally { globalThis.fetch = savedFetch; console.info = savedInfo; process.env = savedEnv }

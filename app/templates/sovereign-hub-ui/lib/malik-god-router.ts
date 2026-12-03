@@ -34,7 +34,9 @@ import { chatWebsiteInstruction } from "@/lib/server/chat-website-design"
 import { fetchEiaSpotEvidence } from "@/lib/server/petroleum-eia"
 import { asksCompanyMoney, classifyFreshness, freshnessMode, isModelLeaderboardRequest, isGeneralModelComparison, NO_WEB, publicSearchText, requireEvidence, type FreshnessMode, type FreshnessIntent } from "@/lib/ai/freshness-intent"
 import { latinBrandName, withLatinBrand } from "@/lib/ai/colloquial"
-import { assessSources, currentEvidenceAvailable, currentNewsSources, finalizeFreshAnswer, freshnessCheckLine, freshnessEvidenceInstruction, isSocialEvidenceSource, partialFreshAnswer, safeEvidenceUrl, sourceDisagreements, unavailableFreshAnswer, verifiedOccurrenceAnswer } from "@/lib/live-intelligence/evidence"
+import { assessSources, currentEvidenceAvailable, currentNewsSources, finalizeFreshAnswer, freshnessCheckLine, freshnessEvidenceInstruction, isSocialEvidenceSource, partialFreshAnswer, publicLookupFallback, safeEvidenceUrl, sourceDisagreements, unavailableFreshAnswer, verifiedOccurrenceAnswer } from "@/lib/live-intelligence/evidence"
+import { publicLookupLatin, publicLookupRequest } from "@/lib/ai/public-lookup"
+import { publicLookupPassage, rankPublicLookupSources, verifiedPublicLookupSources } from "@/lib/live-intelligence/public-lookup-evidence"
 import { lastOccurrenceRequest, occurrenceSubjectPattern } from "@/lib/ai/last-occurrence"
 import { searchTimeFilters } from "@/lib/live-intelligence/search-time-filters"
 import { searchNewsFeed } from "@/lib/live-intelligence/news-search"
@@ -591,6 +593,17 @@ function buildQueries(prompt: string, intent: FreshnessIntent) {
     return [...new Set([`${subject} ${intent.localDate.slice(0, 4)} ${report}`, `${subject} ${intent.localDate.slice(0, 4)} ${alternate}`, `${subject} ${report}`])]
       .slice(0, Math.max(1, Math.min(3, Number(process.env.MALIK_GOD_MAX_SEARCH_QUERIES || 3))))
   }
+  if (intent.publicLookup) {
+    const lookup = publicLookupRequest(prompt)
+    if (!lookup) return []
+    const { term, kind } = lookup
+    const dictionary = intent.language === "kk" ? "сөздік мағынасы" : intent.language === "en" ? "dictionary definition" : "значение словарь"
+    if (kind === "term") return [`${term} ${dictionary}`, term]
+    const singleWord = /^\p{Ll}{4,}$/u.test(term)
+    const profile = kind === "person" ? "profile biography" : singleWord ? dictionary : "official profile"
+    const alternate = !singleWord && /\p{Script=Cyrillic}/u.test(term) ? publicLookupLatin(term) : term
+    return [...new Set([term, `${alternate} ${profile}`, `"${term}" ${kind === "person" ? "биография" : "значение"}`])]
+  }
   const team = kazakhstanLeagueMatch(prompt)
   if (team) return [`site:kffleague.kz/ru/matches "${team}" КПЛ ${year}`, `"${team}" КПЛ ${year} последний матч результат счёт`, q]
   if (intent.upcoming) {
@@ -717,6 +730,7 @@ function identityTokensForNamedSubject(namedSubject: string, prompt: string) {
 }
 
 function rankSourcesForPrompt(prompt: string, sources: SourceItem[], intent: FreshnessIntent) {
+  if (intent.publicLookup) return rankPublicLookupSources(intent.publicLookup, sources)
   if (intent.lastOccurrence) {
     const name = occurrenceSubjectPattern(intent.lastOccurrence.subject, intent.lastOccurrence.opening)
     const matches = (text: string) => name.test(text.replace(/ё/giu, "е"))
@@ -818,7 +832,7 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
   const freeSearch = freeSearchProviders()
   const providers: LiveSearchProvider[] = [
     ...(releaseFeed ? [{ name: `publisher-releases:${releaseFeed.id}`, timeoutMs: 4600, run: (_query: string, limit: number, searchSignal: AbortSignal) => searchPublisherReleases(releaseFeed, prompt, limit, searchSignal) }] : []),
-    ...(!intent.lastOccurrence && /next\.?js|react/iu.test(prompt) && needsCurrentEvidence(prompt) ? [{ name: "github-releases", timeoutMs: 5500, run: searchOfficialReleases }] : []),
+    ...(!intent.publicLookup && !intent.lastOccurrence && /next\.?js|react/iu.test(prompt) && needsCurrentEvidence(prompt) ? [{ name: "github-releases", timeoutMs: 5500, run: searchOfficialReleases }] : []),
     ...(intent.news ? [{ name: "google-news", run: (query: string, limit: number, searchSignal: AbortSignal) => searchGoogleNews(query, limit, searchSignal, intent) }] : []),
     ...freeSearch.primary,
     ...(env("SERPER_API_KEY") ? [{ name: "serper", run: (query: string, limit: number, searchSignal: AbortSignal) => searchSerper(query, limit, searchSignal, intent) }] : []),
@@ -848,11 +862,12 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
   try {
     ;[live, indexed] = await Promise.all([
     search(providers, mode),
-    intent.needsSearch && !retail && !team && !intent.news ? indexedSources(prompt).catch(() => ({ sources: [] as SourceItem[], health: { status: "unavailable" } })) : Promise.resolve({ sources: [] as SourceItem[], health: { status: "not-requested" } }),
+    intent.needsSearch && !intent.publicLookup && !retail && !team && !intent.news ? indexedSources(prompt).catch(() => ({ sources: [] as SourceItem[], health: { status: "unavailable" } })) : Promise.resolve({ sources: [] as SourceItem[], health: { status: "not-requested" } }),
     ])
     signal?.throwIfAborted()
   } catch (error) {
     activity?.finish(searchCall, undefined, signal?.aborted ? "cancelled" : "failed", signal?.aborted ? "Поиск остановлен пользователем" : "Поиск не завершён: источник недоступен или истекло время ожидания")
+    if (intent.publicLookup && budget.aborted && !signal?.aborted) return []
     throw error
   }
   const all = [...live.sources, ...indexed.sources]
@@ -889,7 +904,7 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
   }
 
   const maxSources = Math.max(1, Math.min(8, Number(process.env.MALIK_GOD_MAX_SOURCES || 8)))
-  const pageLimit = mode === "fast" ? (intent.lastOccurrence || intent.news ? 4 : retail ? 3 : 2) : mode === "deep" ? 4 : 6
+  const pageLimit = mode === "fast" ? (intent.lastOccurrence || intent.news ? 4 : retail || intent.publicLookup ? 3 : 2) : mode === "deep" ? 4 : 6
   const triedPages = new Set<string>()
   let readPages = 0
   const scatter = !retail && isScatterVisualRequest(prompt)
@@ -917,7 +932,7 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
     if (!page) return source
     readPages++
     const tableEvidence = scatter && page.scatterTable && page.readAt ? scatterTableCitation(page.scatterTable, page.text) : undefined
-    const pageEvidence = { ...source, occurrence: undefined, title: page.title || source.title, snippet: retail ? retailPageEvidence(page.text, page.title || source.title) : tableEvidence || page.text.slice(0, intent.lastOccurrence ? 18_000 : attributionKind(prompt) ? 5200 : 2200), publishedAt: page.publishedAt || source.publishedAt, updatedAt: page.updatedAt, ...(page.retailOffer ? { retailOffer: page.retailOffer } : {}), checkedAt: new Date().toISOString(), readAt: page.readAt || new Date().toISOString(), ...(page.image ? { image: page.image } : {}) }
+    const pageEvidence = { ...source, occurrence: undefined, title: page.title || source.title, snippet: retail ? retailPageEvidence(page.text, page.title || source.title) : intent.publicLookup ? publicLookupPassage(intent.publicLookup, page.text) : tableEvidence || page.text.slice(0, intent.lastOccurrence ? 18_000 : attributionKind(prompt) ? 5200 : 2200), publishedAt: page.publishedAt || source.publishedAt, updatedAt: page.updatedAt, ...(page.retailOffer ? { retailOffer: page.retailOffer } : {}), checkedAt: new Date().toISOString(), readAt: page.readAt || new Date().toISOString(), ...(page.image ? { image: page.image } : {}) }
     const opened = intent.lastOccurrence ? assessSources(prompt, [pageEvidence], intent)[0] : pageEvidence
     if (!opened) return source
     emit?.({ kind: "source", text: `Получен текст страницы · ${opened.domain}`, source: opened, url: opened.url, domain: opened.domain, title: opened.title, provider: opened.provider })
@@ -960,31 +975,32 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
   // this year's edition. Keep past evidence in case the event hasn't returned.
   const editionYear = intent.localDate.slice(0, 4)
   const readThisYear = sources.some(source => !isSocialEvidenceSource(source) && source.readAt && source.occurrence?.end.startsWith(editionYear))
-  if (intent.lastOccurrence && !budget.aborted && !readThisYear && queries.length) {
+  const retryPublicLookup = Boolean(intent.publicLookup && !currentEvidenceAvailable(sources, intent))
+  if ((intent.lastOccurrence && !readThisYear || retryPublicLookup) && !budget.aborted && queries.length) {
     const safeSubject = lastOccurrenceRequest(publicSearchText(prompt))?.subject
     const context = [prompt, ...unique.map(source => `${source.title} ${source.domain} ${source.snippet || ""}`)].join(" ")
     const localRecap = safeSubject && /(?:казахстан|астан[аеыу]|алмат[ыа]|қазақстан|kazakhstan|astana|almaty|\.kz\b)/iu.test(context)
       ? `"${safeSubject.replace(/^(?:ai|ии)\s*&\s*/iu, "").replace(/"/gu, "")}" ${editionYear} итоги прошел site:gov.kz`
       : ""
     const confirmedOpening = sources.some(source => source.readAt && source.occurrence && !isSocialEvidenceSource(source))
-    const openingHeadline = intent.lastOccurrence.opening && !confirmedOpening
+    const openingHeadline = intent.lastOccurrence?.opening && !confirmedOpening
       ? unique.find(source => !isSocialEvidenceSource(source) && isCompletedOpeningTitle(source.title))?.title
           .split(/\s+[-–—|]\s+|\s*\|/u)[0].replace(/["«»]/gu, "").trim().slice(0, 120)
       : undefined
     const followUpQuery = openingHeadline ? `"${openingHeadline}"`
-      : intent.lastOccurrence.opening ? confirmedOpening ? `${queries[0]} ${editionYear}` : queries[1] || queries[0]
+      : intent.lastOccurrence?.opening ? confirmedOpening ? `${queries[0]} ${editionYear}` : queries[1] || queries[0]
         : localRecap || queries[1] || queries[0]
     const unusedProvider = providers.find(provider => !live.attempts.some(attempt => attempt.provider === provider.name))
     // A differently scoped query through the working provider can recover an original report behind reposts.
-    const alternativesToTry = localRecap || intent.lastOccurrence.opening ? [providers[0], unusedProvider].filter((provider): provider is LiveSearchProvider => Boolean(provider))
+    const alternativesToTry = localRecap || intent.lastOccurrence?.opening || retryPublicLookup ? [unusedProvider, providers[0]].filter((provider): provider is LiveSearchProvider => Boolean(provider))
       : [unusedProvider || (queries[1] ? providers[0] : undefined)].filter((provider): provider is LiveSearchProvider => Boolean(provider))
     if (alternativesToTry.length) {
-      const recoveryCall = activity?.start("Ищу доступное подтверждение события", "search", "web.search", { provider: alternativesToTry[0].name })
+      const recoveryCall = activity?.start(retryPublicLookup ? "Проверяю другие источники и варианты написания" : "Ищу доступное подтверждение события", "search", "web.search", { provider: alternativesToTry[0].name })
       const recovery = await search([...new Set(alternativesToTry)], "fast", [followUpQuery]).catch(error => {
         if (!budget.aborted || signal?.aborted) throw error
         return null
       })
-      const alternatives = recovery?.sources.filter(source => !triedPages.has(source.url) && !isSocialEvidenceSource(source)) || []
+      const alternatives = recovery?.sources.filter(source => !triedPages.has(source.url) && (retryPublicLookup || !isSocialEvidenceSource(source))) || []
       activity?.finish(recoveryCall, compactSearchReceipt(alternatives, { provider: alternativesToTry[0].name, calls: recovery?.calls || 0 }), alternatives.length ? "completed" : "failed")
       sources.push(...await read(alternatives, Math.min(maxSources, 2)))
       const known = new Set(unique.map(source => source.url))
@@ -997,7 +1013,9 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
     }
   }
 
-  const finalSources = currentNewsSources(prompt, assessSources(prompt, uniqueSources([...sources, ...unique], Math.max(maxSources, sources.length)), intent), intent).slice(0, maxSources)
+  const assessed = assessSources(prompt, uniqueSources([...sources, ...unique], Math.max(maxSources, sources.length)), intent)
+  const verifiedLookup = intent.publicLookup ? verifiedPublicLookupSources(intent.publicLookup, assessed) : []
+  const finalSources = (verifiedLookup.length ? verifiedLookup : currentNewsSources(prompt, assessed, intent)).slice(0, maxSources)
   emit?.({
     kind: "done",
     text: finalSources.length
@@ -1338,7 +1356,7 @@ export async function malikGodAnswer(
     const outputAllowance = Number(body?.maxTokens)
     let domainPlanningBudget = 0
     const extractedDocument = Boolean(preparedEvidence && /\[MALIK_ATTACHED_FILE_CONTENT\]/u.test(prompt))
-    if (!plainLookup && !extractedDocument && domainPlan.semantic.needed && (!Number.isFinite(outputAllowance) || outputAllowance >= 1400)) {
+    if (!requestFreshness.publicLookup && !plainLookup && !extractedDocument && domainPlan.semantic.needed && (!Number.isFinite(outputAllowance) || outputAllowance >= 1400)) {
       domainPlanningBudget = 320
       const step = activity?.start("Уточняю цель и связанные области", "model", selection.modelId)
       domainPlan = await refineDomainPlan(domainPlan, input => runStrictMalikModel({ modelId: selection.modelId, prompt: input.prompt, taskPrompt: requestPrompt, systemPrompt: input.systemPrompt, maxTokens: 320, temperature: 0, reasoningEffort: "low", allowCatalog: selection.allowCatalog === true, signal: input.signal }), { signal })
@@ -1414,7 +1432,7 @@ export async function malikGodAnswer(
       return { content: attributionUnavailable(attribution, "missing"), provider: "attribution-evidence-gate", model: "no-evidence", selectedModelId: selection.modelId, usedWeb: false, sources: [], attempts: [] }
     }
     if ((usedWeb || mandatory) && freshness.needsSearch && freshness.category !== "STATIC" && !currentEvidenceAvailable(webSources, freshness)) {
-      return { content: retailPartial || generalModelFallback || unavailableFreshAnswer(freshness, format), provider: retailPartial ? "live-evidence" : "live-evidence-gate", model: retailPartial ? "retail-leads" : "no-current-evidence", selectedModelId: selection.modelId, usedWeb: webSources.length > 0, sources: webSources, attempts: [] }
+      return { content: retailPartial || generalModelFallback || publicLookupFallback(freshness, webSources, format) || unavailableFreshAnswer(freshness, format), provider: retailPartial ? "live-evidence" : "live-evidence-gate", model: retailPartial ? "retail-leads" : "no-current-evidence", selectedModelId: selection.modelId, usedWeb: webSources.length > 0, sources: webSources, attempts: [] }
     }
     const rateReply = !format && !attachments.length && !connected.context && verifiedNationalBankReply(focus.searchText, sources, freshness)
     if (rateReply) return { content: rateReply, provider: "live-evidence", model: "verified-official-rate", selectedModelId: selection.modelId, usedWeb: true, sources, attempts: [] }
@@ -1649,7 +1667,7 @@ export async function malikGodAnswer(
   const mandatory = domainPlan.evidence.safetySensitive && domainPlan.evidence.web === "required"
   const freshness = requireEvidence(classifyFreshness(legacyFocus.searchText, turnTime, requestFreshness.timeZone), mandatory)
   if ((usedWeb || mandatory) && freshness.needsSearch && freshness.category !== "STATIC" && !currentEvidenceAvailable(webSources, freshness)) {
-    return { content: unavailableFreshAnswer(freshness, format), provider: "live-evidence-gate", model: "no-current-evidence", usedWeb: webSources.length > 0, sources: webSources, attempts: [] }
+    return { content: publicLookupFallback(freshness, webSources, format) || unavailableFreshAnswer(freshness, format), provider: "live-evidence-gate", model: "no-current-evidence", usedWeb: webSources.length > 0, sources: webSources, attempts: [] }
   }
   const occurrenceReply = verifiedOccurrenceAnswer(freshness, webSources, format, sources)
   if (occurrenceReply) return { content: occurrenceReply, provider: "live-evidence", model: "verified-occurrence", usedWeb: true, sources, attempts: [] }
@@ -1677,7 +1695,8 @@ export async function malikGodAnswer(
       attempts: result.attempts,
     }
   } else {
-    answer = sourceFallback(sources, result.attempts)
+    const lookupFallback = publicLookupFallback(freshness, webSources, format, sources)
+    answer = lookupFallback ? { content: lookupFallback, provider: "live-evidence", model: "partial-source-answer", usedWeb: true, sources, attempts: result.attempts } : sourceFallback(sources, result.attempts)
   }
 
   if (cacheable && answer.sources.length && answer.provider !== "hard-fallback" && answer.provider !== "source-fallback") setCache(prompt, answer)
@@ -1708,11 +1727,12 @@ export async function malikRescueAnswer(
     return { content: attributionUnavailable(attribution, "missing"), provider: "attribution-evidence-gate", model: "no-evidence", selectedModelId: selection.modelId, usedWeb: false, sources: [], attempts: [] }
   }
   if (freshness.needsSearch && freshness.category !== "STATIC" && !currentEvidenceAvailable(sources, freshness)) {
-    return { content: unavailableFreshAnswer(freshness, format), provider: "live-evidence-gate", model: "no-current-evidence", selectedModelId: selection.modelId, usedWeb: sources.length > 0, sources, attempts: [] }
+    return { content: publicLookupFallback(freshness, sources, format) || unavailableFreshAnswer(freshness, format), provider: "live-evidence-gate", model: "no-current-evidence", selectedModelId: selection.modelId, usedWeb: sources.length > 0, sources, attempts: [] }
   }
   const occurrenceReply = verifiedOccurrenceAnswer(freshness, sources, format)
   if (occurrenceReply) return { content: occurrenceReply, provider: "live-evidence", model: "verified-occurrence", selectedModelId: selection.modelId, usedWeb: true, sources, attempts: [] }
   const brain = analyzeMalikBrainV1({ prompt, historyLength: history.length, requestedDepth: body?.responseDepth || body?.metadata?.responseDepth })
+  const lookupFallback = publicLookupFallback(freshness, sources, format)
   const { runMalikMax } = await import("@/lib/server/malik-max-engine")
   const step = options.activity?.start("Быстрый ответ по найденным данным", "model", selection.modelId, { sources: sources.length })
   const result = await runMalikMax({
@@ -1728,7 +1748,13 @@ export async function malikRescueAnswer(
     onToken: sources.length || format || attribution || freshness.needsSearch || truthNeedsLiveEvidence(focus.searchText) ? undefined : accuracyTokenGate(focus.searchText, options.onToken),
     signal: options.signal,
     wallMs: options.wallMs,
-  }).catch((error) => { options.activity?.finish(step, undefined, "failed", error instanceof Error ? error.message : String(error)); throw error })
+  }).catch((error) => {
+    options.activity?.finish(step, undefined, "failed", error instanceof Error ? error.message : String(error))
+    options.signal?.throwIfAborted()
+    if (!lookupFallback) throw error
+    return null
+  })
+  if (!result) return { content: lookupFallback!, provider: "live-evidence", model: "partial-source-answer", selectedModelId: selection.modelId, usedWeb: true, sources, attempts: [] }
   const verified = finalizeAccuracy(cleanText(result.content), focus.searchText, sources)
   const checkedContent = finalizeFreshAnswer(finalizeTruthAnswer(verified.content, focus.searchText, sources, true), freshness, sources, sources, { question: focus.searchText, format })
   const content = gateAttributionAnswer({ question: focus.searchText, answer: checkedContent, sources, searchEnabled: true }).content

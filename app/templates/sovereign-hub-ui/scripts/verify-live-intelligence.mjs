@@ -4,6 +4,7 @@ import { performance } from "node:perf_hooks"
 import fs from "node:fs"
 import { classifyFreshness, temporalWindow, publicSearchText, freshnessMode, localDateAt } from "../lib/ai/freshness-intent.ts"
 import { shouldUseWeb } from "../lib/ai/web-search-policy.ts"
+import { conversationFocus } from "../lib/ai/conversation-focus.ts"
 import { assessSources, currentEvidenceAvailable, evidenceDate, safeEvidenceUrl, sanitizeEvidenceText, sourceAuthority, conflictingClaims, sourceDisagreements, finalizeFreshAnswer } from "../lib/live-intelligence/evidence.ts"
 import { EvidenceSearchCache, ProviderCircuits, runLiveSearch } from "../lib/live-intelligence/search-engine.ts"
 import { parseKnowledgeFeed, updateKnowledgeIndex, KNOWLEDGE_FEEDS } from "../lib/live-intelligence/feed-updater.ts"
@@ -427,6 +428,63 @@ await check("a date with a second question leaves the rest of the answer to the 
   assert.deepEqual(intent.lastOccurrence, { subject: "AI Digital Bridge", dateOnly: false })
   const sources = assessSources(question, [bridgeReport], intent)
   assert.match(finalizeFreshAnswer("Подтверждённые даты и участники [1].", intent, sources), /участники \[1\]/u)
+})
+
+for (const question of [
+  "Ерке Есмахан", "ерке есмахан", "Jenna Ortega", "Кто такая Дженна Ортега?", "Расскажи про Димаша", "Димаш Құдайберген деген кім?", "кто такая Ерке Есмахан и чем она известна?", "Who is @publiccreator?", "Кто такая блогер Мира Кеннеди?", "Что значит краш?", "What does liminal mean?", "Сенім деген не?", "гипертекст",
+]) await check(`public lookup works with the Web toggle off: ${question}`, () => {
+  assert.ok(classifyFreshness(question, NOW).publicLookup)
+  assert.equal(shouldUseWeb(question, { research: false }), true)
+})
+for (const question of ["Спасибо", "спасибо большое", "Продолжай", "Проверь ещё раз", "Сделай лучше", "JSON", "Реши 2 + 2", "Напиши стих об Абае", "Переведи имя Jenna Ortega", "Кто такой Димаш без интернета?", "Какая последняя версия Next.js?", "Когда пройдёт следующий форум Digital Bridge?", "Какой у мамы телефон?", "Who is the president of Kazakhstan?", "Погода Алматы", "Димаш жив?"]) {
+  await check(`lookup does not override the intended route: ${question}`, () => assert.equal(classifyFreshness(question, NOW).publicLookup, undefined))
+}
+await check("a name in a follow-up replaces the person from the previous lookup", () => {
+  const focus = conversationFocus("А Ерке Есмахан?", [{ role: "user", content: "Кто такой Димаш Құдайберген?" }])
+  assert.equal(focus.searchText, "Ерке Есмахан")
+})
+const ortega = { title: "Jenna Ortega", url: "https://goldenglobes.com/person/jenna-ortega/", domain: "goldenglobes.com", publishedAt: "2023-04-01", readAt: NOW.toISOString(), snippet: "Jenna Ortega is an actor who portrayed Wednesday Addams in the Netflix series Wednesday." }
+const academy = { ...ortega, url: "https://www.televisionacademy.com/bios/jenna-ortega", domain: "televisionacademy.com" }
+const namesake = { ...ortega, title: "Jenny Ortegon", url: "https://example.org/jenny-ortegon", domain: "example.org", snippet: "Jenny Ortegon is a public figure whose professional work is completely unrelated to the requested actor." }
+await check("a read profile from another script can verify an old public biography", () => {
+  const question = "Кто такая Дженна Ортега?", intent = classifyFreshness(question, NOW)
+  const sources = assessSources(question, [ortega], intent)
+  assert.equal(sources[0].freshness, "old")
+  assert.equal(currentEvidenceAvailable(sources, intent), true)
+  assert.match(finalizeFreshAnswer("Дженна Ортега сыграла Уэнсдэй [1].", intent, sources), /сыграла Уэнсдэй/)
+})
+await check("one guessed spelling or copied publication cannot establish an identity", () => {
+  const intent = classifyFreshness("Jenna Ortgea", NOW)
+  assert.equal(currentEvidenceAvailable([ortega], intent), false)
+  assert.equal(currentEvidenceAvailable([ortega, { ...ortega, domain: "bios.goldenglobes.com", url: "https://bios.goldenglobes.com/jena" }], intent), false)
+  assert.equal(currentEvidenceAvailable([ortega, academy], intent), true)
+})
+await check("public namesakes stay separate and keep distinct citation indexes", () => {
+  const intent = classifyFreshness("Who is Daniel Song?", NOW)
+  const records = assessSources("Who is Daniel Song?", [
+    { ...ortega, title: "Daniel Song, the conductor", snippet: "Daniel Song is the conductor named in a concert program for this example.", url: "https://orchestra.example.org/conductors/daniel-song" },
+    { ...ortega, title: "Daniel Song, the documentary producer", snippet: "Daniel Song produces documentary films listed in the studio's film catalogue.", url: "https://studio.example.com/team/daniel-song" },
+  ], intent)
+  const draft = "The name Daniel Song refers to a conductor [1] and a documentary producer [2]. Which did you mean?"
+  assert.match(finalizeFreshAnswer(draft, intent, records), /conductor \[1\] and a documentary producer \[2\]. Which did you mean\?/u)
+})
+await check("a similar name and an unread result cannot verify a person", () => {
+  const intent = classifyFreshness("Jenna Ortega", NOW)
+  assert.equal(currentEvidenceAvailable([namesake, { ...ortega, readAt: undefined }], intent), false)
+  const rejected = finalizeFreshAnswer("She is a scientist [1].", intent, [namesake, ortega])
+  assert.doesNotMatch(rejected, /is a scientist/)
+  assert.match(rejected, /Jenna Ortega \[2\]/)
+  assert.doesNotMatch(finalizeFreshAnswer("Jenna Ortega was born in 1982 [1].", intent, [ortega]), /1982/u)
+})
+await check("the same public name is searched again without serving a previous result", async () => {
+  const prompt = "Jenna Ortega"
+  const memo = new EvidenceSearchCache()
+  let calls = 0
+  const request = () => runLiveSearch({ prompt, queries: [prompt], now: clock, cache: memo, circuits: new ProviderCircuits(), providers: [{ name: "fixture-person", run: async () => { calls++; return [{ ...ortega, readAt: undefined }] } }] })
+  await request()
+  await request()
+  assert.equal(calls, 2)
+  assert.equal(memo.size, 0)
 })
 
 const timings = []
