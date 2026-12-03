@@ -30,6 +30,16 @@ export type MalikAttachmentRoute =
       files: string[]
     }
 
+export class MalikPdfAttachmentMissingError extends Error {
+  readonly code = "PDF_ATTACHMENT_MISSING"
+  readonly status = 400
+  readonly retryable = false
+
+  constructor(files: string[]) {
+    super(`Загрузите PDF повторно: ${files.join(", ")}. Содержимое вложения недоступно.`)
+  }
+}
+
 const MAX_FILE_CONTEXT_CHARS = 180_000
 /** Text read from one file before fitting; the request body itself is capped earlier. */
 const MAX_FILE_READ_CHARS = 1_200_000
@@ -419,6 +429,7 @@ export async function routeMalikAttachments(input: {
   const textSections: DocumentPart[] = []
   const binary: MalikMultimodalAttachment[] = []
   const unreadable: string[] = []
+  const missingPdfs: string[] = []
 
   for (const [index, attachment] of attachments.entries()) {
     const kind = binaryKind(attachment)
@@ -433,6 +444,17 @@ export async function routeMalikAttachments(input: {
       && attachment.text.includes("[MALIK_VIDEO_TIMELINE_METADATA]")
     ) {
       textSections.push({ label: attachmentLabel(attachment, index), text: attachment.text })
+      continue
+    }
+
+    if (kind === "document") {
+      const inline = typeof attachment.url === "string"
+        ? /^data:application\/pdf;base64,(.+)$/i.exec(attachment.url)?.[1]
+        : undefined
+      const bytes = typeof attachment.base64 === "string" ? attachment.base64.trim() : ""
+      const base64 = bytes || inline?.trim()
+      if (!base64) missingPdfs.push(attachmentLabel(attachment, index))
+      else binary.push({ ...attachment, mime: "application/pdf", kind, base64 })
       continue
     }
 
@@ -451,6 +473,10 @@ export async function routeMalikAttachments(input: {
     }
   }
 
+  if (missingPdfs.length) {
+    throw new MalikPdfAttachmentMissingError(missingPdfs)
+  }
+
   // Big files are fitted, not cut: beginning, end and the parts the question
   // is about, with every gap marked (lib/ai/document-context.ts).
   const localContext = fitDocumentContext(textSections, input.prompt, MAX_FILE_CONTEXT_CHARS - 2_000).text
@@ -458,7 +484,12 @@ export async function routeMalikAttachments(input: {
 
   if (binary.length) {
     const screenshot = screenshotSource(input.prompt, attachments)
-    const instruction = screenshot ? screenshotInstruction() : ""
+    const instruction = [
+      screenshot ? screenshotInstruction() : "",
+      binary.some(attachment => attachment.kind === "document")
+        ? "Use only legible content from each supplied PDF. Never reconstruct unreadable PDF text. State when a page or scan cannot be read reliably; do not claim OCR, complete extraction, or exact transcription without evidence."
+        : "",
+    ].filter(Boolean).join("\n")
     try {
       const result = await runHiddenGeminiMultimodal({
         prompt: enrichedPrompt,
