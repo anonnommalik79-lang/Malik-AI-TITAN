@@ -28,6 +28,19 @@ const PATTERNS: Array<[VisualEngineType, RegExp]> = [
   ["graph", /(?:архитектур|схем\p{L}*|блок[- ]?схем|flow\s?chart|flowchart|граф(?:\s|$|а\s|ы\s|ом)|дерев\p{L}*\s+(?:решени|зависим|навык|целей)|mind\s?map|майнд[- ]?карт|ментальн\p{L}*\s+карт|зависимост\p{L}*\s+(?:модул|сервис|пакет|компонент)|микросервис|pipeline|пайплайн|воркфлоу|workflow|как\s+(?:устроен|работает)\s+(?:нейросет|система|сервис|бэкенд|backend|api|платформ)|структур\p{L}*\s+(?:нейросет|систем|проект|компани|команд|приложени)|сетев\p{L}*\s+граф)/iu],
 ]
 
+const PENDULUM = /(?<!\p{L})(?:маятник\p{L}*|pendulum|маятниг\p{L}*)(?!\p{L})/iu
+const PENDULUM_ACTION = /(?:симуляц\p{L}*|симулятор\p{L}*|моделир\p{L}*|калькулятор\p{L}*|интерактивн\p{L}*|(?:покажи|построй)\p{L}*\s+(?:\p{L}+\s+){0,3}график\p{L}*|\b(?:simulat\w*|interactive|calculator|plot)\b|(?:интерактивті|тербеліс\p{L}*\s+графиг\p{L}*|модельде\p{L}*))/iu
+const OTHER_PENDULUM = /(?:двойн\p{L}*|крутильн\p{L}*|физическ\p{L}*|пружинн\p{L}*|затухан\p{L}*|фуко|нелинейн\p{L}*|больш\p{L}*\s+угл\p{L}*|\b(?:double|torsion|compound|damp\w*|nonlinear|foucault|large\s+angle)\b|қос\s+маятник)/iu
+const PENDULUM_REFUSAL = /(?:не\s+(?:симулируй|моделируй|стро[йи]|рисуй|показывай|сделай|создавай)|без\s+(?:симуляц|калькулятор|моделирован|график)\p{L}*|\b(?:do\s+not|don't)\s+(?:simulate|model|draw|plot|show|build|create)|\b(?:without|no)\s+(?:a\s+|an\s+)?(?:simulation|calculator|plot|chart))|^(?:объясни|что\s+такое|как\s+работает|explain|what\s+is|how\s+does|түсіндір)\p{L}*\s/iu
+export function isPendulumSimulationRequest(prompt: string): boolean {
+  const text = String(prompt || "").slice(0, 4000)
+    .replace(/```[\s\S]*?(?:```|$)|^[\t ]*>[^\n]*|«[^»\n]*»|"[^"\n]*"/gmu, " ")
+  if (NO_VISUALS.test(text) || WANTS_CODE.test(text)) return false
+  return text.split(/(?:[;!?\n]+|\.(?!\d))/u).some(part =>
+    PENDULUM.test(part) && PENDULUM_ACTION.test(part) && !OTHER_PENDULUM.test(part) && !PENDULUM_REFUSAL.test(part.trim()))
+}
+const PENDULUM_GUIDANCE = "SIMPLE PENDULUM: provide ONE legacy malik-visual calculator with model simple-pendulum; inputs lengthM (m), gravity (m/s²), angleDegrees (°); released from rest, no drag and small angle 0–15° only. The local widget draws θ(t) and computes T ≈ 2π√(L/g); do not duplicate it with a separate plotted dataset. Do not silently clamp user-supplied numbers or claim an exact model if the requested angle exceeds 15°. Missing numerical inputs are an illustrative example, not user or measured data (dataKind example, state what is assumed)."
+
 export function selectVisualKinds(prompt: string): VisualEngineType[] {
   const value = String(prompt || "").slice(0, 4000)
   if (!value.trim() || NO_VISUALS.test(value)) return []
@@ -36,6 +49,7 @@ export function selectVisualKinds(prompt: string): VisualEngineType[] {
     // Only a separately requested diagram should be rendered beside code.
     return SEPARATE_DRAW_GRAPH.test(value) ? ["graph"] : []
   }
+  if (isPendulumSimulationRequest(value)) return ["calculator"]
   const kinds = PATTERNS.filter(([, pattern]) => pattern.test(value)).map(([kind]) => kind)
   if (requestedGraph && !kinds.includes("graph")) kinds.unshift("graph")
   if (GRID_TABLE.test(value) && !kinds.includes("table")) kinds.unshift("table")
@@ -80,11 +94,12 @@ export function visualEngineContract(prompt: string): string {
       ...(presets.length ? [`Relevant ANALYSIS PRESETS (visual-design specifications, NOT claims of completed engines): ${presets.map((p) => `#${p.id} ${p.name} [${p.kind}; needs: ${p.required}]`).join("; ")}.`] : []),
     ]
     : []
-  return [...COMMON, `Suitable for this request: ${kinds.join(", ")}.`, ...guidance, ...kinds.map((kind) => SCHEMAS[kind])].join("\n")
+  return [...COMMON, `Suitable for this request: ${kinds.join(", ")}.`, ...guidance, ...(isPendulumSimulationRequest(prompt) ? [PENDULUM_GUIDANCE] : []), ...kinds.map((kind) => SCHEMAS[kind])].join("\n")
 }
 
 /** The contract for an explicit set of kinds (the analyst asks for KPI cards, a chart and a table). */
-export function visualContractFor(kinds: VisualEngineType[]): string {
+export function visualContractFor(kinds: VisualEngineType[], prompt = ""): string {
+  if (isPendulumSimulationRequest(prompt)) return visualEngineContract(prompt)
   const unique = [...new Set(kinds)].filter((kind) => SCHEMAS[kind]).slice(0, 4)
   return unique.length ? [...COMMON, `Suitable for this request: ${unique.join(", ")}.`, ...unique.map((kind) => SCHEMAS[kind])].join("\n") : ""
 }

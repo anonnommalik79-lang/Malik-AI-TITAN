@@ -39,15 +39,17 @@ function cleanTitle(value: unknown) {
   return typeof value === "string" ? value.replace(CONTROL_CHARS, " ").replace(/\s+/gu, " ").trim().slice(0, 100) || undefined : undefined
 }
 
+export type VisualFenceHint = { type: VisualEngineType; title?: string; model?: "simple-pendulum" }
+
 /** A closed fence that claims a Visual Engine type, or null for anything else. */
-export function detectVisualFence(raw: string): { type: VisualEngineType; title?: string } | null {
+export function detectVisualFence(raw: string): VisualFenceHint | null {
   const source = String(raw || "")
   if (source.length > VISUAL_LIMITS.bytes) return null
   if (!/"type"\s*:\s*"(?:chart|dashboard|calculator|table|graph)"/u.test(source)) return null
   try {
     const data = JSON.parse(source)
     if (!data || typeof data !== "object" || Array.isArray(data) || !isVisualEngineType(data.type)) return null
-    return { type: data.type, title: cleanTitle(data.title) }
+    return { type: data.type, title: cleanTitle(data.title), ...(data.type === "calculator" && data.model === "simple-pendulum" ? { model: "simple-pendulum" } : {}) }
   } catch {
     // Claimed an engine type but is not JSON: the block shows its fallback.
     const type = /"type"\s*:\s*"([a-z]+)"/u.exec(source)?.[1]
@@ -60,11 +62,11 @@ export function detectVisualFence(raw: string): { type: VisualEngineType; title?
  * and title can be read early, so the chat shows a skeleton of the right shape
  * instead of raw JSON - and only for a type that really exists.
  */
-export function sniffPendingVisual(partial: string): { type: VisualEngineType; title?: string } | null {
+export function sniffPendingVisual(partial: string): VisualFenceHint | null {
   const type = /"type"\s*:\s*"([a-z-]+)"/u.exec(partial)?.[1]
   if (!isVisualEngineType(type)) return null
   const title = /"title"\s*:\s*"((?:[^"\\]|\\.){1,100})"/u.exec(partial)?.[1]
   let decoded: string | undefined
   if (title) { try { decoded = JSON.parse(`"${title}"`) } catch { decoded = undefined } }
-  return { type, title: cleanTitle(decoded) }
+  return { type, title: cleanTitle(decoded), ...(type === "calculator" && /"model"\s*:\s*"simple-pendulum"/u.test(partial) ? { model: "simple-pendulum" } : {}) }
 }
