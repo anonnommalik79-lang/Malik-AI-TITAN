@@ -55,6 +55,28 @@ const filtered = await finishScreenshotTutorial({
 assert.equal(verifyCalls,1)
 assert.deepEqual(readScreenshotTutorial(filtered,phrase,source),{text:prose,marks:[marks[0]]})
 
+// Valid normalized coordinates can still yield a subpixel unreadable crop on
+// an actual upload. It must not hide valid labels from other steps.
+const tooSmall = {label:"Unclear",box:[.72,.65,.02,.014]}
+for (const proposed of [[tooSmall,...marks], [marks[0],tooSmall,marks[1]], [...marks,tooSmall]]) {
+  let calls = 0
+  const answer = await finishScreenshotTutorial({
+    answer:candidate(proposed),question:phrase,source,
+    verify:async(_prompt,crops)=>{
+      calls++
+      assert.deepEqual(crops.map(crop=>crop.name),["crop-1.png","crop-2.png"])
+      return '{"labels":["Settings","Save"]}'
+    },
+  })
+  assert.equal(calls,1,"one unreadable target must not discard the other crops")
+  assert.deepEqual(readScreenshotTutorial(answer,phrase,source).marks,marks,"verification must stay aligned to remaining labels")
+}
+const allTooSmall = await finishScreenshotTutorial({
+  answer:candidate([tooSmall]),question:phrase,source,
+  verify:async()=>assert.fail("do not call a provider when there are no readable crops"),
+})
+assert.equal(allTooSmall,prose)
+
 const originalFetch = globalThis.fetch
 const oldGemini = process.env.GEMINI_API_KEY
 const oldModel = process.env.GEMINI_MULTIMODAL_MODEL
