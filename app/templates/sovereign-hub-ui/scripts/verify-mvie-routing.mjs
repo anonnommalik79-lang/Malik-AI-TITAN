@@ -92,3 +92,39 @@ test("no second composition or recovery inside unfinished code", () => {
   assert.equal(userDataVisualSuffix(input, "Answer\n```malik-ui\n{}\n```"), "")
   assert.equal(userDataVisualSuffix(input, ""), "")
 })
+
+test("actual Flash chat path streams and persists the same locally compiled composition", async () => {
+  let saved, workerQuestion, workerCalls = 0
+  const env = workTestLoader({
+    "./malik-flash-history": {
+      flashTurnInput: () => ({ chatId: "fixture", userMessageId: "q", assistantMessageId: "a" }),
+      loadFlashHistory: async () => ({ messages: [], mediaCount: 0 }),
+      enforceFlashMediaLimit() {},
+      saveFlashTurn: async (_id, _turn, result) => { saved = result },
+    },
+    "./daily-text-token-quota": { estimateGeneratedTokens: text => text.length },
+    "./malik-flash-image-worker": { validateFlashImage: () => { throw new Error("No upload expected") } },
+    "./malik-flash-assets": { isFlashAssetId: () => false },
+    "./malik-flash-browser-bridge": {
+      FlashBrowserError: Error, requireMalikFlashBrowser() {},
+      runMalikFlashBrowser: async input => {
+        workerCalls += 1
+        workerQuestion = input.question
+        input.onText?.("Answer")
+        return { content: "Answer", sources: [], provider: "test-fixture", model: "Flash" }
+      },
+    },
+  })
+  const { runFlashChat } = env("lib/server/malik-flash-chat.ts")
+  const question = "Построй график\nАстана: 10 ₸\nАлматы: 20 ₸"
+  const chunks = []
+  const result = await runFlashChat({ question, body: {}, account: { authenticated: true, userId: "test-owner" }, onText: text => chunks.push(text) })
+  assert.equal(workerCalls, 1)
+  assert.equal(workerQuestion, question)
+  assert.equal(chunks.join(""), result.content)
+  assert.equal(saved.answer, result.content)
+  assert.match(result.content, /"origin":"user"/u)
+  const short = await runFlashChat({ question, body: {}, account: { authenticated: true, userId: "test-owner" }, maxOutputTokens: 6 })
+  assert.equal(short.content, "Answer", "The optional composition cannot displace the main reply")
+  assert.equal(saved.answer, short.content)
+})

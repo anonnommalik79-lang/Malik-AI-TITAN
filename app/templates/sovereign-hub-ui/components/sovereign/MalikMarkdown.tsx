@@ -1672,7 +1672,7 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
           return streaming ? <p key={key} className="malik-md-p" role="status">Собираю карточки…</p> : null
         }
         if (block.kind === "visual" && (block.engine || block.pendingEngine)) {
-          if (block.engine) return engineBlocks.has(position) ? <MalikVisualEngineBlock key={key} raw={block.engine.raw} stateKey={visualContext?.messageId ? `${visualContext.messageId}:${key}` : undefined} /> : null
+          if (block.engine) return engineBlocks.has(position) ? <MalikVisualEngineBlock key={key} raw={block.engine.raw} sources={citations} stateKey={visualContext?.messageId ? `${visualContext.messageId}:${key}` : undefined} /> : null
           return streaming && block.pendingEngine ? <MalikVisualPending key={key} type={block.pendingEngine.type} title={block.pendingEngine.title} /> : null
         }
         if (block.kind === "visual") {

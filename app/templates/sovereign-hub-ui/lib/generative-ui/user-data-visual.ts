@@ -15,7 +15,7 @@ const DATA_RECORD = /^([\p{L}\p{N}][\p{L}\p{N} ._’'()\-/]{0,47})\s*(?:[:=]|\s[
  */
 export function compileUserDataChart(question: string) {
   const input = String(question || "").trim()
-  if (!input || input.length > 1800 || plainVisualReason(input) || /[`<>{}\[\]]/u.test(input)) return null
+  if (!input || input.length > 1800 || plainVisualReason(input) || /[`<>{}\u005b\u005d]/u.test(input)) return null
   const border = input.search(/[:\n]/u)
   if (border < 0) return null
   const directive = input.slice(0, border).trim()
