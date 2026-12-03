@@ -71,7 +71,7 @@ check("the artwork is shown only while the home is on screen", () => {
     const selector = rule.split("{")[0].trim()
     if (!selector || selector.startsWith("@media")) continue
     for (const part of splitSelectors(selector)) {
-      assert.match(part.trim(), /^html\[data-malik-chat-home="1"\] body:has\(#malik-root\) #malik-root/, `unscoped: ${part.trim().slice(0, 80)}`)
+      assert.match(part.trim(), /^html(?:\[data-malik-chat-home="1"\]|:has\(#malik-root \.thome-mobile-poster-slot\)) body:has\(#malik-root\) #malik-root/, `unscoped: ${part.trim().slice(0, 80)}`)
     }
   }
   assert.match(css, /malik-chat-desktop\.webp/)

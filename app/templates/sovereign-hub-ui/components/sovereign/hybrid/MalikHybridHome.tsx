@@ -557,6 +557,11 @@ function HomeComposer({
     const field = textareaRef.current
     if (!field) return
     const mobile = window.matchMedia("(max-width: 767px)").matches
+    if (mobile && field.closest(".thome-welcome")) {
+      // The mobile home editor scrolls internally so presets cannot push the poster.
+      field.style.removeProperty("height")
+      return
+    }
     const priority = mobile ? "important" : ""
     field.style.setProperty("height", "0px", priority)
     field.style.setProperty("height", `${Math.min(Math.max(field.scrollHeight, mobile ? 44 : 54), 220)}px`, priority)
