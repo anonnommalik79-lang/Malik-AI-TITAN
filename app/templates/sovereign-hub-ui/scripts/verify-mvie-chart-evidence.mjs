@@ -72,3 +72,10 @@ test("Flash-shaped KZT records are unchanged when validated for display", () => 
   const userText = "Построй столбчатый график\nЯнварь: 120 ₸\nФевраль: 140 ₸"
   assert.equal(kind(bar(["Январь", "Февраль"], [120, 140], { unit: "₸" }), { userText }), "chart")
 })
+
+test("slash-separated assigned observations retain kg while series separators stay scoped", () => {
+  assert.equal(kind(bar(["A", "B"], [10, 20], { unit: "кг" }), { userText: "A: 10 kg / B: 20 кг" }), "chart")
+  assert.equal(kind(bar(["A", "B"], [10, 20], { unit: "kg" }), { userText: "A: 10 g / B: 20 г" }), "callout")
+  const chart = bar(["A"], [], { unit: "kg", series: [{ name: "Actual", values: [10] }, { name: "Forecast", values: [20] }] })
+  assert.equal(kind(chart, { userText: "A / Actual: 10 kg; A / Forecast: 20 кг" }), "chart")
+})

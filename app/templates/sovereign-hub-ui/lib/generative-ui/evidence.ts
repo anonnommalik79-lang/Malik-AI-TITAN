@@ -16,10 +16,27 @@ const unitKey = (text: string) => {
   if (/^(?:eur|€|евро)$/iu.test(key)) return "eur"
   if (/^(?:gbp|£)$/iu.test(key)) return "gbp"
   if (/^(?:%|percent(?:age)?|процент\p{L}*|пайыз)$/iu.test(key)) return "%"
+  if (/^(?:kg|кг)$/u.test(key)) return "kg"
+  if (/^(?:g|г)$/u.test(key)) return "g"
   return key
 }
 const countUnits = new Set(["", "unit", "units", "шт", "штук", "ед", "бірлік", "дана"])
 const claimKey = (label: string, series = "") => JSON.stringify([norm(label), norm(series)])
+
+const recordPattern = /^(.+?)\s*(?:[:=—–]|\s-\s)\s*((?:[A-Z]{3}\s+|[-+$€£₽₸])*\d.*)$/iu
+function splitAssignedRecords(text: string) {
+  const chunks = text.split(/\s+\/\s+/u)
+  const records: string[] = []
+  let current = chunks[0]
+  for (const chunk of chunks.slice(1)) {
+    if (recordPattern.test(current) && recordPattern.test(chunk)) {
+      records.push(current)
+      current = chunk
+    } else current += " / " + chunk
+  }
+  records.push(current)
+  return records
+}
 
 type Measurement = { value: number; unit: string }
 function measurement(raw: string, declaredUnit = ""): Measurement | undefined {
@@ -71,8 +88,8 @@ function indexEvidence(text: string) {
       continue
     }
     headers = undefined
-    for (const fragment of line.split(/;|[!?](?=\s)|\.(?=\s+[\p{L}\p{N}])|,(?=\s+[\p{L}\p{N}])/u)) {
-      const match = fragment.match(/^(.+?)\s*(?:[:=—–]|\s-\s)\s*((?:[A-Z]{3}\s+|[-+$€£₽₸])*\d.*)$/iu)
+    for (const fragment of line.split(/;|[!?](?=\s)|\.(?=\s+[\p{L}\p{N}])|,(?=\s+[\p{L}\p{N}])/u).flatMap(splitAssignedRecords)) {
+      const match = fragment.match(recordPattern)
       if (!match) continue
       const fields = match[1].replace(/^\s*(?:[-*•]|\d+[.)])\s+/u, "").replace(/^.*[:=]\s*/u, "").trim().split(/\s+\/\s+/u)
       if (fields.length <= 2) put(fields[0], measurement(match[2]), fields[1])
