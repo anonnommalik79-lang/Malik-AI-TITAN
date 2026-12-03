@@ -25,6 +25,8 @@ import { auditAnswerFacts, describeUncheckedAnswer, type MalikFactAudit } from "
 import { truthNeedsLiveEvidence, officialTruthQuery, truthSystemInstruction, finalizeTruthAnswer } from "@/lib/ai/truth-engine"
 import { accuracyInstruction, finalizeAccuracy, type AccuracyReport } from "@/lib/ai/accuracy/engine"
 import { accuracyTokenGate } from "@/lib/ai/accuracy/stream"
+import { isScatterVisualRequest } from "@/lib/visual/intent"
+import { scatterTableCitation } from "@/lib/malik-research/scatter-table"
 import { fetchPageText } from "@/lib/malik-research/fetch-page"
 import { isReadEvidence, relevantPageExcerpt, sufficientReadEvidence } from "@/lib/live-intelligence/read-evidence"
 import { registeredSearchProviders } from "@/lib/live-intelligence/providers"
@@ -588,6 +590,7 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
   const digestLimit = Math.min(pageLimit, Math.max(2, requestedReports))
   const triedPages = new Set<string>()
   let readPages = 0
+  const scatter = !retail && isScatterVisualRequest(prompt)
   const readSource = async (source: SourceItem, readSignal: AbortSignal) => {
     triedPages.add(source.url)
     const call = activity?.start(`Чтение · ${source.domain}`, "read", "web.read", { url: source.url }, source.url)
@@ -602,7 +605,7 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
     })
     let page: Awaited<ReturnType<typeof fetchPageText>>
     try {
-      page = await fetchPageText(source, { signal: readSignal, timeoutMs: retail ? 5700 : 6500, product: Boolean(retail) })
+      page = await fetchPageText(source, { signal: readSignal, timeoutMs: retail ? 5700 : 6500, product: Boolean(retail), scatter })
       signal?.throwIfAborted()
     } catch (error) {
       activity?.finish(call, undefined, signal?.aborted ? "cancelled" : "failed", signal?.aborted ? "Чтение остановлено пользователем" : "Не удалось прочитать страницу")
@@ -611,10 +614,11 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
     activity?.finish(call, page ? { title: page.title, reader: page.reader || page.provider, characters: page.text.length, excerpt: page.text.slice(0, 1200) } : { title: source.title, snippet: source.snippet, limitation: "Полная страница недоступна; доступен только поисковый фрагмент" }, page ? "completed" : "failed", page ? undefined : "Не удалось прочитать полную страницу")
     if (!page) return source
     readPages++
+    const tableEvidence = scatter && page.scatterTable && page.readAt ? scatterTableCitation(page.scatterTable, page.text) : undefined
     const pageEvidence = {
       ...source, url: page.url, domain: page.domain, occurrence: undefined, title: page.title || source.title,
       snippet: retail ? retailPageEvidence(page.text, page.title || source.title)
-        : relevantPageExcerpt(prompt, page.text, intent.lastOccurrence ? 18_000 : 5200),
+        : tableEvidence ?? relevantPageExcerpt(prompt, page.text, intent.lastOccurrence ? 18_000 : 5200),
       publishedAt: page.publishedAt, updatedAt: page.updatedAt,
       retailOffer: page.retailOffer, checkedAt: page.checkedAt, readAt: page.readAt, image: page.image,
     }

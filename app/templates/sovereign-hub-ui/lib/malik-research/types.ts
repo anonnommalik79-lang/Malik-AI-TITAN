@@ -1,3 +1,4 @@
+import type { ScatterTable } from "./scatter-table";
 import type { RetailOffer } from "../live-intelligence/retail-evidence";
 
 export type SearchResult = {
@@ -28,6 +29,7 @@ export type FetchedSource = {
   /** The page's own preview picture (og:image / twitter:image), https only. */
   image?: string;
   retailOffer?: RetailOffer;
+  scatterTable?: ScatterTable;
 };
 
 export type ResearchFinal = {

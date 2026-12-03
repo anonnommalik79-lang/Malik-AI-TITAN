@@ -11,12 +11,21 @@ const query = "Python latest stable release"
 const intent = classifyFreshness(query)
 const providers = new Map(registeredSearchProviders({ ...intent, historical: true }).map(provider => [provider.name, provider]))
 const only = new Set(process.argv.slice(2))
+const diagnostics = searchProviderDiagnostics()
+const names = new Set(diagnostics.map(({ name }) => name))
+const unknown = [...only].filter(name => !names.has(name))
+for (const provider of unknown) console.log(JSON.stringify({ provider, outcome: "unknown-provider" }))
+if (unknown.length) process.exit(1)
+
 let errors = 0
-for (const diagnostic of searchProviderDiagnostics()) {
+for (const diagnostic of diagnostics) {
   if (only.size && !only.has(diagnostic.name)) continue
   const provider = providers.get(diagnostic.name)
-  if (!provider || !reserveProviderCall(diagnostic.name)) {
-    console.log(JSON.stringify({ provider: diagnostic.name, outcome: diagnostic.configured ? "free-usage-not-approved" : "not-configured" }))
+  const outcome = !diagnostic.configured ? "not-configured" : !diagnostic.freeApproved ? "free-usage-not-approved"
+    : !provider ? "not-admitted" : !reserveProviderCall(diagnostic.name) ? "budget-unavailable" : undefined
+  if (outcome) {
+    if (only.has(diagnostic.name)) errors++
+    console.log(JSON.stringify({ provider: diagnostic.name, outcome }))
     continue
   }
   const start = Date.now()

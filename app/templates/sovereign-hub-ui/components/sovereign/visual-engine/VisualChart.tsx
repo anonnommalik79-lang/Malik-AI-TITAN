@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode
 import { ChartColumn, ChartLine, ChartPie, Download } from "lucide-react"
 import type { ChartBlock, ChartDataset, ChartKind } from "@/lib/visual/schema"
 import { formatCompact, formatNumber, formatPercent, withUnit } from "@/lib/visual/format"
-import { AXIS, GRID, INK_2, SERIES_COLORS, Fullscreen, Skeleton, VisualCard, csvCell, download, fileName, isIndex, isStringArray, useToast, useVisualField } from "./shared"
+import { AXIS, GRID, INK_2, SERIES_COLORS, Fullscreen, Skeleton, VisualCard, csvCell, download, fileName, isIndex, useSeriesVisibility, useToast, useVisualField } from "./shared"
 
 type Recharts = typeof import("recharts")
 let loaded: Recharts | null = null
@@ -218,23 +218,20 @@ export function datasetsOf(block: ChartBlock): Array<ChartDataset & { label: str
 function ChartBody({ block, storeKey, persist, big }: { block: ChartBlock; storeKey: string; persist: boolean; big?: boolean }) {
   const datasets = useMemo(() => datasetsOf(block), [block])
   const [period, setPeriod] = useVisualField(storeKey, persist, "period", 0, isIndex(datasets.length))
-  const [hidden, setHidden] = useVisualField<string[]>(storeKey, persist, "hidden", [], isStringArray)
   const [menu, setMenu] = useState(false)
   const box = useRef<HTMLDivElement>(null)
   const [toast, say] = useToast()
   const data = datasets[period] || datasets[0]
   const pie = block.chart === "pie" || block.chart === "donut"
   const scatter = block.chart === "scatter" || block.chart === "bubble"
-  const toggle = (name: string) => {
-    const visible = (pie ? pieSlices(data).length : scatter ? block.scatter!.length : data.series.length) - hidden.length
-    if (!hidden.includes(name) && visible <= 1) return say("Нужна хотя бы одна серия")
-    setHidden(hidden.includes(name) ? hidden.filter((item) => item !== name) : [...hidden, name])
-  }
   const legendItems = pie
     ? pieSlices(data).map((slice) => ({ name: slice.label, color: slice.color }))
     : scatter
       ? block.scatter!.map((item, at) => ({ name: item.name, color: SERIES_COLORS[at] }))
       : data.series.map((item, at) => ({ name: item.name, color: SERIES_COLORS[at % SERIES_COLORS.length] }))
+  const visibility = useSeriesVisibility(storeKey, persist, period, legendItems.map(item => item.name))
+  const hidden = visibility.hidden
+  const toggle = (name: string) => { if (!visibility.toggle(name)) say("Нужна хотя бы одна серия") }
   const height = big ? 460 : pie ? 260 : block.chart === "hbar" ? Math.min(520, 70 + data.labels.length * 34) : 250
   const csv = () => {
     const lines = scatter

@@ -1,4 +1,5 @@
 import type { FetchedSource, SearchResult } from "./types";
+import { readScatterTable } from "./scatter-table";
 import { clampText, cleanTitle, decodePageHtml, fetchWithTimeout, stripHtml } from "./utils";
 import { fetchPublicPage, publicAddresses } from "./public-page-fetch";
 import { readStructuredRetailOffer } from "../live-intelligence/retail-evidence";
@@ -51,7 +52,7 @@ function safeSourceUrl(result: SearchResult) {
   return assertPublicHttpUrl(String(result.url || "")).toString();
 }
 
-async function fetchDirect(result: SearchResult, signal: AbortSignal, product = false): Promise<FetchedSource | null> {
+async function fetchDirect(result: SearchResult, signal: AbortSignal, product = false, scatter = false): Promise<FetchedSource | null> {
   const target = safeSourceUrl(result);
   const res = await fetchPublicPage(target, signal);
   if (!res.ok) return null;
@@ -73,7 +74,9 @@ async function fetchDirect(result: SearchResult, signal: AbortSignal, product = 
   const text = clampText(stripHtml(html), Number(process.env.RESEARCH_MAX_TEXT || 18000));
 
   const retailOffer = product ? readStructuredRetailOffer(html, url) : undefined;
-  if ((!text || text.length < 280) && !retailOffer) return null;
+  const scatterTable = scatter && !signal.aborted && contentType.toLowerCase().includes("text/html")
+    ? await readScatterTable(html, `${title} ${text}`).catch(() => undefined) : undefined;
+  if ((!text || text.length < 280) && !retailOffer && !scatterTable) return null;
 
   const image = extractPageImage(html, url);
   return {
@@ -90,6 +93,7 @@ async function fetchDirect(result: SearchResult, signal: AbortSignal, product = 
     provider: result.provider,
     ...(image ? { image } : {}),
     ...(retailOffer ? { retailOffer } : {}),
+    ...(scatterTable ? { scatterTable } : {}),
   };
 }
 
@@ -136,7 +140,7 @@ async function fetchViaJina(result: SearchResult, signal: AbortSignal): Promise<
   }
 }
 
-export async function fetchPageText(result: SearchResult, options: { signal?: AbortSignal; timeoutMs?: number; product?: boolean } = {}): Promise<FetchedSource | null> {
+export async function fetchPageText(result: SearchResult, options: { signal?: AbortSignal; timeoutMs?: number; product?: boolean; scatter?: boolean } = {}): Promise<FetchedSource | null> {
   const timeoutMs = options.timeoutMs || 9000;
   const signal = AbortSignal.any([AbortSignal.timeout(timeoutMs), ...(options.signal ? [options.signal] : [])]);
   let target: string;
@@ -150,7 +154,7 @@ export async function fetchPageText(result: SearchResult, options: { signal?: Ab
 
   try {
     const directBudget = Math.max(1, Math.min(4200, Math.floor(timeoutMs * 0.4)));
-    const direct = await fetchDirect(result, AbortSignal.any([signal, AbortSignal.timeout(directBudget)]), options.product);
+    const direct = await fetchDirect(result, AbortSignal.any([signal, AbortSignal.timeout(directBudget)]), options.product, options.scatter);
     if (direct) return direct;
   } catch {
     // Retain time for the alternate readers.

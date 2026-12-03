@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
 import test from "node:test"
 import { workTestLoader } from "./work-test-loader.mjs"
 
@@ -13,6 +14,21 @@ const secret = "fixture-firecrawl-credential"
 const signal = new AbortController().signal
 const intent = classifyFreshness("Latest energy news")
 const input = { url: "https://example.com/article", title: "Energy news", domain: "example.com" }
+
+test("requiring a provider in the live probe fails when it cannot be checked", () => {
+  const env = { ...process.env, FIRECRAWL_API_KEY: "", MALIK_SEARCH_FREE_PROVIDERS: "" }
+  for (const [provider, outcome, key] of [
+    ["firecrawl", "not-configured", ""],
+    ["firecrawl", "free-usage-not-approved", secret],
+    ["unknown-release-provider", "unknown-provider", ""],
+  ]) {
+    const probe = spawnSync(process.execPath, ["scripts/probe-omniscience.mjs", provider], {
+      env: { ...env, FIRECRAWL_API_KEY: key }, encoding: "utf8",
+    })
+    assert.equal(probe.status, 1, probe.stderr)
+    assert.deepEqual(JSON.parse(probe.stdout), { provider, outcome })
+  }
+})
 
 test("Firecrawl search and scrape use the official contract and share a bounded allowance", async t => {
   const previous = { key: process.env.FIRECRAWL_API_KEY, approved: process.env.MALIK_SEARCH_FREE_PROVIDERS, cap: process.env.MALIK_SEARCH_DAILY_FIRECRAWL }

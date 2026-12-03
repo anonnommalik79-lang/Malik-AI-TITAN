@@ -101,7 +101,7 @@ import { MalikLiveActivity } from "./MalikLiveActivity"
 import { chatAnswerNotice, stripIncompleteNote } from "@/lib/ai/answer-completion"
 import { ChatBuildResult, ChatBuildSteps } from "./ChatBuild"
 import { chatBuildFiles, chatBuildIsProse, chatBuildKind, chatBuildKindFromContent, chatBuildKindFromTrace, chatBuildPrimary } from "@/lib/ai/chat-build"
-import type { ExecutionTrace } from "@/lib/ai/chat-execution"
+import { executionSources, type ExecutionTrace } from "@/lib/ai/chat-execution"
 import { loadAnswerFeedback, nextAnswerMark, saveAnswerFeedback } from "@/lib/ai/answer-feedback-client"
 import type { WorkspaceMode } from "@/lib/ai/work-mode"
 import { openOs } from "./os/os-client"
@@ -1011,6 +1011,48 @@ function SourceIcon({ source, className = "" }: { source: Pick<MalikWebSource, "
         : <img src={candidates[fallbackStep]} alt="" onError={() => setFallbackStep((step) => step + 1)} />}
     </span>
   )
+}
+
+/** Live search results, separate from the existing thinking animation. */
+function LiveThinkingSource({ source, index }: { source: { url: string; domain: string; title: string }; index: number }) {
+  const ref = useRef<HTMLAnchorElement>(null)
+  useEffect(() => {
+    const node = ref.current
+    if (!node?.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return
+    const motion = node.animate(
+      [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "translateY(0)" }],
+      { duration: 300, delay: Math.min(index, 4) * 65, easing: "cubic-bezier(.2,.75,.25,1)", fill: "backwards" },
+    )
+    return () => motion.cancel()
+    // A stable domain key mounts a row once; later receipts must not replay it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return <a ref={ref} href={source.url} target="_blank" rel="noopener noreferrer" title={source.title}
+    className="flex min-w-0 items-center gap-2.5 text-left text-[13px] text-neutral-400 no-underline hover:text-white focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-2"
+    style={{ width: "fit-content", maxWidth: "100%", minHeight: 26 }}>
+    <SourceIcon source={source} />
+    <span className="min-w-0 truncate">{source.domain}</span>
+  </a>
+}
+
+function LiveThinkingSources({ trace, research }: { trace?: ExecutionTrace; research?: MalikMessageResearch }) {
+  const sources = executionSources(trace || { version: 1, id: "live", startedAt: 0, state: "running", steps: [] }, research?.sources || [])
+  const unique = new Map<string, { url: string; domain: string; title: string }>()
+  for (const source of sources) {
+    const domain = source.domain
+    if (domain && !unique.has(domain)) unique.set(domain, { url: source.url, domain, title: source.title || domain })
+  }
+  const rows = [...unique.values()]
+  const searching = research?.status === "searching" || research?.status === "reading" ||
+    Boolean(trace?.steps.some(step => (step.kind === "search" || step.kind === "read") && step.state === "running"))
+  if (!rows.length && !searching) return null
+  return <div data-malik-live-thinking-sources="" aria-label="Источники текущего запроса"
+    className="flex min-w-0 flex-col items-start gap-1 text-left"
+    style={{ marginTop: -6, marginBottom: 14, maxWidth: "100%" }}>
+    {rows.slice(0, 5).map((source, index) => <LiveThinkingSource key={source.domain} source={source} index={index} />)}
+    {rows.length > 5 ? <span className="text-xs text-neutral-500">Ещё {rows.length - 5} сайтов</span> : null}
+    {searching ? <span className="text-xs text-neutral-500" role="status">{rows.length ? "Поиск и анализ источников…" : "Ищу источники…"}</span> : null}
+  </div>
 }
 
 function sourceDisplayName(source: MalikWebSource) {
@@ -1974,7 +2016,7 @@ function MessageBubble({
             </div>
           ) : null}
           {!isUser && message.actionPlan ? <MalikActionPlanCard plan={message.actionPlan} onOpenTarget={onOpenActionTarget} /> : null}
-          {compactTurn && streaming && !displayContent && !buildLive ? <MalikLiveActivity /> : null}
+          {compactTurn && streaming && !displayContent && !buildLive ? <><MalikLiveActivity /><LiveThinkingSources key={message.id} trace={visibleExecution} research={visibleResearch} /></> : null}
           {!isUser && !compactTurn && !buildLive && !buildDone ? <ChatExecution key={`${message.id}:${shownVersion}`} trace={olderVersion ? undefined : visibleExecution} legacyThought={olderVersion ? undefined : message.thought} live={streaming} sources={olderVersion ? [] : message.research?.sources} compact={compactTurn} workMode={workspaceMode === "work"} writing={Boolean(displayContent)} browserTask={olderVersion ? "" : question} latest={isLatest} stages={!olderVersion && !message.generatedMedia && !message.imageConfirmation && !message.superflow && !videoAnalysis} /> : null}
           {isUser && message.attachments?.length ? <UserAttachmentGallery items={message.attachments} /> : null}
           {!isUser && message.superflow ? (

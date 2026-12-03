@@ -103,7 +103,7 @@ test('UI has honest hide controls, filters, copy/export and no fake skip action'
 const ast=ts.createSourceFile('router.ts',fs.readFileSync('lib/malik-god-router.ts','utf8'),ts.ScriptTarget.Latest,true)
 const fn=ast.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='gatherSources')
 const js=ts.transpileModule(fn.getText(ast),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText
-function researchFixture({searchFails=false,readFails=false,readNull=false,cancel=false,empty=false}={}){
+function researchFixture({searchFails=false,readFails=false,readNull=false,cancel=false,empty=false,scatter=false}={}){
  const activity=receipts.createExecutionReporter(()=>{}),events=[],controller=new AbortController()
  const item=source('fact'),fallback=()=>[]
  const deps={
@@ -117,14 +117,17 @@ function researchFixture({searchFails=false,readFails=false,readNull=false,cance
    return{sources:empty?[]:await options.verify([item],options.signal),calls:1,queries:1,cacheHits:0,fallbackSuccesses:0,attempts:[],cost:'fixture'}
   },
   isReadEvidence:row=>Boolean(row.readAt),isSocialEvidenceSource:()=>false,sufficientReadEvidence:rows=>rows.length>0,
+  isScatterVisualRequest:()=>scatter,scatterTableCitation:load('lib/malik-research/scatter-table.ts').scatterTableCitation,
   relevantPageExcerpt:(_q,text)=>text,
   diverseSources:items=>items,rankSourcesForPrompt:(_p,items)=>items,uniqueSources:items=>items.filter((item,index)=>items.findIndex(other=>other.url===item.url)===index),
   mapBounded:load('lib/live-intelligence/concurrency.ts').mapBounded,
-  fetchPageText:async()=>{
+  fetchPageText:async(_source,options)=>{
    assert.equal(activity.snapshot().steps.at(-1).state,'running')
+   assert.equal(options.scatter,scatter)
    if(cancel)controller.abort(new DOMException('stopped','AbortError'))
    if(readFails)throw Error('PRIVATE_READER_ERROR')
-   return readNull?null:{...item,title:'Read page',text:'Actual returned page text. '.repeat(30),readAt:new Date().toISOString()}
+   return readNull?null:{...item,title:'Read page',text:'Actual returned page text. '.repeat(30),readAt:new Date().toISOString(),
+    ...(scatter?{scatterTable:{headings:['Sample','Volume (L)','Mass (kg)'],rows:[['A-7','10','23'],['B-4','12','28.5']]}}:{})}
   },
   assessSources:(_p,items)=>items,currentNewsSources:load('lib/live-intelligence/evidence.ts').currentNewsSources,
   attributionKind:load('lib/ai/attribution-evidence.ts').attributionKind,
@@ -138,6 +141,11 @@ test('real research publishes running search, link receipts, read receipts and h
  assert.equal(result.length,1);assert.ok(result[0].readAt);assert.equal(summary.found,1);assert.equal(summary.read,1)
  assert.equal(f.activity.snapshot().steps.every(step=>step.state==='completed'),true)
  assert.match(f.events.at(-1).text,/Отобрано источников · 1; прочитано страниц · 1/)
+})
+test('the shared search keeps paired rows from the verified page for scatter charts',async()=>{
+ const result=await researchFixture({scatter:true}).run()
+ assert.ok(result[0].readAt)
+ assert.match(result[0].snippet,/\| A-7 \| 10 \| 23 \|\n\| B-4 \| 12 \| 28\.5 \|/)
 })
 test('search exceptions produce a failed receipt without leaking raw provider errors',async()=>{
  const f=researchFixture({searchFails:true});await assert.rejects(f.run())
