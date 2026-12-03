@@ -6357,12 +6357,24 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     : undefined
   const branchChatId = branching ? crypto.randomUUID() : null
 
+  // Resolve explicit Motion jobs before any studio, Canvas or project routing.
+  const parsedMediaCommand = parseMediaCommand(cleanContent)
+  const codeVideo = !petroleumRoute.domain && !parsedMediaCommand && !attachments.length && !options?.forcedMedia ? resolveCodeVideo(cleanContent, carryContext ? conversationBase : []) : null
+  if (codeVideo) {
+    closeBuildPreview()
+    setIsGeneratingTerminal(false)
+    setMobilePreviewOpen(false)
+    setGeneratedCode("")
+    setCodexOpen(false)
+    if (activeViewRef.current !== "home" && activeViewRef.current !== "projects") safeOpenView("home", "intent")
+  }
+
   // Superflow — a live block of real tasks in this chat — starts only on an
   // explicit «создай бизнес / запусти стартап» (and, in Work mode, an
   // explicit request for a file). Questions, single deliverables, long
   // briefs and numbered task lists are answered by the model in the chat.
   // Signed-in accounts only: projects are stored per account.
-  if (!codeMode && !flashSelected && !petroleumAnalytic && !attachments.length && !options?.skipSuperflow && routeWorkRequest(cleanContent, { mode: turnWorkspaceMode, signedIn: !guestMode && Boolean(workOSUser?.email), attachmentKinds: attachments.map((item) => item.kind) }).route === "flow") {
+  if (!codeVideo && !codeMode && !flashSelected && !petroleumAnalytic && !attachments.length && !options?.skipSuperflow && routeWorkRequest(cleanContent, { mode: turnWorkspaceMode, signedIn: !guestMode && Boolean(workOSUser?.email), attachmentKinds: attachments.map((item) => item.kind) }).route === "flow") {
     const flowChatId = branchChatId || activeChatId || crypto.randomUUID()
     const reference: SuperflowRef = { clientRequestId: newRequestId("sf"), goal: cleanContent, workspaceMode: turnWorkspaceMode }
     const userTurn: Message = { id: crypto.randomUUID(), role: "user", content: cleanContent, timestamp: new Date() }
@@ -6418,7 +6430,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
 
   // «Создай трек про лето» is a job for the music studio: it opens with the
   // request written in. Lyrics and advice stay in the chat.
-  if (!codeMode && turnWorkspaceMode !== "work" && !attachments.length && !options?.forcedMedia && !petroleumRoute.domain && isMusicCreationRequest(cleanContent)) {
+  if (!codeVideo && !codeMode && turnWorkspaceMode !== "work" && !attachments.length && !options?.forcedMedia && !petroleumRoute.domain && isMusicCreationRequest(cleanContent)) {
     try {
       window.sessionStorage.setItem("malik.music.handoff", JSON.stringify({ prompt: cleanContent }))
     } catch {
@@ -6432,7 +6444,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   // chat reply: the topic is handed across and the studio starts the plan
   // itself. Questions *about* presentations stay in the chat — see
   // isPresentationCreationRequest for where that line is drawn.
-  if (!codeMode && turnWorkspaceMode !== "work" && !attachments.length && (isPresentationCreationRequest(cleanContent) || petroleumRoute.explicit && isPresentationCreationRequest(stripPetroleumToken(cleanContent)))) {
+  if (!codeVideo && !codeMode && turnWorkspaceMode !== "work" && !attachments.length && (isPresentationCreationRequest(cleanContent) || petroleumRoute.explicit && isPresentationCreationRequest(stripPetroleumToken(cleanContent)))) {
     try {
       window.sessionStorage.setItem("malik.presentation.handoff", JSON.stringify({
         topic: presentationTopic(stripPetroleumToken(cleanContent)),
@@ -6452,7 +6464,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     ...(message.attachments || []).map(attachment => attachment.kind === "image" ? attachment.url : undefined),
     message.generatedMedia?.kind === "image" && message.generatedMedia.status === "ready" ? message.generatedMedia.url : undefined,
   ]).filter(url => url?.startsWith("/api/chat/flash-image/")).at(-1)?.split("/").at(-1) : undefined
-  const implicitGeneratedImage = !carryContext || flashSelected || attachments.some((item) => item.kind === "image")
+  const implicitGeneratedImage = Boolean(codeVideo) || !carryContext || flashSelected || attachments.some((item) => item.kind === "image")
     ? null
     : await latestGeneratedImageAttachment(conversationBase, cleanContent)
   const requestAttachments = implicitGeneratedImage
@@ -6467,7 +6479,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   const apiRequestAttachments = expandVideoAnalysisAttachments(requestAttachments)
 
   const memoryIntent = detectMalikMemoryIntent(cleanContent)
-  const actionPlan = memoryIntent ? null : createMalikActionPlan({
+  const actionPlan = memoryIntent || codeVideo ? null : createMalikActionPlan({
     prompt: cleanContent,
     mode: turnAiMode,
     attachmentKinds: attachments.map((item) => item.kind),
@@ -6489,19 +6501,20 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     payload: routeDecision,
   })
 
-  if (!codeMode && !petroleumAnalytic && routeDecision.shouldRouteBeforeSend && routeDecision.action === "open-view") {
+  if (!codeVideo && !codeMode && !petroleumAnalytic && routeDecision.shouldRouteBeforeSend && routeDecision.action === "open-view") {
     safeOpenView(routeDecision.targetView, "intent")
-  } else if (!codeMode && !petroleumAnalytic && routeDecision.shouldRouteBeforeSend && routeDecision.action === "open-codex") {
+  } else if (!codeVideo && !codeMode && !petroleumAnalytic && routeDecision.shouldRouteBeforeSend && routeDecision.action === "open-codex") {
     setCodexOpen(true)
   }
 
   const followsCode = carryContext && Boolean(shortFollowUp(cleanContent))
     && resolveConversationIntent({ prompt: cleanContent, messages: conversationBase, attachments: requestAttachments }).target === "code"
   const runtimePlan = buildSovereignRuntimePlan(cleanContent, requestAttachments, petroleumAnalytic ? "fast" : turnAiMode)
-  if (petroleumAnalytic) { runtimePlan.responseMode = "chat"; runtimePlan.isProjectRequest = false }
+  if (petroleumAnalytic || codeVideo) { runtimePlan.responseMode = "chat"; runtimePlan.isProjectRequest = false }
+  if (codeVideo) { runtimePlan.status = "draft"; runtimePlan.techStack = ["Malik Motion", "Video", "Inline chat"]; runtimePlan.canvasReason = "Motion renders directly in chat, never in Canvas." }
   const mode = runtimePlan.responseMode
   const isProjReq = runtimePlan.isProjectRequest
-  const isCodeReq = mode === "code" || (!petroleumAnalytic && followsCode)
+  const isCodeReq = !codeVideo && (mode === "code" || (!petroleumAnalytic && followsCode))
   const isArtifactRequest = isChatArtifactCreationRequest(cleanContent)
   // MALIK_CHAT_PREVIEW_CLOSE_V3
   if (!isProjReq) {
@@ -6517,12 +6530,10 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   const flashSourceId = options?.flashSourceId || flashPriorImageId
   const flashImage = flashSelected ? options?.flashSourceId ? "edit" : flashImageOperation(cleanContent, hasRequestImageAttachment || Boolean(flashPriorImageId)) : null
   const forcedImageEdit = hasRequestImageAttachment && isExplicitImageEditRequest(cleanContent, true)
-  const parsedMediaCommand = parseMediaCommand(cleanContent)
   // What this message asks for, read together with the conversation: «ну
   // сгенерируй как я говорю» points back at the picture already asked for.
   const mediaTurn: Pick<MediaTurn, "kind" | "prompt"> | null = options?.forcedMedia
     || (petroleumRoute.domain || parsedMediaCommand ? null : resolveMediaTurn(cleanContent, carryContext ? conversationBase : [], requestAttachments.length > 0))
-  const codeVideo = !petroleumRoute.domain && !parsedMediaCommand && !requestAttachments.length && !options?.forcedMedia ? resolveCodeVideo(cleanContent, carryContext ? conversationBase : []) : null
   const requestedInlineMediaKind = codeVideo ? "video" : flashImage ? "image" : petroleumAnalytic ? null : petroleumRoute.domain && petroleumRoute.engine === "image" ? "image" : petroleumRoute.domain && petroleumRoute.engine === "video" ? "video" : forcedImageEdit
     ? "image"
     : mediaTurn?.kind || detectInlineMediaGenerationRequest(cleanContent, requestAttachments, activeAiMode)
@@ -8111,10 +8122,11 @@ handleSendMessageRef.current = handleSendMessage
   // Показываем если: есть код, РЛР мы сейчас генерируем терминалом, РЛР интент был project
   const latestAssistantMessage = [...messages].reverse().find((m) => m.role === "assistant")
   // The completed artifact belongs below the answer, not in a duplicate right-side iframe.
-  const shouldShowPreviewPanel = activeView === "home" && isGeneratingTerminal
+  const motionTurn = latestAssistantMessage?.generatedMedia?.provider === "Malik Motion" && latestAssistantMessage.generatedMedia.kind === "video"
+  const shouldShowPreviewPanel = !motionTurn && activeView === "home" && isGeneratingTerminal
 
 const shouldShowMobilePreviewButton =
-  !!generatedCode || isGeneratingTerminal
+  !motionTurn && (!!generatedCode || isGeneratingTerminal)
 
   const mobileRuntime = mobileStateMachine({
     activeView,
@@ -8640,7 +8652,7 @@ const shouldShowMobilePreviewButton =
             }
           }
         `}</style>
- {mobilePreviewOpen && (
+ {mobilePreviewOpen && !motionTurn && (
   <div className="lg:hidden fixed inset-0 z-[80] bg-[#050505] w-full max-w-full overflow-x-hidden h-[100dvh]">
     <div className="h-[100dvh] w-full flex flex-col pt-[max(env(safe-area-inset-top),8px)] pb-[max(env(safe-area-inset-bottom),10px)]">
       <div className="px-3 pb-2 flex items-center gap-2 border-b border-[#1F2937]">
