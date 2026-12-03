@@ -2,6 +2,7 @@
 
 import { createContext, Fragment, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react"
 import { AlertTriangle, ArrowDown, ArrowUp, ArrowUpDown, Check, CheckCircle2, Copy, ExternalLink, FileText, ImageOff, Info, Search, StickyNote } from "lucide-react"
+import { collectControlRules, controlValueAllowed, restoreControlScope } from "@/lib/generative-ui/control-scope"
 import { evaluate, type ExprValue } from "@/lib/generative-ui/expr"
 import { rawFallbackText, resolveValue, uiToText } from "@/lib/generative-ui/fallback"
 import { parsePartialUi } from "@/lib/generative-ui/partial"
@@ -95,14 +96,11 @@ function UiRoot({ doc, sources, stateKey, trackTasks, pending, cut, fixes, issue
   // Unsaved answers do not share control state just because their defaults match.
   const storeKey = stateKey ? `ui:${stateKey}` : `ui-anon:${uid}`
   const [stored, setStored] = useVisualField<Record<string, unknown> | null>(storeKey, Boolean(stateKey), "state", null, isPlainObject)
-  const scope = useMemo(() => {
-    const initial = JSON.parse(initialJson) as Scope
-    const merged: Scope = { ...initial }
-    // A restored value counts only for a variable that still exists, with the same type.
-    if (stored) for (const [key, value] of Object.entries(stored)) if (Object.hasOwn(initial, key) && typeof value === typeof initial[key]) merged[key] = value as ExprValue
-    return merged
-  }, [initialJson, stored])
-  const set = useCallback((key: string, value: ExprValue) => setStored({ ...scope, [key]: value }), [scope, setStored])
+  const controls = useMemo(() => collectControlRules(doc.blocks), [doc.blocks])
+  const scope = useMemo(() => restoreControlScope(JSON.parse(initialJson) as Scope, stored, controls), [initialJson, stored, controls])
+  const set = useCallback((key: string, value: ExprValue) => {
+    if (Object.hasOwn(scope, key) && controlValueAllowed(value, controls.get(key) || [])) setStored({ ...scope, [key]: value })
+  }, [scope, controls, setStored])
   const ctx = useMemo<Ctx>(() => ({ scope, set, sources, uid, trackTasks }), [scope, set, sources, uid, trackTasks])
   return <section className="mgu" data-malik-ui={pending ? "streaming" : "ready"} data-preserve-brand-color="true" data-ui-fixes={fixes} data-ui-issues={issues} aria-label={doc.title || "Визуальный ответ"} aria-busy={pending ? true : undefined}>
     <UiContext.Provider value={ctx}><UiBlocks blocks={doc.blocks} /></UiContext.Provider>
