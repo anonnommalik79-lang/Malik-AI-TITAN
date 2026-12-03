@@ -1,0 +1,126 @@
+/* Malik interaction polish: CSS-only, including body portals.
+ * No event interception, no artificial waits, no layout changes.
+ * Keep the legacy GPU guard for decorative motion. Restore only short UI motion.
+ */
+:root {
+  --malik-ui-press: 75ms;
+  --malik-ui-release: 140ms;
+  --malik-ui-menu: 155ms;
+  --malik-ui-dialog: 190ms;
+  --malik-ui-sheet: 220ms;
+  --malik-ui-ease: cubic-bezier(.22, 1, .36, 1);
+}
+
+/* Native buttons, asChild controls, links, custom ARIA controls and summaries.
+ * Scope to controls, not their descendants: preserve icon/spinner animations.
+ * Portal controls get the same rules as dashboard controls.
+ */
+html body :is(#malik-root .malik-dashboard-shell *, #malik-root *, body *):is(
+  button, a[href], summary, input[type="button"], input[type="submit"], input[type="reset"],
+  [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"],
+  [role="menuitemradio"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"],
+  [data-slot="button"]
+):not(:disabled, [aria-disabled="true"], [data-disabled], [inert] *, [data-malik-motion="off"]) {
+  -webkit-tap-highlight-color: transparent;
+  transition-property: background-color, border-color, color, opacity, box-shadow, transform, scale, filter;
+  transition-duration: var(--malik-ui-release) !important;
+  transition-timing-function: var(--malik-ui-ease);
+}
+html body :is(#malik-root .malik-dashboard-shell *, #malik-root *, body *):is(
+  button, a[href], summary, input[type="button"], input[type="submit"], input[type="reset"],
+  [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"],
+  [role="menuitemradio"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"],
+  [data-slot="button"]
+):not(:disabled, [aria-disabled="true"], [data-disabled], [inert] *, [data-malik-motion="off"]):active {
+  opacity: .78;
+  transition-duration: var(--malik-ui-press) !important;
+}
+html body :is(#malik-root .malik-dashboard-shell *, #malik-root *, body *):is(
+  button, a[href], summary, [role="button"], [role="tab"], [role="menuitem"], [role="option"],
+  [data-slot="button"]
+):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Individual scale leaves existing positioning transforms intact. Do not
+   * scale text links, switch tracks, draggable controls or busy buttons. */
+  html body :is(#malik-root .malik-dashboard-shell *, #malik-root *, body *):is(
+    button, [role="button"], [data-slot="button"], input[type="button"], input[type="submit"], input[type="reset"]
+  ):not(:disabled, [aria-disabled="true"], [data-disabled], [aria-busy="true"],
+    [role="switch"], [role="checkbox"], [role="radio"], [draggable="true"], [inert] *, [data-malik-motion="off"]):active {
+    scale: .98;
+  }
+
+  /* Radix controls already own their open/close lifecycle. Keep their keyframes
+   * and geometry, but restore sensible timings under mobile performance CSS. */
+  html body :is(#malik-root .malik-dashboard-shell *, #malik-root *, body *)[data-state]:is(
+    [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"],
+    [data-slot="popover-content"], [data-slot="select-content"],
+    [data-slot="menubar-content"], [data-slot="menubar-sub-content"],
+    [data-slot="hover-card-content"], [data-slot="tooltip-content"]
+  ) {
+    animation-duration: var(--malik-ui-menu) !important;
+    animation-timing-function: var(--malik-ui-ease) !important;
+  }
+  html body :is(#malik-root .malik-dashboard-shell *, #malik-root *, body *)[data-state]:is(
+    [data-slot="dialog-content"], [data-slot="dialog-overlay"],
+    [data-slot="alert-dialog-content"], [data-slot="alert-dialog-overlay"],
+    [data-slot="sheet-overlay"], [data-slot="drawer-overlay"]
+  ) {
+    animation-duration: var(--malik-ui-dialog) !important;
+    animation-timing-function: var(--malik-ui-ease) !important;
+  }
+  html body :is(#malik-root .malik-dashboard-shell *, #malik-root *, body *)[data-state][data-slot="sheet-content"] {
+    animation-duration: var(--malik-ui-sheet) !important;
+    animation-timing-function: var(--malik-ui-ease) !important;
+  }
+
+  /* The custom model, history and profile menus are mounted on demand.
+   * Animate opacity/individual translate only; never replace transform-based
+   * placement. Existing composer sheet and drawer gestures remain untouched. */
+  @keyframes malik-ui-menu-enter {
+    from { opacity: 0; translate: 0 3px; }
+    to { opacity: 1; translate: 0 0; }
+  }
+  html body :is(#malik-root .malik-dashboard-shell *, #malik-root *, body *):is(
+    .malik-model-selector__popover, .malik-sidebar-chat-menu, .malik-sidebar-profile-menu
+  ) {
+    animation: malik-ui-menu-enter var(--malik-ui-menu) var(--malik-ui-ease) both !important;
+  }
+  /* The earlier low-motion runtime sets animation:none !important on every
+   * dashboard descendant. Restore only Radix's own entry/exit animation names.
+   * Tailwind's animate-in/animate-out classes provide the original variables. */
+  html.malik-low-motion-runtime body #malik-root .malik-dashboard-shell [data-state="open"]:is(
+    [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"],
+    [data-slot="popover-content"], [data-slot="select-content"],
+    [data-slot="menubar-content"], [data-slot="menubar-sub-content"],
+    [data-slot="dialog-content"], [data-slot="dialog-overlay"],
+    [data-slot="alert-dialog-content"], [data-slot="alert-dialog-overlay"],
+    [data-slot="sheet-content"], [data-slot="sheet-overlay"]
+  ) { animation-name: enter !important; }
+  html.malik-low-motion-runtime body #malik-root .malik-dashboard-shell [data-state="closed"]:is(
+    [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"],
+    [data-slot="context-menu-content"], [data-slot="context-menu-sub-content"],
+    [data-slot="popover-content"], [data-slot="select-content"],
+    [data-slot="menubar-content"], [data-slot="menubar-sub-content"],
+    [data-slot="dialog-content"], [data-slot="dialog-overlay"],
+    [data-slot="alert-dialog-content"], [data-slot="alert-dialog-overlay"],
+    [data-slot="sheet-content"], [data-slot="sheet-overlay"]
+  ) { animation-name: exit !important; }
+  html.malik-low-motion-runtime body #malik-root .malik-dashboard-shell :is(
+    .malik-model-selector__popover, .malik-sidebar-chat-menu, .malik-sidebar-profile-menu
+  ) { animation: malik-ui-menu-enter var(--malik-ui-menu) var(--malik-ui-ease) both !important; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html body :is(#malik-root .malik-dashboard-shell *, #malik-root *, body *):is(
+    button, a[href], summary, input[type="button"], input[type="submit"], input[type="reset"],
+    [role="button"], [role="tab"], [role="menuitem"], [role="menuitemcheckbox"],
+    [role="menuitemradio"], [role="option"], [role="switch"], [role="checkbox"], [role="radio"],
+    [data-slot="button"]
+  ) { transition-duration: 0ms !important; }
+}

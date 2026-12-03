@@ -113,6 +113,8 @@ import "./request-motion-final.css"
 // Truly last: loading, analysis, sources and status surfaces in black and
 // white only. It has to follow every accent rule above to strip their gold.
 import "./chat-monochrome-final.css"
+// Product-wide interaction feedback; no geometry or palette changes.
+import "./malik-interaction-polish.css"
 
 // Let Next emit one viewport tag. Read the visible area separately on iOS,
 // where the keyboard does not resize dvh. Keep deliberate pinch zoom available.
