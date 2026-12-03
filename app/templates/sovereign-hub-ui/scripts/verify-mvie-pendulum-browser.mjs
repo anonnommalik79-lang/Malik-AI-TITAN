@@ -72,6 +72,8 @@ try {
   if (process.env.MVIE_PENDULUM_QA_OUTPUT) {
     await mkdir(process.env.MVIE_PENDULUM_QA_OUTPUT, { recursive: true })
     await page.setViewportSize({ width: 390, height: 820 })
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(1700) // Capture the completed curve, not the entrance animation.
     await card.screenshot({ path: resolve(process.env.MVIE_PENDULUM_QA_OUTPUT, "mvie-pendulum-mobile.png") })
   }
   await page.evaluate(() => window.renderPrompt("Объясни, что такое маятник"))
