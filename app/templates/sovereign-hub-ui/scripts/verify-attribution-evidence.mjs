@@ -22,7 +22,7 @@ assert.match(attributionSystemInstruction(factQuestion), /PERSON, ROLE, ORGANIZA
 
 assert.equal(shouldUseWeb(factQuestion), true, "Identity should not skip search")
 assert.equal(shouldUseWeb(foundedQuestion), true, "Historical dates should not skip search")
-assert.equal(shouldUseWeb(factQuestion, { research: false }), false, "Respect web opt-out")
+assert.equal(shouldUseWeb(factQuestion, { disableResearch: true }), false, "Respect web opt-out")
 assert.equal(shouldUseWeb("кто глава тяпляпа без интернета"), false, "Explicit no-web")
 assert.equal(shouldUseWeb("переведи: кто глава тяпляпа"), false, "Translation not research")
 assert.equal(shouldUseWeb("напиши рассказ про главу тяпляпа"), false, "Fiction not research")

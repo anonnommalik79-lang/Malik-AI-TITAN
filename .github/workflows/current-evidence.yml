@@ -9,6 +9,9 @@ on:
       - "app/templates/sovereign-hub-ui/lib/malik-research/**"
       - "app/templates/sovereign-hub-ui/lib/malik-god-router.ts"
       - "app/templates/sovereign-hub-ui/scripts/verify-news-freshness.mjs"
+      - "app/templates/sovereign-hub-ui/scripts/verify-omniscience*.mjs"
+      - "app/templates/sovereign-hub-ui/lib/server/malik-flash-google-search.ts"
+      - "app/templates/sovereign-hub-ui/app/api/stream/route-impl.ts"
       - ".github/workflows/current-evidence.yml"
   push:
     branches: [main]
@@ -19,6 +22,9 @@ on:
       - "app/templates/sovereign-hub-ui/lib/malik-research/**"
       - "app/templates/sovereign-hub-ui/lib/malik-god-router.ts"
       - "app/templates/sovereign-hub-ui/scripts/verify-news-freshness.mjs"
+      - "app/templates/sovereign-hub-ui/scripts/verify-omniscience*.mjs"
+      - "app/templates/sovereign-hub-ui/lib/server/malik-flash-google-search.ts"
+      - "app/templates/sovereign-hub-ui/app/api/stream/route-impl.ts"
       - ".github/workflows/current-evidence.yml"
 
 permissions:
@@ -45,3 +51,4 @@ jobs:
       - run: npm ci --legacy-peer-deps
       - run: node --test scripts/verify-news-freshness.mjs
       - run: npm run test:live-intelligence
+      - run: npm run test:omniscience

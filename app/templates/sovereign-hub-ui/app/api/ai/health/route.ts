@@ -1,4 +1,5 @@
 import { webSearchConfiguration } from "@/lib/malik-research/free-web"
+import { searchProviderDiagnostics } from "@/lib/live-intelligence/providers"
 import { getSafeAIStatus } from "@/lib/ai/status"
 
 export const runtime = "nodejs"
@@ -11,6 +12,6 @@ export async function GET() {
     healthy: status.bedrockPrimaryConfigured || status.groqConfigured,
     stage: status.stage,
     modes: status.modes,
-    webSearch: webSearchConfiguration(),
+    webSearch: { ...webSearchConfiguration(), providers: searchProviderDiagnostics() },
   }, { headers: { "Cache-Control": "no-store" } })
 }

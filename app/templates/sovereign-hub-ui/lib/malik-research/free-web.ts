@@ -1,10 +1,11 @@
 import type { FreshnessIntent } from "../ai/freshness-intent"
-import type { LiveSearchProvider } from "../live-intelligence/search-engine"
 import { searchTimeFilters } from "../live-intelligence/search-time-filters"
 import { assertPublicHttpUrl } from "../server/request-safety"
 import { fetchResearchResponse } from "./bounded-fetch"
 import type { FetchedSource, SearchResult } from "./types"
-import { clampText, cleanTitle, domainOf, fetchWithTimeout, stripHtml } from "./utils"
+import { clampText, cleanTitle, domainOf, stripHtml } from "./utils"
+
+import { checkProviderResponse, pauseProvider, recordProviderCall, reserveProviderCall } from "../live-intelligence/provider-runtime"
 
 type WebRecord = Record<string, unknown>
 const object = (value: unknown): WebRecord => value && typeof value === "object" && !Array.isArray(value) ? value as WebRecord : {}
@@ -36,20 +37,6 @@ export function webSearchConfiguration() {
   return { tavily: Boolean(freeTavilyKey()), exa: Boolean(exaKey()), parallel: parallelSearchEnabled() }
 }
 
-export function freeSearchProviders() {
-  const config = webSearchConfiguration()
-  const keyed: LiveSearchProvider[] = [
-    ...(config.tavily ? [{ name: "tavily", run: searchTavily }] : []),
-    ...(config.exa ? [{ name: "exa", run: searchExa }] : []),
-  ]
-  const parallel: LiveSearchProvider[] = config.parallel ? [{ name: "parallel", timeoutMs: 5600, run: searchParallel }] : []
-  return { primary: keyed.length ? [...keyed, ...parallel] : [], fallback: keyed.length ? [] : parallel }
-}
-
-export function legacyTavilySearchProviders(): LiveSearchProvider[] {
-  return !freeTavilyKey() && process.env.TAVILY_API_KEY?.trim() ? [{ name: "tavily", run: searchTavily }] : []
-}
-
 async function parallelTool(name: "web_search" | "web_fetch", args: WebRecord, signal: AbortSignal) {
   const id = crypto.randomUUID()
   // Parallel's public tools also accept standalone calls over Streamable HTTP.
@@ -63,7 +50,7 @@ async function parallelTool(name: "web_search" | "web_fetch", args: WebRecord, s
     body: JSON.stringify({ jsonrpc: "2.0", id, method: "tools/call", params: { name, arguments: args } }),
     signal, redirect: "error", cache: "no-store",
   }, 5500, 512_000)
-  if (!response.ok) throw new Error("Parallel MCP HTTP " + response.status)
+  checkProviderResponse(response)
   const body = await response.text()
   const envelope = response.headers.get("content-type")?.includes("text/event-stream")
     ? body.split(/\r?\n\r?\n/u).map(event => parseJson(event.split(/\r?\n/u)
@@ -119,16 +106,16 @@ export async function searchParallel(query: string, limit: number, signal: Abort
 export async function searchTavily(query: string, limit: number, signal: AbortSignal, intent: FreshnessIntent) {
   const key = freeTavilyKey() || process.env.TAVILY_API_KEY?.trim()
   if (!key) return []
-  const response = await fetchWithTimeout("https://api.tavily.com/search", {
+  const response = await fetchResearchResponse("https://api.tavily.com/search", {
     method: "POST",
     headers: { authorization: "Bearer " + key, "content-type": "application/json" },
     body: JSON.stringify({
-      query, search_depth: "basic", max_results: Math.min(limit, 10),
+      query, search_depth: "basic", auto_parameters: false, max_results: Math.min(limit, 10),
       include_answer: false, include_raw_content: false, ...searchTimeFilters(intent).tavily,
     }),
-    redirect: "error", cache: "no-store",
-  }, 3500, signal)
-  if (!response.ok) throw new Error("Tavily search HTTP " + response.status)
+    signal, redirect: "error", cache: "no-store",
+  }, 3500, 384_000)
+  checkProviderResponse(response)
   return searchSources(records(object(await response.json()).results), "tavily", limit)
 }
 
@@ -139,12 +126,12 @@ export async function searchExa(query: string, limit: number, signal: AbortSigna
     method: "POST",
     headers: { "x-api-key": key, "content-type": "application/json" },
     body: JSON.stringify({
-      query, type: "lite", numResults: Math.min(8, limit), contents: { highlights: true },
+      query, type: "lite", numResults: Math.min(8, limit),
       ...(intent?.news && intent.window ? { startPublishedDate: intent.window.from, endPublishedDate: intent.window.to } : {}),
     }),
     signal, redirect: "error", cache: "no-store",
   }, 3500, 256_000)
-  if (!response.ok) throw new Error("Exa HTTP " + response.status)
+  checkProviderResponse(response)
   return searchSources(records(object(await response.json()).results), "exa", limit)
 }
 
@@ -162,13 +149,13 @@ function extractedPage(result: SearchResult, row: WebRecord | undefined, content
   }
 }
 
-export async function readParallelPage(result: SearchResult, target: string, signal: AbortSignal) {
+async function readParallelPageUnchecked(result: SearchResult, target: string, signal: AbortSignal) {
   const rows = await parallelTool("web_fetch", { urls: [target], full_content: false }, signal)
   const row = rows.find(item => publicUrl(item.url) === publicUrl(target))
   return extractedPage(result, row, passages(row?.excerpts), "parallel-reader")
 }
 
-export async function readTavilyPage(result: SearchResult, target: string, signal: AbortSignal) {
+async function readTavilyPageUnchecked(result: SearchResult, target: string, signal: AbortSignal) {
   const key = freeTavilyKey()
   if (!key) return null
   const response = await fetchResearchResponse("https://api.tavily.com/extract", {
@@ -177,7 +164,31 @@ export async function readTavilyPage(result: SearchResult, target: string, signa
     body: JSON.stringify({ urls: [target], extract_depth: "basic", format: "text" }),
     signal, redirect: "error", cache: "no-store",
   }, 5000, 512_000)
-  if (!response.ok) return null
+  checkProviderResponse(response)
   const row = records(object(await response.json()).results).find(item => publicUrl(item.url) === publicUrl(target))
   return extractedPage(result, row, string(row?.raw_content), "tavily-reader")
+}
+
+async function meteredRead(name: string, read: () => Promise<FetchedSource | null>) {
+  if (!reserveProviderCall(name)) return null
+  const start = Date.now()
+  let outcome: "success" | "empty" | "failed" = "failed"
+  try {
+    const page = await read()
+    outcome = page ? "success" : "empty"
+    return page ? { ...page, reader: page.provider } : null
+  } catch (error) {
+    pauseProvider(name, error)
+    return null
+  } finally {
+    recordProviderCall(name, outcome, Date.now() - start)
+  }
+}
+
+export function readParallelPage(result: SearchResult, target: string, signal: AbortSignal) {
+  return parallelSearchEnabled() ? meteredRead("parallel", () => readParallelPageUnchecked(result, target, signal)) : null
+}
+
+export function readTavilyPage(result: SearchResult, target: string, signal: AbortSignal) {
+  return freeTavilyKey() ? meteredRead("tavily", () => readTavilyPageUnchecked(result, target, signal)) : null
 }

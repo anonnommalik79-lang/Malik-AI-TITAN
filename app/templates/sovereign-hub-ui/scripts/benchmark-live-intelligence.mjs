@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process"
 import { createRequire } from "node:module"
 import { performance } from "node:perf_hooks"
 import { benchmarkCorpus } from "./omega-evaluation.mjs"
-const require = createRequire(import.meta.url), baseline = "c3e504b8"
+const require = createRequire(import.meta.url), baseline = process.argv[2] || "c3e504b8"
 const rootPrefix = "app/templates/sovereign-hub-ui/"
 function loader(ref) {
   const modules = new Map()

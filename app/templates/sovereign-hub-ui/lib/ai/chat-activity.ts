@@ -47,7 +47,7 @@ export function activityStepNote(step: ExecutionStep): string {
     const found = typeof data.found === "number" && Number.isInteger(data.found) && data.found >= sources.length && data.found <= 24 ? data.found : sources.length
     const cached = typeof data.cacheHits === "number" && data.cacheHits > 0
     return found
-      ? `Найдено ссылок: ${found}.${cached ? " Часть результатов получена из кэша." : ""}${data.detailsLimited ? " Подробный список сокращён." : ""} Далее проверяю доступные страницы.`
+      ? `Найдено ссылок: ${found}.${cached ? " Часть результатов получена из кэша." : ""}${data.detailsLimited ? " Подробный список сокращён." : ""}`
       : "Поисковое обращение завершено. Подробности и ограничения — в квитанции."
   }
   if (step.kind === "read") {
@@ -79,7 +79,9 @@ export function activitySummary(trace?: ExecutionTrace, supplied: ExecutionSourc
   const declared = (key: string) => searchData.map(item => item[key]).filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 24)
   const detailsLimited = searchData.some(item => item.detailsLimited === true)
   const read = trace ? executionSources({ ...trace, steps: steps.filter(step => step.kind === "read" && step.state === "completed") }) : []
-  const unavailable = trace ? executionSources({ ...trace, steps: steps.filter(step => step.kind === "read" && step.state === "failed") }) : []
+  const failedReads = steps.filter(step => step.kind === "read" && step.state === "failed" && step.url)
+    .map(step => ({ url: step.url!, title: step.title }))
+  const unavailable = trace ? executionSources({ ...trace, steps: [] }, failedReads) : []
   const sources = trace ? executionSources(trace, supplied) : []
   const active = steps.filter(step => step.state === "running" && step.kind !== "status")
   // A real tool operation is more informative than the parent model/status span.

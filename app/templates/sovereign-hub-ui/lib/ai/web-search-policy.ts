@@ -21,7 +21,7 @@ export function shouldUseWeb(prompt: string, options: WebSearchOptions = {}, ser
   const text = normalizeColloquial(prompt.toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim())
   if (!text || options.disableResearch || asksAssistantModel(prompt)) return false
   const plan = serverPlan || resolveDomainPlan({ prompt, messages: options.history || options.messages })
-  if (NO_WEB.test(plan.request) || plan.evidence.web === "off") return false
+  if (NO_WEB.test(prompt) || NO_WEB.test(plan.request) || plan.evidence.web === "off") return false
   // A build brief may contain «современный», «2026» or ask for photos/video.
   // Those are project requirements, not a news-research answer. Any factual
   // content research belongs to a separate project stage.
@@ -30,7 +30,7 @@ export function shouldUseWeb(prompt: string, options: WebSearchOptions = {}, ser
   // An unchecked Web button is not a request to invent current facts from
   // model memory. Explicit no-web text and server restrictions above win.
   if (freshness.needsSearch || plan.evidence.web === "required" || options.forceResearch === true) return true
-  if (freshness.category === "STATIC" && !freshness.historical || options.research === false) return false
+  if (freshness.category === "STATIC" && !freshness.historical) return false
 
   // An explicit search request always wins.
   if (/(?:по[ий]щ[иь]|поиск\s+(?:в|по)|загугл|гугл[еи]|найди\s+(?:в\s+(?:сети|интернете)|через\s+веб)|проверь\s+(?:онлайн|в\s+сети)|\b(?:google|browse|search the web|look up|search online)\b)/i.test(text)) return true

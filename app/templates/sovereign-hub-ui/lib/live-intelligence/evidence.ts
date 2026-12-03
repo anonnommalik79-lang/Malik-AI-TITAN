@@ -4,6 +4,7 @@ import { explicitCalendarDates, findOccurrence, findOpening, isCompletedOpeningT
 import { publisherRelease, releasePublisher } from "./release-catalog"
 import { currentModelSubjects, mentionedCurrentModels } from "../ai/current-evidence"
 import { scheduleTimes, upcomingDates } from "./upcoming-events"
+import { isReadEvidence, lifeStatusEvidence, supportsLifeStatus } from "./read-evidence"
 import { auditAnswerFacts } from "../ai/fact-audit"
 
 const AI_DOMAINS = ["openai.com", "anthropic.com", "claude.com", "deepmind.google", "ai.google.dev", "blog.google", "ai.meta.com", "llama.com", "deepseek.com", "qwen.ai", "qwenlm.github.io", "mistral.ai", "x.ai"]
@@ -24,6 +25,7 @@ export function safeEvidenceUrl(value: string): string | null {
     // Page reading also resolves DNS. Evidence links reject IP literals altogether.
     if (!/^https?:$/u.test(url.protocol) || url.username || url.password || url.port && !["80", "443"].includes(url.port)) return null
     if (!host.includes(".") || /:|^\d+(?:\.\d+){3}$|\.(?:internal|local|localhost|test|invalid)$/u.test(host) || host === "localhost") return null
+    if ([...url.searchParams.keys()].some(key => /(?:token|secret|session|password|signature|auth|api[-_]?key)/iu.test(key))) return null
     url.hash = ""
     for (const key of [...url.searchParams.keys()]) if (/^(?:utm_|fbclid|gclid)/u.test(key)) url.searchParams.delete(key)
     return url.href
@@ -65,7 +67,7 @@ export function sourceAuthority(prompt: string, url: string): "primary" | "repor
     if (["nextjs.org", "react.dev", "python.org", "nodejs.org", "npmjs.com"].some((domain) => isDomain(host, domain))) return "primary"
   }
   if (/(?:наук|исследован|космос|science|research|space|ғылым)/iu.test(prompt) && SCIENCE_DOMAINS.some((domain) => isDomain(host, domain))) return "primary"
-  if (/(?:налог|закон|президент|министр|tax|legislation|president|minister|салық)/iu.test(prompt) && /\.(?:gov|gov\.[a-z]{2})$/u.test(host)) return "primary"
+  if (/(?:налог|закон|президент|министр|tax|legislation|president|minister|салық)/iu.test(prompt) && /(?:^|\.)(?:gov|gov\.[a-z]{2})$/u.test(host)) return "primary"
   return NEWS_DOMAINS.some((domain) => isDomain(host, domain)) ? "reporting" : "unknown"
 }
 
@@ -79,7 +81,9 @@ export function assessSources(prompt: string, sources: readonly MalikWebSource[]
     seen.add(url)
     const publishedAt = evidenceDate(input.publishedAt, now)
     const eventAt = evidenceDate(input.eventAt, now)
-    const checkedAt = evidenceDate(input.checkedAt, now) || intent.checkedAt
+    const checkedAt = evidenceDate(input.checkedAt, Math.max(now, Date.now())) || intent.checkedAt
+    const updatedAt = evidenceDate(input.updatedAt, now)
+    const indexedAt = evidenceDate(input.indexedAt, now)
     const domain = new URL(url).hostname.replace(/^www\./u, "")
     const authority = input.provider === "nationalbank-official-quote" && domain === "nationalbank.kz" ? "primary" : intent.lastOccurrence && /\.(?:gov|gov\.[a-z]{2})$/iu.test(domain) ? "primary" : sourceAuthority(prompt, url)
     const title = sanitizeEvidenceText(input.title, 180)
@@ -94,7 +98,7 @@ export function assessSources(prompt: string, sources: readonly MalikWebSource[]
     const stableCatalog = input.provider === "github-releases" && authority === "primary" && input.currentCatalog === true
     const currentCatalog = stableCatalog || Boolean(publisherRelease({ ...input, title, url, publishedAt }, prompt))
     const releaseVersion = stableCatalog && /^\d{1,3}\.\d{1,3}(?:\.\d{1,3})?$/u.test(input.releaseVersion || "") ? input.releaseVersion : undefined
-    return [{ ...input, url, domain, title, snippet: sanitizeEvidenceText(input.snippet || ""), publishedAt, eventAt, checkedAt, authority, freshness, currentCatalog, releaseVersion, occurrence } as MalikWebSource]
+    return [{ ...input, url, domain, title, snippet: sanitizeEvidenceText(input.snippet || "", input.readAt ? (intent.lastOccurrence ? 18_000 : 5200) : 2400), publishedAt, eventAt, updatedAt, indexedAt, checkedAt, authority, freshness, currentCatalog, releaseVersion, occurrence } as MalikWebSource]
   }).sort((a, b) => {
     if (intent.lastOccurrence) {
       const byRead = Number(Boolean(b.readAt && b.occurrence)) - Number(Boolean(a.readAt && a.occurrence))
@@ -131,7 +135,7 @@ function isCurrentEvidenceSource(source: MalikWebSource, intent: FreshnessIntent
     if (source.provider === "verified-index" && Date.parse(intent.checkedAt) - Date.parse(source.checkedAt || "") > intent.ttlMs && !source.readAt) return false
     if (intent.window) return source.freshness === "recent" || source.freshness === "old" && intent.historical
     // Undated pages can support current documentation but not a dated announcement.
-    return source.freshness !== "outside-window" && (source.freshness !== "old" || source.currentCatalog === true)
+    return source.freshness !== "outside-window" && (source.freshness !== "old" || source.currentCatalog === true || source.authority === "primary" && Boolean(source.readAt))
 }
 
 /** Old news may be background, but must not enter a current-news answer as proof. */
@@ -200,7 +204,7 @@ export function freshnessCheckLine(intent: FreshnessIntent): string {
   return `${date}: ${intent.localDate} (${intent.timeZone}).`
 }
 
-type FreshAnswerOptions = { question?: string; format?: "json" }
+type FreshAnswerOptions = { question?: string; format?: "json"; requireRead?: boolean }
 
 /** A date lookup can use the verified event dates directly, including when the model is unavailable. */
 export function verifiedOccurrenceAnswer(intent: FreshnessIntent, sources: readonly MalikWebSource[], format?: "json", citationSources = sources): string | undefined {
@@ -238,7 +242,7 @@ export function partialFreshAnswer(intent: FreshnessIntent, sources: readonly Ma
   if (intent.news && intent.window && /(?:назови|перечисли|подбери|дайджест|сводк|list|roundup|summarize)/iu.test(question)) {
     const seen = new Set<string>()
     const reports = usable.filter(source => {
-      if ((!source.readAt && source.provider !== "google-news") || !source.publishedAt || source.title.length < 15) return false
+      if (!isReadEvidence(source, intent) || !source.publishedAt || source.title.length < 15) return false
       const key = source.title.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, "").split(" ").slice(0, 6).join(" ")
       if (seen.has(key)) return false
       seen.add(key)
@@ -336,10 +340,64 @@ function supportsQuoteFigures(text: string, question: string, cited: readonly Ma
   return !report?.claims.some(claim => claim.verdict === "missing" && /[$€£₸¥%]|\d[.,]\d|\d\s*(?:тыс|млн|млрд|тенге|доллар|евро|руб|KZT|USD|EUR)/iu.test(claim.value))
 }
 
+type CitedClaim = { claim: string; evidence: { fragment: string; url: string; authority: MalikWebSource["authority"]; eventAt?: string; publishedAt?: string }[] }
+
+/** Associate assertions with their own cited excerpts. Model-wide citation coverage cannot verify a paragraph. */
+function citedClaimRecords(content: string, sources: readonly MalikWebSource[], eligible: (source: MalikWebSource) => boolean, json: boolean): CitedClaim[] {
+  const marker = /(?<!!)\[(\d{1,3})\](?!\()/gu
+  const markdown = /https?:\/\/[^\s)<>"\]]+/gu
+  const byUrl = new Map(sources.filter(eligible).map(source => [safeEvidenceUrl(source.url), source]))
+  const text = content.replace(/^\s*\|[^\n]+\|\s*\n\s*\|(?:[\s:|-]+)\|\s*$/gmu, "")
+  return (json ? [content] : text.split(/\n\s*\n|\n(?=\s*(?:[-*+]\s|\d+\.\s|\|))/u)).flatMap(block => {
+    const claim = block.replace(marker, "").replace(markdown, "").replace(/^#+.*$/gmu, "").replace(/^\s*(?:[-*+]\s|\d+\.\s)/gmu, "").trim()
+    if (!/(?:[\p{L}\p{N}]+[\s*|,.-]+){2,}[\p{L}\p{N}]+/u.test(claim)) return []
+    if (/^(?:не удалось подтвердить|по доступным источникам не удалось|could not confirm|i could not confirm|растай алмадым)/iu.test(claim)) return []
+    const matched = [...block.matchAll(marker)].flatMap(match => {
+      const source = sources[Number(match[1]) - 1]
+      return source && eligible(source) ? [source] : []
+    })
+    for (const link of block.matchAll(markdown)) {
+      const source = byUrl.get(safeEvidenceUrl(link[0].replace(/[.,;]+$/u, "")))
+      if (source) matched.push(source)
+    }
+    return [{ claim, evidence: [...new Set(matched)].map(source => ({
+      fragment: `${source.title}\n${source.snippet || ""}`, url: source.url, authority: source.authority,
+      eventAt: source.eventAt, publishedAt: source.publishedAt,
+    })) }]
+  })
+}
+
+function numericDetailsSupported(record: CitedClaim) {
+  // Versions, prices, percentages, years and other quantities are checked against the same citation.
+  const unsupported = auditAnswerFacts({ answer: record.claim,
+    sources: record.evidence.map(item => ({ title: "", domain: new URL(item.url).hostname, url: item.url,
+      snippet: `${item.fragment}\n${item.eventAt || ""}\n${item.publishedAt || ""}` })),
+  })?.claims.some(claim => claim.verdict === "missing")
+  return !unsupported
+}
+
 export function finalizeFreshAnswer(answer: string, intent: FreshnessIntent, sources: readonly MalikWebSource[], citationSources: readonly MalikWebSource[] = sources, options: FreshAnswerOptions = {}): string {
   if (!intent.needsSearch || intent.category === "STATIC") return answer
   const unavailable = () => unavailableFreshAnswer(intent, options.format)
+  if (options.requireRead) sources = sources.filter(source => isReadEvidence(source, intent))
   if (!currentEvidenceAvailable(sources, intent)) return unavailable()
+  if (options.requireRead && intent.reason === "life-status") {
+    const reports = lifeStatusEvidence(sources, intent)
+    const alive = reports.find(report => report.status === "alive")
+    const dead = reports.find(report => report.status === "dead")
+    if (alive && dead) {
+      const links = [alive.source, dead.source].map(source => source.url)
+      const indices = links.map(url => citationSources.findIndex(source => source.url === url) + 1)
+      if (indices.every(Boolean)) {
+        const message = intent.language === "kk" ? "Жарияланымдар адам мәртебесі туралы қайшы ақпарат береді."
+          : intent.language === "en" ? "The publications give conflicting accounts of the person's status."
+          : "Публикации расходятся в сведениях о статусе человека."
+        return options.format === "json" ? JSON.stringify({ status: "conflicting", message, sources: links })
+          : `${message} ${indices.map(index => `[${index}]`).join(" ")}\n\n${freshnessCheckLine(intent)}`
+      }
+      return unavailable()
+    }
+  }
   const occurrence = verifiedOccurrenceAnswer(intent, sources, options.format, citationSources)
   if (occurrence) return occurrence
   let content = answer.trim()
@@ -358,6 +416,7 @@ export function finalizeFreshAnswer(answer: string, intent: FreshnessIntent, sou
   const citationBody = factualText.replace(/`[^`\n]+`/gu, " ")
   const news = intent.upcoming === true || intent.news === true || Boolean(intent.window && !intent.historical)
   const webUrls = new Set(sources.map(source => safeEvidenceUrl(source.url)))
+  const verifiedCitation = (source: MalikWebSource) => webUrls.has(safeEvidenceUrl(source.url)) && isCurrentEvidenceSource(source, intent)
   // Connected/private project citations have their own provenance. They must
   // not be mistaken for public news items just because an answer uses both.
   const citationEligible = (source: MalikWebSource) => !news || !webUrls.has(safeEvidenceUrl(source.url)) || isCurrentEvidenceSource(source, intent)
@@ -375,7 +434,7 @@ export function finalizeFreshAnswer(answer: string, intent: FreshnessIntent, sou
     cited.add(source)
   }
   const claimText = factualText.replace(/https?:\/\/[^\s)<>"\]]+/gu, " ")
-  const hasCurrentCitation = [...cited].some(source => webUrls.has(safeEvidenceUrl(source.url)) && isCurrentEvidenceSource(source, intent))
+  const hasCurrentCitation = [...cited].some(verifiedCitation)
   const release = stableRelease(options.question || "", sources, intent)
   const matchesCatalog = !release || versions(claimText).has(release.version)
   const question = options.question || ""
@@ -385,7 +444,9 @@ export function finalizeFreshAnswer(answer: string, intent: FreshnessIntent, sou
     const supportedTimes = new Set([...cited].flatMap(source => scheduleTimes(source.snippet || "")))
     return scheduleTimes(claimText).every(time => supportedTimes.has(time))
   })()
-  if (!hasCurrentCitation || !futureEvidence || !matchesCatalog || !supportsSoftwareVersions(claimText, question, [...cited], intent)
+  const records = options.requireRead ? citedClaimRecords(citationBody, citationSources, verifiedCitation, Boolean(options.format)) : undefined
+  if (!hasCurrentCitation || !futureEvidence
+    || options.requireRead && (!supportsLifeStatus(claimText, [...cited], sources, intent) || records?.some(record => !record.evidence.length || !numericDetailsSupported(record))) || !matchesCatalog || !supportsSoftwareVersions(claimText, question, [...cited], intent)
     || !supportsProviderModels(claimText, question, [...cited], intent)
     || !supportsCalendarDates(claimText, question, [...cited], intent)
     || !supportsQuoteFigures(claimText, question, [...cited], intent)) {
