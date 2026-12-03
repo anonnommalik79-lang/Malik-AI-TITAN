@@ -5,7 +5,7 @@ import type { AIPlan } from "@/lib/ai/types"
 import { renderResponseBudgetBytes } from "@/lib/server/render-bandwidth"
 import { saveMediaAssetAsync } from "./asset-store"
 import { localMotionProgram } from "./motion-fallback"
-import { motionRuntime, runMotion } from "./motion-runtime"
+import { motionHdMemoryIsLow, motionRuntime, runMotion } from "./motion-runtime"
 import { planMotion } from "./motion-storyboard"
 import { MOTION_HD_MAX_SECONDS, MOTION_HD_MIN_BUDGET, type MotionFormat, type MotionQuality } from "./motion-quality"
 
@@ -24,6 +24,12 @@ export function motionQualityIssue(quality: MotionQuality | undefined, duration:
     return { message: "Нативный 1080p сейчас недоступен на этом рендер-сервере.", status: 503 }
   }
 }
+function ensureMotionHeadroom(quality: MotionQuality) {
+  if (quality === "1080p" && motionHdMemoryIsLow()) {
+    throw new MotionError("Недостаточно свободной памяти для 1080p. Повторите позже или выберите стандартное качество.")
+  }
+}
+
 const workerStages = new Set<MotionStage>(["executing", "rendering", "encoding", "verifying"])
 
 export async function renderMotion(input: MotionInput, owner: MotionOwner, signal: AbortSignal, update: (patch: MotionUpdate) => void, previews: boolean) {
@@ -32,6 +38,7 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
   const { prompt, duration, quality = "standard" } = input
   const qualityIssue = motionQualityIssue(quality, duration)
   if (qualityIssue) throw new MotionError(qualityIssue.message)
+  ensureMotionHeadroom(quality)
   let mode: MotionMode = "manual"
   let program: { scenes: MotionInput["scenes"]; audio?: string } | null = { scenes: input.scenes }
   const local = () => localMotionProgram(prompt)
@@ -70,6 +77,7 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
       deadline.throwIfAborted()
       update({ stage: "scenes", mode })
       await writeFile(source, JSON.stringify({ duration, maxBytes, quality, ...program }), { mode: 0o600 })
+      ensureMotionHeadroom(quality)
       let preview: Promise<void> | undefined
       try {
         await runMotion(runtime, [source, output], 120_000, undefined, deadline, {
