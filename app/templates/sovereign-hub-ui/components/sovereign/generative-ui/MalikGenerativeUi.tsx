@@ -113,7 +113,7 @@ function UiRoot({ doc, sources, stateKey, trackTasks, pending, cut, fixes, issue
 
 function UiBlocks({ blocks }: { blocks: Block[] }) {
   const { scope } = useContext(UiContext)
-  return <>{blocks.map((block, index) => block.when && !evaluate(block.when, scope) ? null : <UiBlock key={block.id || `${block.type}-${index}`} block={block} />)}</>
+  return <>{blocks.map((block, index) => block.when && !evaluate(block.when, scope) ? null : <UiBlock key={block.id ? `id:${block.id}` : `position:${block.type}:${index}`} block={block} />)}</>
 }
 
 /* ----------------------------------------------------------------- values */

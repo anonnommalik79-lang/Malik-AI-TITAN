@@ -18,7 +18,7 @@ export type UiSource = UiEvidenceSource
 export type UiValidationOptions = { sources?: readonly UiSource[]; userText?: string; trustedCalculationText?: string; allowImages?: boolean }
 export type UiCheck = { doc: UiDocument | null; issues: string[]; fixes: string[] }
 
-type Ctx = { issues: string[]; fixes: string[]; state: Record<string, number | string | boolean>; blocks: number; images: number; sources: readonly UiSource[]; userText?: string; trustedCalculationText?: string; allowImages: boolean }
+type Ctx = { issues: string[]; fixes: string[]; state: Record<string, number | string | boolean>; ids: Set<string>; blocks: number; images: number; sources: readonly UiSource[]; userText?: string; trustedCalculationText?: string; allowImages: boolean }
 
 // eslint-disable-next-line no-control-regex -- control characters are removed on purpose
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu
@@ -94,7 +94,12 @@ function block(raw: unknown, ctx: Ctx, depth: number, where: string): Block | nu
   if (ctx.blocks >= UI_LIMITS.blocks) { ctx.fixes.push(`${where}: block limit ${UI_LIMITS.blocks} reached`); return null }
   ctx.blocks += 1
   const base: { id?: string; when?: string } = {}
-  if (str(data.id, 40)) base.id = str(data.id, 40)
+  const id = typeof data.id === "string" ? data.id.trim() : ""
+  if (id) {
+    if (!/^[\p{L}\p{N}_:.-]{1,40}$/u.test(id)) ctx.fixes.push(`${where}: malformed ID ignored`)
+    else if (ctx.ids.has(id)) ctx.fixes.push(`${where}: duplicate ID ignored`)
+    else { base.id = id; ctx.ids.add(id) }
+  }
   if (typeof data.when === "string") { const when = checkExpr(data.when, ctx, `${where}.when`); if (when) base.when = when }
   const at = (name: string) => `${where}(${type}).${name}`
 
@@ -279,14 +284,45 @@ function block(raw: unknown, ctx: Ctx, depth: number, where: string): Block | nu
     }
     case "flow": {
       const ids = new Set<string>()
-      const nodes = arr(data.nodes).slice(0, UI_LIMITS.flowNodes).map(obj).map((node, index) => ({ id: str(node.id, 40) || `n${index + 1}`, label: str(node.label ?? node.title, 60), ...(str(node.detail ?? node.text, 160) ? { detail: str(node.detail ?? node.text, 160) } : {}) })).filter((node) => node.label && !ids.has(node.id) && ids.add(node.id))
-      if (nodes.length < 2) { ctx.issues.push(`${at("nodes")}: a diagram needs at least two nodes`); return null }
-      // Models often name an edge's ends by the node's label instead of its id.
-      const byLabel = new Map(nodes.map((node) => [node.label.toLowerCase(), node.id]))
-      const end = (value: unknown) => { const id = str(value, 60); return ids.has(id) ? id : byLabel.get(id.toLowerCase()) || id }
-      const edges = arr(data.edges ?? data.links).slice(0, 60).map(obj).map((edge) => ({ from: end(edge.from ?? edge.source), to: end(edge.to ?? edge.target), ...(str(edge.label, 40) ? { label: str(edge.label, 40) } : {}) }))
-      const valid = edges.filter((edge) => ids.has(edge.from) && ids.has(edge.to) && edge.from !== edge.to)
-      if (valid.length < edges.length) ctx.fixes.push(`${at("edges")}: ${edges.length - valid.length} links to unknown nodes removed`)
+      const ambiguousIds = new Set<string>()
+      const candidates = arr(data.nodes).slice(0, UI_LIMITS.flowNodes).map(obj).map((node, index) => ({
+        id: str(node.id, 40) || `n${index + 1}`, label: str(node.label ?? node.title, 60),
+        ...(str(node.detail ?? node.text, 160) ? { detail: str(node.detail ?? node.text, 160) } : {}),
+      })).filter(node => node.label)
+      const nodes = candidates.filter(node => {
+        if (ids.has(node.id)) { ambiguousIds.add(node.id); return false }
+        ids.add(node.id)
+        return true
+      })
+      if (candidates.length < 2) { ctx.issues.push(`${at("nodes")}: a diagram needs at least two nodes`); return null }
+      // A display label is an endpoint only when exactly one node has it.
+      const byLabel = new Map<string, string | null>()
+      for (const node of candidates) {
+        const label = node.label.toLowerCase()
+        byLabel.set(label, byLabel.has(label) || ambiguousIds.has(node.id) ? null : node.id)
+      }
+      const end = (value: unknown) => {
+        const id = str(value, 60)
+        if (ambiguousIds.has(id)) return ""
+        return ids.has(id) ? id : byLabel.get(id.toLowerCase()) || ""
+      }
+      const edges = arr(data.edges ?? data.links).slice(0, 60).map(obj).map((edge) => ({
+        from: end(edge.from ?? edge.source), to: end(edge.to ?? edge.target),
+        ...(str(edge.label, 40) ? { label: str(edge.label, 40) } : {}),
+      }))
+      const seen = new Set<string>()
+      const valid = edges.filter(edge => {
+        if (!edge.from || !edge.to || edge.from === edge.to) return false
+        const key = JSON.stringify(edge)
+        if (seen.has(key)) return false
+        seen.add(key)
+        return true
+      })
+      if (valid.length < edges.length) ctx.fixes.push(`${at("edges")}: ${edges.length - valid.length} duplicate or unresolved links removed`)
+      if (!valid.length) {
+        ctx.fixes.push(`${at("edges")}: no unambiguous relations; steps preserved as text`)
+        return { ...base, type: "list", style: "bullet", items: candidates.map(node => ({ title: node.label, ...(node.detail ? { text: node.detail } : {}) })) }
+      }
       return { ...base, type, nodes, edges: valid, direction: oneOf(data.direction, ["down", "right"] as const, "down") }
     }
     case "tree": {
@@ -364,7 +400,7 @@ function block(raw: unknown, ctx: Ctx, depth: number, where: string): Block | nu
 /** The model's JSON checked, repaired and limited. null when nothing drawable is left. */
 export function validateUi(raw: unknown, options: UiValidationOptions = {}): UiCheck {
   const data = obj(raw)
-  const ctx: Ctx = { issues: [], fixes: [], state: {}, blocks: 0, images: 0, sources: options.sources || [], userText: options.userText, trustedCalculationText: options.trustedCalculationText, allowImages: options.allowImages !== false }
+  const ctx: Ctx = { issues: [], fixes: [], state: {}, ids: new Set(), blocks: 0, images: 0, sources: options.sources || [], userText: options.userText, trustedCalculationText: options.trustedCalculationText, allowImages: options.allowImages !== false }
   if (data.v !== undefined && data.v !== UI_VERSION) ctx.fixes.push(`version ${String(data.v)} read as ${UI_VERSION}`)
   for (const [key, entry] of Object.entries(obj(data.state)).slice(0, UI_LIMITS.stateKeys)) {
     if (!safeStateKey(key)) { ctx.issues.push(`state: bad variable name «${key}»`); continue }
