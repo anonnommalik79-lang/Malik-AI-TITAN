@@ -123,6 +123,19 @@ check("a follow-up is recognised; a standalone question is not", () => {
   }
 })
 
+check("a conversational opener does not attach an explicit new subject to earlier weather", () => {
+  const earlier = history("Какая погода в Алматы?")
+  for (const prompt of ["А что такое рекурсия?", "А как приготовить плов?", "And what is recursion?", "Ал рекурсия деген не?", "А что такое фотосинтез?"]) {
+    const focus = conversationFocus(prompt, earlier)
+    assert.equal(focus.followUp, false, prompt)
+    assert.equal(focus.anchor, "", prompt)
+    assert.equal(focus.searchText, prompt)
+  }
+  for (const prompt of ["А сколько стоит?", "А что это такое?", "А подробнее?", "А что такое второе?", "And what is it?", "And what is wrong?", "Ал бұл деген не?"]) {
+    assert.equal(conversationFocus(prompt, earlier).followUp, true, prompt)
+  }
+})
+
 check("«а третий?» is searched and shaped together with the question it continues", () => {
   const focus = conversationFocus("а третий?", [...history("скажи про второго президента"), { role: "user", content: "а третий?" }])
   assert.equal(focus.followUp, true)
