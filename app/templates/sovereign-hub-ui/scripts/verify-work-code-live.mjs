@@ -85,7 +85,10 @@ async function openStudio(browser, width, lang) {
   page.on("pageerror", (error) => errors.push(String(error)))
   await page.goto(base + "/dashboard", { waitUntil: "load", timeout: 180000 })
   await page.locator("textarea").first().waitFor({ timeout: 120000 })
-  await page.locator(".malik-workspace-switch button", { hasText: "Работа" }).first().click()
+  // On the wide chat home «Работа» sits in the «Инструменты» menu; elsewhere it is a switch button.
+  const workButton = page.locator(".malik-workspace-switch button", { hasText: "Работа" }).first()
+  if (!(await workButton.isVisible())) await page.locator(".titan-tools-trigger").click()
+  await page.locator(".malik-workspace-switch button:visible", { hasText: "Работа" }).first().click()
   await page.waitForTimeout(600)
   if (lang) await page.evaluate((value) => { document.documentElement.lang = value }, lang)
   await page.locator("[data-work-code-open]").first().click()

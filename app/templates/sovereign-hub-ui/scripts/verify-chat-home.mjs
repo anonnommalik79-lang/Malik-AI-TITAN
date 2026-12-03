@@ -48,9 +48,17 @@ check("desktop copy is real text and the mobile poster has real controls", () =>
 })
 
 check("every chip does something real", () => {
-  assert.match(home, /aria-pressed=\{webOn\} onClick=\{onToggleWeb\}/)
-  assert.match(home, /aria-pressed=\{deepOn\} onClick=\{onToggleDeep\}/)
-  assert.match(home, /aria-pressed=\{codeOn\} onClick=\{onToggleCode\}/)
+  // A mode chip switches its mode and starts the request in an empty composer.
+  assert.match(home, /aria-pressed=\{webOn\} onClick=\{pressWeb\}/)
+  assert.match(home, /aria-pressed=\{deepOn\} onClick=\{pressDeep\}/)
+  assert.match(home, /aria-pressed=\{codeOn\} onClick=\{pressCode\}/)
+  assert.match(home, /const pressWeb = \(\) => \{[\s\S]*?onToggleWeb\(\)\s*seedPrompt\(CHIP_SEEDS\.web, !webOn\)/)
+  assert.match(home, /const pressDeep = \(\) => \{ onToggleDeep\?\.\(\); seedPrompt\(CHIP_SEEDS\.deep, !deepOn\) \}/)
+  assert.match(home, /const pressCode = \(\) => \{ onToggleCode\(\); seedPrompt\(CHIP_SEEDS\.code, !codeOn\) \}/)
+  assert.match(home, /if \(on && !prompt\.trim\(\)\) onPromptChange\(seed\)/, "a seed never overwrites the person's own text")
+  assert.match(home, /onClick=\{\(\) => allInputRef\.current\?\.click\(\)\} className="thome-chip"[^>]*>[\s\S]{0,60}Файлы/)
+  // FORGE IDE is not ready: it says so instead of opening anything.
+  assert.match(home, /art: "forge", Icon: Code2, action: \(\) => setForgeNoticeOpen\(true\), enabled: true, pro: true/)
   assert.match(home, /onToggleCode=\{toggleCode\}/)
   assert.match(home, /const toggleCode = \(\) => \{\s*setCodeOn\(\(current\) => !current\)/)
   assert.match(home, /codeMode: codeOn/)

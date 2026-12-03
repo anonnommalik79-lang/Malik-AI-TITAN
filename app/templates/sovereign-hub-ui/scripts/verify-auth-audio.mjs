@@ -3,7 +3,7 @@ import fs from "node:fs"
 import ts from "typescript"
 
 /**
- * The typewriter on the mobile sign-in screen.
+ * The mobile sign-in screen: the water video, four sign-in controls, no timers.
  *
  * This file used to guard a typing SOUND: an AudioContext opened on entry,
  * unlocked by the first gesture when autoplay was blocked, suspended on
@@ -74,23 +74,17 @@ function mount() {
 
 const screen = mount()
 assert.ok(screen.tree, "the sign-in screen must render")
-assert.equal(screen.pending(), 1, "the typewriter schedules its first letter and nothing else")
-
-assert.equal(screen.tick(), true, "the first letter must be scheduled")
-assert.ok(screen.typed().length > 0, "typing must produce visible text")
-assert.equal(screen.pending(), 1, "exactly one timer stays in flight while typing")
-
-for (let step = 0; step < 12; step += 1) screen.tick()
-assert.ok(screen.typed().length > 0, "the phrase keeps filling in")
-assert.ok(screen.pending() <= 1, "the typewriter must never fan out into parallel timers")
-
+// The phone screen is the water video and four buttons: nothing on it keeps a clock running.
+assert.equal(screen.pending(), 0, "the sign-in screen schedules no timers")
 screen.cleanup()
-assert.equal(screen.pending(), 0, "unmount must clear every scheduled timer")
-assert.equal(screen.tick(), false, "nothing may still be scheduled after unmount")
+assert.equal(screen.pending(), 0, "nothing may still be scheduled after unmount")
 
-// And the removed feature must not creep back in unnoticed.
+// And the removed sound must not creep back in unnoticed.
 assert.equal(/AudioContext|createOscillator|webkitAudioContext/.test(source), false,
   "the sign-in screen is silent - add real tests here before adding sound back")
+assert.match(source, /<source src="\/videos\/malik-auth-water-mobile\.mp4" type="video\/mp4" \/>/)
+assert.ok(fs.existsSync(new URL("../public/videos/malik-auth-water-mobile.mp4", import.meta.url)), "the phone video ships with the app")
+assert.match(source, /<video[\s\S]*?autoPlay[\s\S]*?muted[\s\S]*?loop[\s\S]*?playsInline/)
 
 function buttons(node) {
   if (Array.isArray(node)) return node.flatMap(buttons)
@@ -100,9 +94,8 @@ function buttons(node) {
 const actions = mount()
 for (const button of buttons(actions.tree)) button.props.onClick()
 assert.deepEqual(actions.destinations, [
-  "/guest?feature=chat", "/guest?feature=images", "/guest?feature=video", "/guest?feature=music", "/guest?feature=work",
-  "/sign-in?provider=google", "/sign-in?provider=apple", "/sign-in?provider=microsoft", "/sign-in?provider=email", "/guest",
-], "every visible feature and sign-in control must navigate to its own destination")
+  "/sign-in?provider=google", "/sign-in?provider=apple", "/sign-in?provider=email", "/guest",
+], "every sign-in control must navigate to its own destination")
 actions.cleanup()
 
 const entrySource = fs.readFileSync(new URL("../lib/auth/entry-target.ts", import.meta.url), "utf8")
@@ -130,4 +123,4 @@ for (const [feature, view] of [["chat", "home"], ["images", "photo-generation"],
   assert.deepEqual(dashboardEntry(feature), { initialView: view, initialWorkspaceMode: feature === "work" ? "work" : "chat" })
 }
 
-console.log("PASS auth screen: typewriter lifecycle, all ten controls, provider PKCE preservation, and safe feature destinations")
+console.log("PASS auth screen: water video, no timers, all four controls, provider PKCE preservation, and safe feature destinations")

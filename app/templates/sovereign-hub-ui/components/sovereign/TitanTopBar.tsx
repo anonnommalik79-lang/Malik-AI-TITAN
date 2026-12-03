@@ -3,6 +3,8 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Bell,
+  BriefcaseBusiness,
+  ChevronDown,
   CarFront,
   CreditCard,
   FolderKanban,
@@ -17,6 +19,7 @@ import {
   Plug,
   Search,
   Settings,
+  Sparkles,
   SquarePen,
   Zap,
 } from "lucide-react"
@@ -109,11 +112,13 @@ function TitanTopBarInner({
   const [signalsOpen, setSignalsOpen] = useState(false)
   const [userOpen, setUserOpen] = useState(false)
   const [actionsOpen, setActionsOpen] = useState(false)
+  const [toolsOpen, setToolsOpen] = useState(false)
   const [signals, setSignals] = useState<RuntimeSignal[] | null>(null)
 
   const modesRef = useDismissable(modesOpen, useCallback(() => setModesOpen(false), []))
   const signalsRef = useDismissable(signalsOpen, useCallback(() => setSignalsOpen(false), []))
   const userRef = useDismissable(userOpen, useCallback(() => setUserOpen(false), []))
+  const toolsRef = useDismissable(toolsOpen, useCallback(() => setToolsOpen(false), []))
 
   useEffect(() => {
     const update = () => setProfile(getStoredAuthSnapshot())
@@ -170,6 +175,7 @@ function TitanTopBarInner({
     setSignalsOpen(false)
     setUserOpen(false)
     setActionsOpen(false)
+    setToolsOpen(false)
   }
 
   const go = (tab: Tab) => {
@@ -197,10 +203,23 @@ function TitanTopBarInner({
   return (
     <header className="titan-topbar" data-workspace-switcher={Boolean(onWorkspaceModeChange) || undefined}>
       <style>{`html body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .malik-workspace-switch > .titan-home-nav-extra {display:none !important;}
+html body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .titan-chat-mode-icon {display:none;}
 @media(min-width:1200px){
  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] > .malik-workspace-switch {width:530px !important;max-width:calc(100% - 220px) !important;border:1px solid #ffffff45 !important;border-radius:999px !important;background:#101114cc !important;height:44px !important;box-shadow:inset 0 0 10px #ffffff12 !important;gap:4px !important;}
  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .malik-workspace-switch > button {height:34px !important;border-radius:999px !important;font-size:13px !important;gap:6px !important;font-weight:500 !important;}
  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .malik-workspace-switch > .titan-home-nav-extra {display:flex !important;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .malik-workspace-switch > button[data-workspace-mode="work"] {display:none !important;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .malik-workspace-switch .titan-chat-mode-icon {display:inline-block !important;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .titan-tools {position:relative;align-items:center;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .titan-tools-trigger {display:flex;align-items:center;gap:6px;height:34px;padding:0 14px;border:0;border-radius:999px;background:transparent;color:inherit;font-size:13px;font-weight:500;cursor:pointer;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .titan-tools-trigger:hover {background:#ffffff18;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .titan-tools.is-active .titan-tools-trigger {background:#fff;color:#050505;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .titan-tools-chevron {transition:transform .15s ease;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .titan-tools-chevron.is-open {transform:rotate(180deg);}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .titan-tools-menu {position:absolute;top:calc(100% + 10px);right:0;z-index:80;display:grid;min-width:220px;padding:6px;border:1px solid #ffffff30;border-radius:14px;background:#111113;box-shadow:0 16px 40px #000000b0;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .titan-tools-menu > button {display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px;border:0;border-radius:9px;background:transparent;color:#f4f4f5;font-size:14px;text-align:left;cursor:pointer;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .titan-tools-menu > button:hover {background:#232326;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .titan-tools-menu > button small {margin-left:auto;color:#8e8e93;font-size:12px;}
  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .malik-workspace-switch > button.is-active {box-shadow:0 0 10px #ffffff60 !important;}
  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .malik-workspace-switch > button:not(.is-active):hover {background:#ffffff18 !important;}
 }`}</style>
@@ -217,10 +236,22 @@ function TitanTopBarInner({
           data-workspace-mode={mode}
           onClick={() => { closeAll(); onWorkspaceModeChange(mode) }}
           className={workspaceMode === mode ? "is-active" : undefined}
-        >{mode === "chat" ? "Чат" : "Работа"}</button>)}
-        <button type="button" className="titan-home-nav-extra" onClick={() => goView("photo-generation")}><Layers size={15} aria-hidden="true"/>Студия</button>
-        <button type="button" className="titan-home-nav-extra" onClick={() => goView("command-center")}><Zap size={15} aria-hidden="true"/>Агенты</button>
-        <button type="button" className="titan-home-nav-extra" onClick={() => goView("projects")}><FolderKanban size={15} aria-hidden="true"/>Проекты</button>
+        >{mode === "chat" ? <><MessageSquare size={15} aria-hidden="true" className="titan-chat-mode-icon" />Чат</> : "Работа"}</button>)}
+        <button type="button" className="titan-home-nav-extra" onClick={() => goView("photo-generation")}><Zap size={15} aria-hidden="true"/>Студия</button>
+        <button type="button" className="titan-home-nav-extra" onClick={() => goView("command-center")}><Layers size={15} aria-hidden="true"/>Агенты</button>
+        {/* Wide chat home: «Работа» and «Проекты» live under «Инструменты»; elsewhere the plain switch stays. */}
+        <div ref={toolsRef} className={cn("titan-home-nav-extra titan-tools", workspaceMode === "work" && "is-active")}>
+          <button type="button" className="titan-tools-trigger" aria-haspopup="menu" aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}>
+            <Sparkles size={15} aria-hidden="true" />Инструменты<ChevronDown size={15} aria-hidden="true" className={cn("titan-tools-chevron", toolsOpen && "is-open")} />
+          </button>
+          {toolsOpen ? <div className="titan-tools-menu" role="menu" aria-label="Инструменты">
+            <button type="button" role="menuitem" aria-pressed={workspaceMode === "work"} onClick={() => { closeAll(); onWorkspaceModeChange("work") }}><BriefcaseBusiness size={16} aria-hidden="true" /><span>Работа</span><small>Код и проекты</small></button>
+            {TABS.filter((tab) => tab.id === "projects" || tab.id === "features" || tab.id === "translator").map((tab) => {
+              const Icon = tab.icon
+              return <button key={tab.id} type="button" role="menuitem" onClick={() => go(tab)}><Icon size={16} aria-hidden="true" /><span>{tab.label}</span></button>
+            })}
+          </div> : null}
+        </div>
       </div> : null}
       <nav aria-label="Разделы" className="titan-tabs" data-workspace-nav={Boolean(onWorkspaceModeChange) || undefined}>
         {TABS.map((tab) => {
