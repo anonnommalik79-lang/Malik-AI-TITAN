@@ -8,6 +8,12 @@ const NO_PHOTOS = /(?:без\s+(?:картин|фото|изображен)\p{L}
 const PLAIN_TASK_OPENING = /^(?:переведи\p{L}*|переведите|перефразируй\p{L}*|translate|paraphrase|(?:мәтінді\s+)?аудар\p{L}*)(?!\p{L})/iu
 export const UI_LOCATION = /(?:куда\s+(?:мне\s+)?(?:нажать|кликнуть)|где\s+(?:нажать|кликнуть)|(?:where|what)\s+(?:do\s+i|should\s+i|to)\s+(?:click|tap)|қайда\s+бас|қай\s+жерді\s+бас)/iu
 
+// A chart-only veto does not forbid the requested table, diagram or photographs.
+const CHART_OPT_OUT = /(?:(?<![\p{L}\p{N}_])(?:do\s+not|don['’]t|never)\s+(?:draw|plot|create|show|render|add|make|include|generate)\s+(?:(?:a|an|the|any|me)\s+){0,3}(?:charts?|plots?|graphs?)\b|(?<![\p{L}\p{N}_])не\s+(?:строй|построй|рисуй|нарисуй|создавай|сделай|делай|показывай|покажи|добавляй|добавь)\s+(?:мне\s+)?(?:график|диаграмм)\p{L}*|(?:график|диаграмма)\p{L}*\s+(?:салма|жасама|көрсетпе)\p{L}*)/iu
+export function chartDeclinedByUser(prompt: string): boolean {
+  return CHART_OPT_OUT.test(actionableRequest(prompt))
+}
+
 /** Hard modality constraints, used before generation and again at rendering. */
 export function plainVisualReason(prompt: string): string | undefined {
   const text = actionableRequest(prompt).replace(/\s+/gu, " ").trim()

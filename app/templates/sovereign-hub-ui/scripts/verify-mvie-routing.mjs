@@ -139,13 +139,16 @@ test("actual Flash chat path streams and persists the same locally compiled comp
   assert.match(slider.content, /"kind":"slider"/u)
   assert.match(slider.content, /"origin":"computed"/u)
   assert.equal(saved.answer, slider.content)
+  const declined = await runFlashChat({ question: "Do not create a chart:\nAlpha: 1\nBeta: 2", body: {}, account: { authenticated: true, userId: "test-owner" } })
+  assert.equal(declined.content, "Answer", "explicit opt-out must not gain a local chart during Flash completion")
+  assert.equal(saved.answer, declined.content)
   const pendulum = await runFlashChat({ question: "Покажи симулятор простого маятника", body: {}, account: { authenticated: true, userId: "test-owner" } })
   assert.match(pendulum.content, /"model":"simple-pendulum"/u)
   assert.match(pendulum.content, /"dataKind":"example"/u)
   assert.equal(saved.answer, pendulum.content)
   const noOverride = await runFlashChat({ question: "Покажи симулятор простого маятника длиной два метра", body: {}, account: { authenticated: true, userId: "test-owner" } })
   assert.equal(noOverride.content, "Answer")
-  assert.equal(workerCalls, 6, "Each original Flash turn uses only its single provider response")
+  assert.equal(workerCalls, 7, "Each original Flash turn uses only its single provider response")
 })
 
 test("real native MAX router returns one computed plot after ordinary provider prose", async () => {
@@ -173,4 +176,23 @@ test("real native MAX router returns one computed plot after ordinary provider p
   assert.match(parameterResult.content, /"kind":"slider"/u)
   assert.equal((parameterResult.content.match(/```malik-ui/g) || []).length, 1)
   assert.equal(modelCalls, 2)
+})
+
+test("explicit chart veto blocks the deterministic chart and model chart while keeping other requested output", () => {
+  const { chartDeclinedByUser } = load("lib/generative-ui/presentation-policy.ts")
+  const headings = [
+    "Do not create a chart", "Please don't show me a chart", "Не создавай график",
+    "Не показывай диаграмму", "Диаграмма жасама",
+  ]
+  for (const heading of headings) {
+    const input = heading + ":\nAlpha: 1\nBeta: 2"
+    assert.equal(chartDeclinedByUser(input), true, heading)
+    assert.equal(compileUserDataChart(input), null, heading)
+    const checked = validateUi({ v: 1, blocks:[{type:"chart",labels:["Alpha","Beta"],series:[{name:"Count",values:[1,2]}],origin:"user"}, {type:"metric",label:"Count",value:3}] },{userText:input})
+    assert.deepEqual(checked.doc.blocks.map(block => block.type), ["metric"], heading)
+  }
+  assert.equal(chartDeclinedByUser('Explain the sentence "Do not create a chart"'), false)
+  assert.equal(chartDeclinedByUser("> Do not create a chart\nCreate a chart"), false)
+  assert.equal(chartDeclinedByUser("Don't create a pie chart; show a line chart"), false)
+  assert.ok(compileUserDataChart("Create a chart, no photos:\nAlpha: 1\nBeta: 2"))
 })

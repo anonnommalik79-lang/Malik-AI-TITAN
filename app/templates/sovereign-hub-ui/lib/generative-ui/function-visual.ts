@@ -1,6 +1,6 @@
 import { canAppendLocalVisual } from "./local-visual"
 import { evaluate, exprVariables, MAX_EXPR_LENGTH, parseExpr } from "./expr"
-import { plainVisualReason } from "./presentation-policy"
+import { chartDeclinedByUser, plainVisualReason } from "./presentation-policy"
 import { UI_FENCE, UI_LIMITS, type ChartBlock, type ControlBlock, type UiDocument } from "./protocol"
 import { validateUi } from "./validate"
 
@@ -157,7 +157,7 @@ function readParameter(line: string): PlotParameter | null {
 
 function parsePlot(question: string) {
   const request = normal(String(question || "").trim())
-  if (!request || request.length > 440 || plainVisualReason(request) || CODE_ONLY.test(request) || NEGATED.test(request) || /(^|\n)\s*(?:>|\x60{3}|~{3})/u.test(request)) return null
+  if (!request || request.length > 440 || (plainVisualReason(request) || chartDeclinedByUser(request)) || CODE_ONLY.test(request) || NEGATED.test(request) || /(^|\n)\s*(?:>|\x60{3}|~{3})/u.test(request)) return null
   const lines = request.split(/\r?\n/u).map(line => line.trim())
   const directiveAt = lines.findIndex(line => SLIDER_PREFIX.test(line))
   const parameter = directiveAt >= 0 ? readParameter(lines[directiveAt]) : null

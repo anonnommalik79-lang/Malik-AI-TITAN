@@ -23,7 +23,7 @@ import { MalikVisualEngineBlock, MalikVisualPending } from "./visual-engine/Mali
 import { MalikGenerativeUi } from "./generative-ui/MalikGenerativeUi"
 import { UI_FENCE } from "@/lib/generative-ui/protocol"
 import { coordinateMapLanguage } from "@/lib/generative-ui/coordinate-map-visual"
-import { plainVisualReason, visualPhotosAllowed } from "@/lib/generative-ui/presentation-policy"
+import { chartDeclinedByUser, plainVisualReason, visualPhotosAllowed } from "@/lib/generative-ui/presentation-policy"
 
 /**
  * Renders an assistant answer as structured text.
@@ -1313,6 +1313,7 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
   const question = visualContext?.question || ""
   const hasAttachment = Boolean(visualContext?.hasAttachment)
   const plainVisual = Boolean(question && plainVisualReason(question))
+  const noCharts = useMemo(() => chartDeclinedByUser(question), [question])
   const canShowPhotos = !coordinateMapLanguage(question) && visualPhotosAllowed(question, hasAttachment)
   const photosOn = (referencePhotos ?? allowImages) && canShowPhotos
   const streaming = Boolean(visualContext?.streaming)
@@ -1553,7 +1554,7 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
     const visuals = new Map<number, AnswerVisual>()
     if (!wantsAnswerVisuals(question)) return visuals
     blocks.forEach((block, position) => {
-      if (block.kind === "visual" && block.visual && visuals.size < 2) visuals.set(position, block.visual)
+      if (block.kind === "visual" && block.visual && visuals.size < 2 && !(noCharts && (block.visual.type === "bars" || block.visual.type === "composition"))) visuals.set(position, block.visual)
     })
     // An answer with its own interactive blocks needs no inferred chart beside them.
     if (visuals.size || streaming || blocks.some((block) => (block.kind === "visual" && block.engine) || block.kind === "ui")) return visuals
@@ -1563,20 +1564,20 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
       if (visuals.size >= 2) return
       const visual = block.kind === "table" ? inferTableVisual(block.headers, block.rows, question, title)
         : block.kind === "list" ? inferListVisual(block.list.items.map((item) => item.text), question, title) : null
-      if (visual) visuals.set(position, visual)
+      if (visual && !(noCharts && (visual.type === "bars" || visual.type === "composition"))) visuals.set(position, visual)
     })
     return visuals
-  }, [blocks, question, streaming])
+  }, [blocks, question, streaming, noCharts])
   // Interactive blocks: honour «без графиков», and cap how many one answer draws.
   const pendulumAllowed = useMemo(() => isPendulumSimulationRequest(question), [question])
   const engineBlocks = useMemo(() => {
     const allowed = new Set<number>()
     if (!wantsAnswerVisuals(question)) return allowed
     blocks.forEach((block, position) => {
-      if (block.kind === "visual" && block.engine && allowed.size < VISUAL_LIMITS.blocksPerAnswer && (block.engine.model !== "simple-pendulum" || pendulumAllowed)) allowed.add(position)
+      if (block.kind === "visual" && block.engine && !(noCharts && block.engine.type === "chart") && allowed.size < VISUAL_LIMITS.blocksPerAnswer && (block.engine.model !== "simple-pendulum" || pendulumAllowed)) allowed.add(position)
     })
     return allowed
-  }, [blocks, question, pendulumAllowed])
+  }, [blocks, question, pendulumAllowed, noCharts])
   // Long answers with several sections get a contents list that scrolls to them.
   const outlineId = useId().replace(/[^a-zA-Z0-9_-]/g, "")
   const outline = useMemo(() => streaming || shared ? null : answerOutline(
@@ -1676,11 +1677,11 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
         }
         if (block.kind === "visual" && (block.engine || block.pendingEngine)) {
           if (block.engine) return engineBlocks.has(position) ? <MalikVisualEngineBlock key={key} raw={block.engine.raw} sources={citations} stateKey={visualContext?.messageId ? `${visualContext.messageId}:${key}` : undefined} /> : null
-          return streaming && block.pendingEngine && (block.pendingEngine.model !== "simple-pendulum" || pendulumAllowed) ? <MalikVisualPending key={key} type={block.pendingEngine.type} title={block.pendingEngine.title} /> : null
+          return streaming && block.pendingEngine && !(noCharts && block.pendingEngine.type === "chart") && (block.pendingEngine.model !== "simple-pendulum" || pendulumAllowed) ? <MalikVisualPending key={key} type={block.pendingEngine.type} title={block.pendingEngine.title} /> : null
         }
         if (block.kind === "visual") {
           if (dataVisual) return <Fragment key={key}><MalikAnswerVisual visual={dataVisual} stateKey={visualContext?.messageId ? `${visualContext.messageId}:${key}` : undefined} />{sourcedPhotos}</Fragment>
-          return streaming ? <p key={key} className="malik-md-p" role="status">Подготавливаю визуализацию…</p> : null
+          return streaming && !(noCharts && (block.visual?.type === "bars" || block.visual?.type === "composition")) ? <p key={key} className="malik-md-p" role="status">Подготавливаю визуализацию…</p> : null
         }
         // The photo row already owns these paragraphs, including across metadata.
         if (photoDescriptions.owned.has(position) && !editorial.freed.has(position)) return null
