@@ -1,3 +1,4 @@
+import { chartDeclinedByUser } from "./presentation-policy"
 import { coordinateMapRequest } from "./coordinate-map-visual"
 import { validateCoordinateMapPoints } from "./coordinate-map"
 import { exprVariables, parseExpr } from "./expr"
@@ -21,7 +22,7 @@ export type UiSource = UiEvidenceSource
 export type UiValidationOptions = { sources?: readonly UiSource[]; userText?: string; trustedCalculationText?: string; allowImages?: boolean }
 export type UiCheck = { doc: UiDocument | null; issues: string[]; fixes: string[] }
 
-type Ctx = { issues: string[]; fixes: string[]; state: Record<string, number | string | boolean>; ids: Set<string>; blocks: number; images: number; sources: readonly UiSource[]; userText?: string; trustedCalculationText?: string; allowImages: boolean }
+type Ctx = { issues: string[]; fixes: string[]; state: Record<string, number | string | boolean>; ids: Set<string>; blocks: number; images: number; sources: readonly UiSource[]; userText?: string; trustedCalculationText?: string; allowImages: boolean; allowCharts: boolean }
 
 // eslint-disable-next-line no-control-regex -- control characters are removed on purpose
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/gu
@@ -245,6 +246,7 @@ function block(raw: unknown, ctx: Ctx, depth: number, where: string): Block | nu
       return { ...base, type, columns, rows, ...(str(data.caption, 200) ? { caption: str(data.caption, 200) } : {}), sortable: data.sortable !== false, filterable: rows.length > 8 ? data.filterable !== false : data.filterable === true, ...(finite(data.highlight) !== null ? { highlight: finite(data.highlight)! } : {}), ...(oneOf(data.origin, ORIGINS) ? { origin: oneOf(data.origin, ORIGINS) } : {}) }
     }
     case "chart": {
+      if (!ctx.allowCharts) { ctx.issues.push(`${at("chart")}: user asked not to draw a chart`); return null }
       const kind = oneOf(data.kind, ["bar", "hbar", "line", "area", "pie", "donut", "scatter"] as const, "bar")!
       let labels = arr(data.labels).slice(0, UI_LIMITS.chartPoints).map((label) => str(label, 40))
       let series = arr(data.series).slice(0, UI_LIMITS.chartSeries).map((item, index) => { const o = obj(item); return { name: str(o.name, 60) || `#${index + 1}`, raw: arr(o.values ?? o.data) } })
@@ -418,7 +420,7 @@ function block(raw: unknown, ctx: Ctx, depth: number, where: string): Block | nu
 /** The model's JSON checked, repaired and limited. null when nothing drawable is left. */
 export function validateUi(raw: unknown, options: UiValidationOptions = {}): UiCheck {
   const data = obj(raw)
-  const ctx: Ctx = { issues: [], fixes: [], state: {}, ids: new Set(), blocks: 0, images: 0, sources: options.sources || [], userText: options.userText, trustedCalculationText: options.trustedCalculationText, allowImages: options.allowImages !== false }
+  const ctx: Ctx = { issues: [], fixes: [], state: {}, ids: new Set(), blocks: 0, images: 0, sources: options.sources || [], userText: options.userText, trustedCalculationText: options.trustedCalculationText, allowImages: options.allowImages !== false, allowCharts: !chartDeclinedByUser(options.userText || "") }
   if (data.v !== undefined && data.v !== UI_VERSION) ctx.fixes.push(`version ${String(data.v)} read as ${UI_VERSION}`)
   for (const [key, entry] of Object.entries(obj(data.state)).slice(0, UI_LIMITS.stateKeys)) {
     if (!safeStateKey(key)) { ctx.issues.push(`state: bad variable name «${key}»`); continue }

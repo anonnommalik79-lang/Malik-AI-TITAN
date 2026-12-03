@@ -17,6 +17,7 @@ const source = { title:"Observations", url, readAt:"2026-12-03", snippet:"Observ
 const block = {version:2,type:"chart",title:"Invalid causal title",dataKind:"sourced",chart:"scatter",xLabel:"Volume (L)",yLabel:"Mass (kg)",unit:"kg",sources:[{url,title:"Observations"}],scatter:[{name:"Invented",points:[{label:"A-7",x:10,y:23},{label:"B-4",x:12,y:28.5}]}]}
 const format = block => "Verified results.\n\n```malik-visual\n" + JSON.stringify(block) + "\n```"
 const response = format(block)
+const declinedGeneric = "Verified results.\n\n```malik-ui\n" + JSON.stringify({v:1,blocks:[{type:"chart",title:"Hidden sample",labels:["A", "B"],series:[{name:"Quantity",values:[1,2]}],origin:"illustrative"},{type:"metric",label:"Retained reading",value:3}]}) + "\n```"
 const mismatched = format({...block,scatter:[{name:"Invented",points:[{label:"A-7",x:10,y:28.5},{label:"B-4",x:12,y:23}]}]})
 const bundle = await build({
   stdin: {
@@ -25,7 +26,7 @@ const bundle = await build({
       import { createRoot } from "react-dom/client"
       import { MalikMarkdown } from "./components/sovereign/MalikMarkdown"
       const root = createRoot(document.getElementById("root"))
-      window.renderMode = mode => root.render(<MalikMarkdown text={mode === "mismatch" ? ${JSON.stringify(mismatched)} : ${JSON.stringify(response)}} citations={mode === "unread" ? [{ ...${JSON.stringify(source)}, readAt:undefined }] : [${JSON.stringify(source)}]} allowImages={false} referencePhotos={false} visualContext={{ question: "Show a scatter plot from the study", messageId: "scatter-mobile" }} />)
+      window.renderMode = mode => root.render(<MalikMarkdown text={mode === "mismatch" ? ${JSON.stringify(mismatched)} : mode === "declined-generic" ? ${JSON.stringify(declinedGeneric)} : ${JSON.stringify(response)}} citations={mode === "unread" ? [{ ...${JSON.stringify(source)}, readAt:undefined }] : [${JSON.stringify(source)}]} allowImages={false} referencePhotos={false} visualContext={{ question: mode.startsWith("declined") ? "Do not create a chart; show the measured reading" : "Show a scatter plot from the study", messageId: "scatter-mobile" }} />)
       window.renderMode("verified")
     `,
   },
@@ -86,8 +87,14 @@ try {
     await page.evaluate(() => window.renderMode("verified"))
     await symbols.nth(1).waitFor()
   }
+  await page.evaluate(() => window.renderMode("declined-legacy"))
+  await card.waitFor({state:"detached"})
+  await page.getByText("Verified results.",{exact:true}).waitFor()
+  await page.evaluate(() => window.renderMode("declined-generic"))
+  await page.getByText("Retained reading",{exact:true}).waitFor()
+  assert.equal(await page.getByText("Hidden sample",{exact:true}).count(),0)
   assert.deepEqual(browserErrors,[])
-  console.log("PASS real Markdown scatter; keyboard-only exact-value table at six widths; swapped measurements and unread sources preserve text")
+  console.log("PASS real Markdown scatter; keyboard-only exact-value table at six widths; swapped, unread and opt-out charts are withheld without suppressing other data")
 
 } finally {
   await browser?.close()

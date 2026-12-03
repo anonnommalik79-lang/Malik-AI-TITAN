@@ -1,6 +1,6 @@
 import { canAppendLocalVisual } from "./local-visual"
 import { UI_FENCE, type ChartBlock } from "./protocol"
-import { plainVisualReason } from "./router"
+import { chartDeclinedByUser, plainVisualReason } from "./presentation-policy"
 import { validateUi } from "./validate"
 
 const CHART_ACTION = /(?:построй|нарисуй|покажи|сделай|draw|plot|create|show|жаса|сал|көрсет)\p{L}*/iu
@@ -16,7 +16,7 @@ const DATA_RECORD = /^([\p{L}\p{N}][\p{L}\p{N} ._’'()\-/]{0,47})\s*(?:[:=]|\s[
  */
 export function compileUserDataChart(question: string) {
   const input = String(question || "").trim()
-  if (!input || input.length > 1800 || plainVisualReason(input) || /[`<>{}\u005b\u005d]/u.test(input)) return null
+  if (!input || input.length > 1800 || (plainVisualReason(input) || chartDeclinedByUser(input)) || /[`<>{}\u005b\u005d]/u.test(input)) return null
   const border = input.search(/[:\n]/u)
   if (border < 0) return null
   const directive = input.slice(0, border).trim()
