@@ -103,6 +103,28 @@ check("Newton's laws and a self-contained calculation do not use the web", () =>
   assert.equal(lookup("Calculate 17 × 23", []).web, false)
 })
 
+check("life status checks require fresh evidence even without today or a question mark", () => {
+  for (const prompt of ["Уоррен Баффет умер?", "Уоррен Баффет жив", "Did Warren Buffett die? Warren Buffett died?", "Warren Buffett passed away"]) {
+    assert.equal(classifyFreshness(prompt, asOf).needsSearch, true, prompt)
+  }
+  assert.equal(classifyFreshness("Уоррен Баффет умер? Без интернета", asOf).needsSearch, false)
+})
+check("a subjectless news recheck retains the named person and latest correction", () => {
+  const turns = [
+    ...history("Уоррен Баффет умер?"),
+    { role: "assistant", content: "Нет, Уоррен Баффет жив." },
+    ...history("Он умер"),
+    { role: "assistant", content: "Нет, Уоррен Баффет жив." },
+  ]
+  const correction = lookup("Он умер", turns.slice(0, 2), { research: false })
+  assert.match(correction.searchText, /Уоррен Баффет/u)
+  assert.equal(correction.web, true)
+  const news = lookup("Прочитай новости пойщи", turns, { research: false })
+  assert.match(news.searchText, /Уоррен Баффет/u)
+  assert.match(news.searchText, /умер/u)
+  assert.equal(news.web, true)
+})
+
 const birthQuestion = "сколько сейчас на данный момент людей всех мире 2009 года"
 const birthCorrection = "Нет щяс люди родившився 2009скок штуков в мире на даный момент"
 const birthConversation = [
