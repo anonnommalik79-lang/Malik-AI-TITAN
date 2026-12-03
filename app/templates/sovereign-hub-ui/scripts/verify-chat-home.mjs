@@ -2,10 +2,9 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 
 /**
- * The chat home on the cosmos artwork: the monochrome picture behind the
- * whole main column, «Malik AI» with its tagline (desktop) or motto (phone),
- * and a composer with real mode chips. The browser walkthrough (desktop,
- * laptop, phone) is run separately; these checks keep the wiring in place.
+ * The chat home keeps its desktop artwork and real mode chips. The supplied
+ * mobile poster is decorative and scoped to its mobile home container.
+ * The browser walkthrough checks the rendered layout and card actions.
  */
 
 let failures = 0
@@ -28,15 +27,20 @@ function splitSelectors(list) {
 const home = read("components/sovereign/hybrid/MalikHybridHome.tsx")
 const css = read("app/malik-cosmos-home.css")
 
-check("both artworks ship as small WebP files", () => {
-  for (const file of ["public/backgrounds/malik-chat-desktop.webp", "public/backgrounds/malik-chat-mobile.webp"]) {
-    const bytes = fs.readFileSync(file)
-    assert.equal(bytes.subarray(8, 12).toString("ascii"), "WEBP", file)
-    assert.ok(bytes.length < 400_000, `${file} is ${bytes.length} bytes`)
-  }
+check("the desktop and mobile artwork ship within the asset budget", () => {
+  const desktop = fs.readFileSync("public/backgrounds/malik-chat-desktop.webp")
+  assert.equal(desktop.subarray(8, 12).toString("ascii"), "WEBP")
+  assert.ok(desktop.length < 400_000)
+  const mobile = fs.readFileSync("public/images/malik-mobile-home-lunar-reference.jpg")
+  assert.equal(mobile.subarray(0, 3).toString("hex"), "ffd8ff")
+  assert.ok(mobile.length < 400_000)
 })
 
-check("the words are real text, not painted into a picture", () => {
+check("desktop copy is real text and the mobile poster has real controls", () => {
+  assert.match(home, /className="thome-mobile-poster-slot"/)
+  for (const card of ["chat", "motion", "code"]) {
+    assert.ok(home.includes(`data-card="${card}"`), `Missing mobile card: ${card}`)
+  }
   assert.match(home, /<h1 aria-label="Malik AI">/)
   assert.match(home, /Ваш универсальный ИИ-ассистент/)
   assert.match(home, /Задавайте любые вопросы, получайте идеи, тексты, изображения, анализ, решения и многое другое\./)
@@ -71,9 +75,9 @@ check("the artwork is shown only while the home is on screen", () => {
     }
   }
   assert.match(css, /malik-chat-desktop\.webp/)
-  assert.match(css, /@media \(max-width: 767px\) \{[^@]*malik-chat-mobile\.webp/s)
-  // The old picture's invisible hotspots never sit over the new artwork.
-  assert.match(css, /\.thome-mobile-story-actions, \.thome-mobile-quick-actions/)
+  assert.match(css, /\.thome-mobile-poster-slot\s*\{\s*display:\s*none\s*;\s*\}/)
+  assert.match(css, /@media \(max-width: 767px\) \{[^@]*\.thome-mobile-poster::before\s*\{[^}]*url\("\/images\/malik-mobile-home-lunar-reference\.jpg"\)/s)
+  assert.doesNotMatch(css, /url\("[^"]*malik-chat-mobile\.webp"\)/)
 })
 
 check("the stylesheet loads after the other home sheets and before the monochrome pass", () => {
