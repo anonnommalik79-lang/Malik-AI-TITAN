@@ -1,3 +1,4 @@
+import { canAppendLocalVisual } from "./local-visual"
 import { UI_FENCE, type ChartBlock } from "./protocol"
 import { plainVisualReason } from "./router"
 import { validateUi } from "./validate"
@@ -43,11 +44,7 @@ export function compileUserDataChart(question: string) {
 }
 
 export function userDataVisualSuffix(question: string, answer: string) {
-  // Never emit structure into an unfinished Markdown code fence or duplicate the
-  // provider's own visual. Content is appended once and persisted byte-for-byte.
-  const fences = answer.match(/^[ \t]*```/gmu)
-  if (fences?.length && (fences.length % 2 || /(?:malik-ui|malik-visual)/iu.test(answer))) return ""
-  if (!answer.trim()) return ""
+  if (!canAppendLocalVisual(answer)) return ""
   const doc = compileUserDataChart(question)
   return doc ? "\n\n```" + UI_FENCE + "\n" + JSON.stringify(doc) + "\n```" : ""
 }

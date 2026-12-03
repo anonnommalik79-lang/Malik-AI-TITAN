@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { CALCULATOR_MODELS, type CalculatorModelId } from "./calculators"
+import { CALCULATOR_MODELS, PENDULUM_LIMITS, type CalculatorModelId } from "./calculators"
 import { CONTROL_CHARS, VISUAL_ENGINE_TYPES, VISUAL_LIMITS, isVisualEngineType, sniffPendingVisual, type VisualEngineType } from "./detect"
 
 export { VISUAL_ENGINE_TYPES, VISUAL_LIMITS, isVisualEngineType, sniffPendingVisual, type VisualEngineType }
@@ -184,14 +184,25 @@ const calculatorBlock = z.object({
   scenarios: z.array(z.object({ label: text(24), values: z.record(inputKey, finite) })).max(4).optional(),
 }).superRefine((block, ctx) => {
   const allowed = new Set(CALCULATOR_MODELS[block.model].inputs.map((input) => input.key))
-  for (const key of Object.keys(block.inputs || {})) {
+  const domainFor = (key: string) => block.model === "simple-pendulum" && Object.hasOwn(PENDULUM_LIMITS, key)
+    ? PENDULUM_LIMITS[key as keyof typeof PENDULUM_LIMITS] : undefined
+  const checkRange = (key: string, value: number, path: Array<string | number>) => {
+    const domain = domainFor(key)
+    if (domain && (value < domain.min || value > domain.max)) ctx.addIssue({ code: "custom", path, message: `input must be in [${domain.min}, ${domain.max}]` })
+  }
+  for (const [key, range] of Object.entries(block.inputs || {})) {
     if (!allowed.has(key)) ctx.addIssue({ code: "custom", path: ["inputs", key], message: `unknown input for ${block.model}` })
-    const range = block.inputs?.[key]
-    if (range?.min !== undefined && range.max !== undefined && range.min >= range.max) ctx.addIssue({ code: "custom", path: ["inputs", key], message: "min must be below max" })
+    if (range.min !== undefined && range.max !== undefined && range.min >= range.max) ctx.addIssue({ code: "custom", path: ["inputs", key], message: "min must be below max" })
+    const domain = domainFor(key)
+    if (!domain) continue
+    for (const part of ["value", "min", "max"] as const) if (range[part] !== undefined) checkRange(key, range[part], ["inputs", key, part])
+    if ((range.min ?? -Infinity) >= domain.max || (range.max ?? Infinity) <= domain.min) ctx.addIssue({ code: "custom", path: ["inputs", key], message: "slider range must have room inside the model limits" })
+    if (range.value < (range.min ?? -Infinity) || range.value > (range.max ?? Infinity)) ctx.addIssue({ code: "custom", path: ["inputs", key, "value"], message: "starting value must be in the given range" })
   }
   block.scenarios?.forEach((scenario, index) => {
-    for (const key of Object.keys(scenario.values)) {
+    for (const [key, value] of Object.entries(scenario.values)) {
       if (!allowed.has(key)) ctx.addIssue({ code: "custom", path: ["scenarios", index, key], message: "unknown scenario input" })
+      checkRange(key, value, ["scenarios", index, key])
     }
   })
 })

@@ -1,3 +1,4 @@
+import { smallAnglePendulum } from "./calculators"
 import type { ChartDataset } from "./schema"
 
 /** Real analytical curves for deterministic scientific calculators.
@@ -14,6 +15,19 @@ const steps = 21
 const samples = () => Array.from({ length: steps }, (_, i) => i / (steps - 1))
 
 export function scienceCurve(model: string, inputs: Record<string, number>): ScienceCurve | null {
+  if (model === "simple-pendulum") {
+    const pendulum = smallAnglePendulum(inputs)
+    if (!pendulum) return null
+    const t = samples().map(ratio => ratio * 2 * pendulum.period)
+    return {
+      title: "Отклонение маятника · модель малого угла",
+      unit: "°", xLabel: "Время (с)", yLabel: "Угол отклонения (°)",
+      data: {
+        labels: t.map(value => value.toFixed(3)),
+        series: [{ name: "Угол", values: t.map(time => round(pendulum.angleDegrees * Math.cos(pendulum.omega * time))) }],
+      },
+    }
+  }
   if (model === "projectile-motion") {
     const { speed, angleDegrees, gravity } = inputs
     if (![speed, angleDegrees, gravity].every(finite) || speed < 0 || angleDegrees < 0 || angleDegrees > 90 || gravity <= 0) return null

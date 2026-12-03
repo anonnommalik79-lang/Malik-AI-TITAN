@@ -17,7 +17,8 @@ import { parseAnswerEntity } from "@/lib/ai/answer-entities"
 import { allowsAnswerPhotoHints, isAbstractPhotoSubject, planAnswerVisualSlots, referenceSearchTopic, visualSegmentLabel, type AnswerVisualSegment, type AnswerVisualSlot, type ReferenceVisualPlan } from "@/lib/ai/reference-visual-policy"
 import { groundedAnswerPhotoPlans, isPhotoLineup, parseAnswerPhotoHints } from "@/lib/ai/answer-photo-hints"
 import { sourceReferencePhoto } from "@/lib/media/source-reference-photos"
-import { VISUAL_LIMITS, detectVisualFence, sniffPendingVisual, type VisualEngineType } from "@/lib/visual/detect"
+import { VISUAL_LIMITS, detectVisualFence, sniffPendingVisual, type VisualFenceHint } from "@/lib/visual/detect"
+import { isPendulumSimulationRequest } from "@/lib/visual/intent"
 import { MalikVisualEngineBlock, MalikVisualPending } from "./visual-engine/MalikVisualBlock"
 import { MalikGenerativeUi } from "./generative-ui/MalikGenerativeUi"
 import { UI_FENCE } from "@/lib/generative-ui/protocol"
@@ -349,9 +350,9 @@ type Block =
       visual: AnswerVisual | null
       pending: boolean
       /** A closed fence that claims an interactive Visual Engine type; validated where it is drawn. */
-      engine?: { type: VisualEngineType; title?: string; raw: string }
+      engine?: VisualFenceHint & { raw: string }
       /** Still streaming, but its type is already known. */
-      pendingEngine?: { type: VisualEngineType; title?: string } | null
+      pendingEngine?: VisualFenceHint | null
     }
   | { kind: "photos"; subjects: ReturnType<typeof parseAnswerPhotoHints>; lineup: boolean }
   | { kind: "cards"; block: AnswerCardsBlock | null; pending: boolean }
@@ -1566,14 +1567,15 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
     return visuals
   }, [blocks, question, streaming])
   // Interactive blocks: honour «без графиков», and cap how many one answer draws.
+  const pendulumAllowed = useMemo(() => isPendulumSimulationRequest(question), [question])
   const engineBlocks = useMemo(() => {
     const allowed = new Set<number>()
     if (!wantsAnswerVisuals(question)) return allowed
     blocks.forEach((block, position) => {
-      if (block.kind === "visual" && block.engine && allowed.size < VISUAL_LIMITS.blocksPerAnswer) allowed.add(position)
+      if (block.kind === "visual" && block.engine && allowed.size < VISUAL_LIMITS.blocksPerAnswer && (block.engine.model !== "simple-pendulum" || pendulumAllowed)) allowed.add(position)
     })
     return allowed
-  }, [blocks, question])
+  }, [blocks, question, pendulumAllowed])
   // Long answers with several sections get a contents list that scrolls to them.
   const outlineId = useId().replace(/[^a-zA-Z0-9_-]/g, "")
   const outline = useMemo(() => streaming || shared ? null : answerOutline(
@@ -1673,7 +1675,7 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
         }
         if (block.kind === "visual" && (block.engine || block.pendingEngine)) {
           if (block.engine) return engineBlocks.has(position) ? <MalikVisualEngineBlock key={key} raw={block.engine.raw} sources={citations} stateKey={visualContext?.messageId ? `${visualContext.messageId}:${key}` : undefined} /> : null
-          return streaming && block.pendingEngine ? <MalikVisualPending key={key} type={block.pendingEngine.type} title={block.pendingEngine.title} /> : null
+          return streaming && block.pendingEngine && (block.pendingEngine.model !== "simple-pendulum" || pendulumAllowed) ? <MalikVisualPending key={key} type={block.pendingEngine.type} title={block.pendingEngine.title} /> : null
         }
         if (block.kind === "visual") {
           if (dataVisual) return <Fragment key={key}><MalikAnswerVisual visual={dataVisual} stateKey={visualContext?.messageId ? `${visualContext.messageId}:${key}` : undefined} />{sourcedPhotos}</Fragment>

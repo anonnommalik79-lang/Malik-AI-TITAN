@@ -145,6 +145,50 @@ try {
   assert.equal(await turn(0).getByText("Второй блок", { exact: true }).count(), 0)
   assert.equal(await turn(0).getByText("Первый блок", { exact: true }).count(), 1)
   console.log("PASS repeated model IDs cannot alias adjacent rendered blocks")
+  const controlQuestion = "Сделай интерактивный калькулятор"
+  const scopeDemo = raw({ v: 1, state: { a: 2, scale: 10 }, blocks: [
+    { type: "control", kind: "slider", bind: "a", label: "Коэффициент", min: 0, max: 4, step: 1 },
+    { type: "metric", label: "Итог", value: { expr: "a * scale" } },
+  ] })
+  await page.evaluate(() => localStorage.setItem("malik-visual-v1:ui:scope-turn:b0", JSON.stringify({ state: { a: 999, scale: 0 } })))
+  await page.reload()
+  await render([[scopeDemo, controlQuestion, "scope-turn"]])
+  const coefficient = turn(0).getByRole("slider", { name: "Коэффициент" })
+  await coefficient.waitFor()
+  assert.equal(await coefficient.inputValue(), "2")
+  await turn(0).locator(".mgu-metric").getByText("20", { exact: true }).waitFor()
+  await coefficient.focus()
+  await page.keyboard.press("ArrowRight")
+  await turn(0).locator(".mgu-metric").getByText("30", { exact: true }).waitFor()
+  await page.reload()
+  await render([[scopeDemo, controlQuestion, "scope-turn"]])
+  await turn(0).locator(".mgu-metric").getByText("30", { exact: true }).waitFor()
+  assert.equal(await coefficient.inputValue(), "3")
+  console.log("PASS stale/out-of-range state cannot alter a simulation; allowed coefficient updates and reloads")
+  const parameterRequest = "Построй график y = a*x^2 на [-2; 2]\nПолзунок a: 2 [0; 4] шаг 0.5"
+  const parameterAnswer = "Коэффициент a меняет крутизну параболы."
+  const parameterText = parameterAnswer + functionVisualSuffix(parameterRequest, parameterAnswer)
+  await render([[parameterText, parameterRequest, "plot-with-slider"]])
+  const localParameter = turn(0).getByRole("slider", { name: "Параметр a" })
+  const localPlot = turn(0).locator("figure.mgu-chart")
+  await localParameter.waitFor()
+  assert.equal(await localParameter.inputValue(), "2")
+  assert.match(await localPlot.getAttribute("aria-label"), /(?:^|; )2 — 8$/)
+  await localParameter.focus()
+  await page.keyboard.press("ArrowRight")
+  await page.waitForFunction(() => /(?:^|; )2 — 10$/.test(document.querySelector("figure.mgu-chart")?.getAttribute("aria-label") || ""))
+  assert.equal(await localParameter.inputValue(), "2.5")
+  await page.reload()
+  await render([[parameterText, parameterRequest, "plot-with-slider"]])
+  await page.waitForFunction(() => /(?:^|; )2 — 10$/.test(document.querySelector("figure.mgu-chart")?.getAttribute("aria-label") || ""))
+  assert.equal(await localParameter.inputValue(), "2.5")
+  if (process.env.MVIE_CHECKLIST_QA_OUTPUT) {
+    await page.setViewportSize({ width: 390, height: 820 })
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(1700)
+    await turn(0).screenshot({ path: resolve(process.env.MVIE_CHECKLIST_QA_OUTPUT, "mvie-interactive-coefficient.png") })
+  }
+  console.log("PASS real coefficient slider changes a computed graph and persists after reload")
   assert.deepEqual(browserErrors, [])
   console.log("PASS real chat Markdown → checklist; reactive sibling; keyboard and full-row touch; restore and isolation; unsupported controls unchanged; 320/375/390/430/768/1440")
 } finally {

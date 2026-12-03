@@ -1,4 +1,5 @@
 import { exprVariables, parseExpr } from "./expr"
+import { collectControlRules, restoreControlScope } from "./control-scope"
 import { evidenceUrlMatches } from "../ai/source-evidence"
 import { chartSourceEvidence, chartTextEvidence, type UiEvidenceSource } from "./evidence"
 import { BLOCK_TYPES, UI_LIMITS, UI_VERSION, type Block, type BlockType, type DataOrigin, type DrawingShape, type Format, type ImageRef, type UiDocument, type Value } from "./protocol"
@@ -413,5 +414,6 @@ export function validateUi(raw: unknown, options: UiValidationOptions = {}): UiC
   const blocks = rawBlocks.slice(0, UI_LIMITS.blocks).map((item, index) => block(item, ctx, 0, `blocks.${index}`)).filter((item): item is Block => Boolean(item))
   if (!blocks.length) return { doc: null, issues: ctx.issues.length ? ctx.issues : ["no drawable blocks"], fixes: ctx.fixes }
   const title = str(data.title, 160)
-  return { doc: { v: UI_VERSION, ...(title ? { title } : {}), ...(Object.keys(ctx.state).length ? { state: ctx.state } : {}), blocks }, issues: ctx.issues, fixes: ctx.fixes }
+  const state = restoreControlScope(ctx.state, null, collectControlRules(blocks))
+  return { doc: { v: UI_VERSION, ...(title ? { title } : {}), ...(Object.keys(state).length ? { state } : {}), blocks }, issues: ctx.issues, fixes: ctx.fixes }
 }

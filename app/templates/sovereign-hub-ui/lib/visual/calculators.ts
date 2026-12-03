@@ -58,6 +58,22 @@ type CalculatorModel = {
 
 const safeDiv = (a: number, b: number) => (b === 0 || !Number.isFinite(a / b) ? null : a / b)
 
+/** Domain limits shared by the parser, live calculator and graph. */
+export const PENDULUM_LIMITS = {
+  lengthM: { min: 0.01, max: 100 },
+  gravity: { min: 0.01, max: 100 },
+  angleDegrees: { min: 0, max: 15 },
+} as const
+
+export function smallAnglePendulum({ lengthM, gravity, angleDegrees }: Values) {
+  if (![lengthM, gravity, angleDegrees].every(Number.isFinite)) return null
+  if (lengthM < PENDULUM_LIMITS.lengthM.min || lengthM > PENDULUM_LIMITS.lengthM.max
+    || gravity < PENDULUM_LIMITS.gravity.min || gravity > PENDULUM_LIMITS.gravity.max
+    || angleDegrees < PENDULUM_LIMITS.angleDegrees.min || angleDegrees > PENDULUM_LIMITS.angleDegrees.max) return null
+  const omega = Math.sqrt(gravity / lengthM)
+  return { period: 2 * Math.PI / omega, omega, angleDegrees }
+}
+
 export const CALCULATOR_MODELS = {
   saas: {
     label: "SaaS-модель",
@@ -153,6 +169,33 @@ export const CALCULATOR_MODELS = {
         ],
         details: [],
         assumptions: ["Аннуитетная схема, фиксированная ставка, без комиссий и страховок банка."],
+      }
+    },
+  },
+
+  "simple-pendulum": {
+    label: "Простой маятник",
+    subtitle: "Малые колебания: нить без массы, груз без начальной скорости",
+    inputs: [
+      { key: "lengthM", label: "Длина нити (м)", kind: "decimal", value: 1, min: 0.01, max: 5, step: 0.01 },
+      { key: "gravity", label: "Ускорение g (м/с²)", kind: "decimal", value: 9.81, min: 0.01, max: 25, step: 0.01 },
+      { key: "angleDegrees", label: "Начальный угол (°)", kind: "decimal", value: 10, ...PENDULUM_LIMITS.angleDegrees, step: 0.25 },
+    ],
+    compute: (v) => {
+      const model = smallAnglePendulum(v)
+      const moving = model && model.angleDegrees > 0
+      return {
+        headline: { key: "period", label: "Период малых колебаний (с)", value: moving ? model.period : null, format: "decimal", empty: model ? "При 0° нет колебаний" : "Параметры вне диапазона модели" },
+        outputs: [
+          { key: "frequency", label: "Частота (Гц)", value: moving ? 1 / model.period : null, format: "decimal" },
+          { key: "maxTipSpeed", label: "Макс. скорость груза (м/с)", value: model ? v.lengthM * model.omega * model.angleDegrees * Math.PI / 180 : null, format: "decimal" },
+        ],
+        details: [],
+        assumptions: [
+          "Модель малого угла (0–15°), без затухания; старт из покоя.",
+          "T ≈ 2π√(L/g). Пределы модели: длина 0,01–100 м и g от 0,01 до 100 м/с².",
+          "Кривая вычислена по модели, а не измерена. При 0° маятник неподвижен.",
+        ],
       }
     },
   },
@@ -351,11 +394,12 @@ export function calculatorInputs(model: CalculatorModelId, overrides: Record<str
     .filter((input) => !(input as CalculatorInputDef).optional || overrides[input.key])
     .map((input) => {
       const own = overrides[input.key]
-      const min = own?.min ?? Math.min(input.min, own?.value ?? input.min)
-      const max = own?.max ?? Math.max(input.max, (own?.value ?? 0) * 2, own?.value ?? input.max)
+      const domain = model === "simple-pendulum" ? PENDULUM_LIMITS[input.key as keyof typeof PENDULUM_LIMITS] : undefined
+      const min = Math.max(domain?.min ?? -Infinity, own?.min ?? Math.min(input.min, own?.value ?? input.min))
+      const max = Math.min(domain?.max ?? Infinity, own?.max ?? Math.max(input.max, (own?.value ?? 0) * 2, own?.value ?? input.max))
       const step = own?.step && own.step > 0 ? own.step : input.step
       const value = clamp(own?.value ?? input.value, min, max)
-      return { ...input, label: own?.label || input.label, min, max, step, value }
+      return { ...input, label: domain ? input.label : own?.label || input.label, min, max, step, value }
     })
 }
 
