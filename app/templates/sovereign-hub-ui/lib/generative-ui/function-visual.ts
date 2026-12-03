@@ -1,7 +1,7 @@
 import { canAppendLocalVisual } from "./local-visual"
 import { evaluate, exprVariables, MAX_EXPR_LENGTH, parseExpr } from "./expr"
 import { plainVisualReason } from "./presentation-policy"
-import { UI_FENCE, type ChartBlock, type ControlBlock, type UiDocument } from "./protocol"
+import { UI_FENCE, UI_LIMITS, type ChartBlock, type ControlBlock, type UiDocument } from "./protocol"
 import { validateUi } from "./validate"
 
 type Syntax = ReturnType<typeof parseExpr>
@@ -10,6 +10,8 @@ type PlotParameter = { name: string; initial: number; min: number; max: number; 
 
 const DEFAULT_RANGE = [-10, 10] as const
 const INTERVALS = 40
+// At least six intervals per full turn before drawing straight segments.
+const MAX_PHASE_STEP = Math.PI / 3
 const MAX_BOUND = 10_000
 const MAX_Y = 1e14
 const MAX_POWER = 12
@@ -92,6 +94,40 @@ function checkSyntax(node: Syntax, poles: number[], parameter?: string): boolean
   }
 }
 
+/**
+ * Conservative rate for supported periodic components. Products and powers
+ * can include harmonics; do not treat their inputs as independent curves.
+ * A non-affine phase cannot be resolved by this local fixed-size renderer.
+ */
+function oscillationRate(node: Syntax): number {
+  switch (node.t) {
+    case "num": case "var": return 0
+    case "un": return oscillationRate(node.a)
+    case "bin": {
+      const a = oscillationRate(node.a), b = oscillationRate(node.b)
+      if (node.op === "^") {
+        const exponent = smallExponent(node.b)
+        return exponent === null ? Infinity : exponent === 0 ? 0 : a * exponent
+      }
+      return node.op === "*" || node.op === "/" ? a + b : Math.max(a, b)
+    }
+    case "call": {
+      if (node.fn === "sin" || node.fn === "cos") {
+        const phase = affine(node.args[0])
+        return phase ? Math.abs(phase.slope) : Infinity
+      }
+      if (node.fn === "pow") {
+        const exponent = smallExponent(node.args[1])
+        return exponent === null ? Infinity : exponent === 0 ? 0 : oscillationRate(node.args[0]) * exponent
+      }
+      // The absolute value folds each cycle around zero.
+      if (node.fn === "abs") return 2 * oscillationRate(node.args[0])
+      return 0
+    }
+    default: return Infinity
+  }
+}
+
 const boundNumber = (raw: string) => /^[+-]?(?:\d+(?:[.,]\d{1,8})?|[.,]\d{1,8})$/u.test(raw)
   ? Number(raw.replace(",", ".")) : NaN
 
@@ -164,11 +200,16 @@ export function compileFunctionVisual(question: string): UiDocument | null {
   if (!input) return null
   const { formula, bounds: [low, high], language, parameter } = input
   const poles: number[] = []
+  let intervals = INTERVALS
   try {
     const ast = parseExpr(formula)
     if (!checkSyntax(ast, poles, parameter?.name) || parameter && !exprVariables(ast).has(parameter.name)) return null
+    intervals = Math.max(INTERVALS, Math.ceil((high - low) * oscillationRate(ast) / MAX_PHASE_STEP))
+    // A narrow range is preferable to a graph that mistakes periodic peaks
+    // between its samples for a flat or much slower function.
+    if (intervals >= UI_LIMITS.chartPoints) return null
   } catch { return null }
-  const xs = Array.from({ length: INTERVALS + 1 }, (_, index) => Number((low + (high - low) * index / INTERVALS).toPrecision(14)))
+  const xs = Array.from({ length: intervals + 1 }, (_, index) => Number((low + (high - low) * index / intervals).toPrecision(14)))
   if (new Set(xs).size !== xs.length) return null
   const settings = parameter
     ? Array.from({ length: parameter.intervals + 1 }, (_, at) => Number((parameter.min + at * parameter.step).toPrecision(14)))
@@ -218,5 +259,16 @@ export function compileFunctionVisual(question: string): UiDocument | null {
 export function functionVisualSuffix(question: string, answer: string): string {
   if (!canAppendLocalVisual(answer)) return ""
   const plot = compileFunctionVisual(question)
-  return plot ? "\n\n```" + UI_FENCE + "\n" + JSON.stringify(plot) + "\n```" : ""
+  if (plot) return "\n\n```" + UI_FENCE + "\n" + JSON.stringify(plot) + "\n```"
+  const input = parsePlot(question)
+  if (!input) return ""
+  try {
+    const ast = parseExpr(input.formula)
+    if (!checkSyntax(ast, [], input.parameter?.name)) return ""
+    const rate = oscillationRate(ast), interval = input.bounds[1] - input.bounds[0]
+    if (!Number.isFinite(rate) || Math.ceil(interval * rate / MAX_PHASE_STEP) < UI_LIMITS.chartPoints) return ""
+    return input.language === "en" ? "\n\nThe oscillations are too dense to plot reliably over this range. Try a narrower x interval."
+      : input.language === "kk" ? "\n\nБұл аралықтағы тербелістерді дәл көрсетуге нүктелер жетпейді. x аралығын тарылтып көріңіз."
+      : "\n\nНа этом диапазоне колебания слишком частые для надёжного графика. Попробуй сузить диапазон x."
+  } catch { return "" }
 }
