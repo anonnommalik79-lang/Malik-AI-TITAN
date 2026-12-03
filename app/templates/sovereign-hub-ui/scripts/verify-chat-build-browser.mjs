@@ -68,8 +68,12 @@ async function check(name, width, run) {
   const page = await browser.newPage({ viewport: { width, height: 860 } })
   const errors = []
   page.on("pageerror", (error) => errors.push(error.message))
-  // A game focuses its Play button; Chromium refuses focus inside a sandboxed frame and says so. Not an error of the page.
-  page.on("console", (message) => { if (message.type() === "error" && !/^Blocked autofocusing on a <button> element in a cross-origin subframe/.test(message.text())) errors.push(message.text()) })
+  // Preserve the site's network-free fixture. The game can use a fallback
+  // font, so a reachability failure on the external font CDN is not a UI test.
+  await page.route("https://fonts.googleapis.com/css2?**", route => route.fulfill({ contentType: "text/css", body: "/* offline fixture uses the fallback font */" }))
+  page.on("console", (message) => {
+    if (message.type() === "error" || /focus-without-user-activation|Blocked autofocusing/u.test(message.text())) errors.push(message.text())
+  })
   try {
     await page.goto(`http://127.0.0.1:${server.address().port}`)
     if (!(await page.evaluate(() => typeof window.qaRender === "function"))) throw new Error(`the QA page did not start: ${errors.join(" | ")}`)
@@ -163,6 +167,13 @@ await check("a game: static thumbnail, the game runs only in the panel", 1440, a
     status("g3", "Проверяю синтаксис и безопасность кода", start + 31_000), status("g4", "Запускаю игру в изолированной песочнице: 600 кадров с управлением", start + 31_300),
     status("g5", "Собираю страницу игры", start + 47_000), status("g6", "Ответ поступает в чат", start + 48_100),
   ] }
+  await page.evaluate(() => {
+    const composer = document.createElement("input")
+    composer.id = "qa-composer"
+    composer.style.cssText = "position:fixed;bottom:8px;left:8px"
+    document.body.appendChild(composer)
+    composer.focus()
+  })
   await page.evaluate((item) => window.qaRender(item), { id: "game-1", kind: "game", question: "Сделай игру платформер", trace, content: gameAnswer })
   await page.waitForSelector(".malik-build-preview iframe")
   assert.match(await page.locator(".malik-build__done").innerText(), /Игра успешно создана! Итого: 48,2 сек/)
@@ -171,9 +182,15 @@ await check("a game: static thumbnail, the game runs only in the panel", 1440, a
   const facts = await page.locator(".malik-build-result__facts dt").allInnerTexts()
   assert.equal(facts[0].toLowerCase(), "движок")
   assert.match((await page.locator(".malik-build-result__facts dd").allInnerTexts())[0], /2D · Canvas/)
-  await page.frameLocator(".malik-build-preview iframe").locator("button[data-act=play]").waitFor({ timeout: 8000 })
-  await page.waitForTimeout(800)
+  const frame = page.frameLocator(".malik-build-preview iframe")
+  const play = frame.locator("button[data-act=play]")
+  await play.waitFor({ timeout: 8000 })
+  await page.keyboard.type("still typing")
+  assert.equal(await page.locator("#qa-composer").inputValue(), "still typing", "passive preview keeps the chat composer focused")
   await shot("4-game-done")
+  await play.click()
+  await play.waitFor({ state: "hidden" })
+  assert.equal(await frame.locator("canvas").first().evaluate(canvas => document.activeElement === canvas), true, "explicit Play focuses the keyboard controls")
 })
 
 await check("on a phone the panel opens on request, over the whole screen", 390, async (page, shot) => {

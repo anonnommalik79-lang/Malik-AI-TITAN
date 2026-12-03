@@ -50,7 +50,7 @@ assert.deepEqual(saved, snapshots.completed)
 // Ensure the integration is per assistant answer and cannot borrow a newer
 // version's execution receipts. Type-checking covers the real message props.
 const chat = fs.readFileSync("components/sovereign/chat-view.tsx", "utf8")
-assert.match(chat, /!isUser \? <ChatExecution/)
+assert.match(chat, /!isUser && !compactTurn && !buildLive && !buildDone \? <ChatExecution/)
 assert.match(chat, /trace=\{olderVersion \? undefined : message\.execution\}/)
 assert(chat.indexOf("<ChatExecution") < chat.indexOf("<SuperflowBlock messageId="))
 const bootstrap = `${reactQaRuntime(modules)}
