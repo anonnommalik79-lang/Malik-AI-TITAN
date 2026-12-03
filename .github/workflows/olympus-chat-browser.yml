@@ -13,6 +13,7 @@ on:
       - 'app/templates/sovereign-hub-ui/components/sovereign/visual-engine/shared.tsx'
       - 'app/templates/sovereign-hub-ui/scripts/verify-chat-streaming-live.mjs'
       - 'app/templates/sovereign-hub-ui/scripts/verify-olympus-http.mjs'
+      - 'app/templates/sovereign-hub-ui/scripts/verify-mvie-acceptance.mjs'
       - '.github/workflows/olympus-chat-browser.yml'
   push:
     branches: [main]
@@ -26,6 +27,7 @@ on:
       - 'app/templates/sovereign-hub-ui/components/sovereign/visual-engine/shared.tsx'
       - 'app/templates/sovereign-hub-ui/scripts/verify-chat-streaming-live.mjs'
       - 'app/templates/sovereign-hub-ui/scripts/verify-olympus-http.mjs'
+      - 'app/templates/sovereign-hub-ui/scripts/verify-mvie-acceptance.mjs'
       - '.github/workflows/olympus-chat-browser.yml'
 
 permissions:
@@ -54,6 +56,10 @@ jobs:
           cache: npm
           cache-dependency-path: app/templates/sovereign-hub-ui/package-lock.json
       - run: npm ci --legacy-peer-deps
+      - name: Run offline MVIE acceptance fixtures
+        run: |
+          mkdir -p "$MALIK_QA_OUTPUT"
+          npm run test:mvie-acceptance -- --report "$MALIK_QA_OUTPUT/offline-fixtures.json"
       - name: Production bundle for browser tests
         run: npx --no-install next build
       - run: npm install --no-save --legacy-peer-deps playwright@1.58.0
@@ -80,7 +86,7 @@ jobs:
           node scripts/verify-olympus-http.mjs
           node scripts/verify-chat-streaming-live.mjs
           # Reuse the running bundle for the remaining founder-requested widths.
-          MALIK_QA_WIDTHS=320,375,430,768 MALIK_QA_ONLY='MVIE screenshot marks' \
+          MALIK_QA_OUTPUT="$MALIK_QA_OUTPUT/screenshot-widths" MALIK_QA_WIDTHS=320,375,430,768 MALIK_QA_ONLY='MVIE screenshot marks' \
             node scripts/verify-chat-streaming-live.mjs
       - uses: actions/upload-artifact@v4
         if: always()

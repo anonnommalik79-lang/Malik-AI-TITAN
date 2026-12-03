@@ -812,6 +812,10 @@ for (const width of WIDTHS) {
 }
 
 await browser.close()
+if (!report.length) {
+  console.error("No browser scenarios executed; check MALIK_QA_WIDTHS and MALIK_QA_ONLY.")
+  failures += 1
+}
 if (OUT) {
   fs.mkdirSync(OUT, { recursive: true })
   fs.writeFileSync(path.join(OUT, "report.json"), JSON.stringify(report, null, 2))
