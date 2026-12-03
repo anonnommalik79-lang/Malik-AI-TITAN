@@ -36,7 +36,7 @@ import { asksCompanyMoney, classifyFreshness, freshnessMode, isModelLeaderboardR
 import { latinBrandName, withLatinBrand } from "@/lib/ai/colloquial"
 import { assessSources, currentEvidenceAvailable, currentNewsSources, finalizeFreshAnswer, freshnessCheckLine, freshnessEvidenceInstruction, isSocialEvidenceSource, partialFreshAnswer, publicLookupFallback, safeEvidenceUrl, sourceDisagreements, unavailableFreshAnswer, verifiedOccurrenceAnswer } from "@/lib/live-intelligence/evidence"
 import { publicLookupLatin, publicLookupRequest } from "@/lib/ai/public-lookup"
-import { publicLookupPassage, rankPublicLookupSources, verifiedPublicLookupSources } from "@/lib/live-intelligence/public-lookup-evidence"
+import { publicLookupPassage, publicLookupReadOrder, rankPublicLookupSources, verifiedPublicLookupSources } from "@/lib/live-intelligence/public-lookup-evidence"
 import { lastOccurrenceRequest, occurrenceSubjectPattern } from "@/lib/ai/last-occurrence"
 import { searchTimeFilters } from "@/lib/live-intelligence/search-time-filters"
 import { searchNewsFeed } from "@/lib/live-intelligence/news-search"
@@ -597,6 +597,10 @@ function buildQueries(prompt: string, intent: FreshnessIntent) {
     const lookup = publicLookupRequest(prompt)
     if (!lookup) return []
     const { term, kind } = lookup
+    if (lookup.detail === "birthplace") {
+      const birthplace = intent.language === "kk" ? "туған жері" : intent.language === "en" ? "place of birth" : "место рождения"
+      return [...new Set([term + " " + birthplace, publicLookupLatin(term) + " birthplace", term])]
+    }
     const dictionary = intent.language === "kk" ? "сөздік мағынасы" : intent.language === "en" ? "dictionary definition" : "значение словарь"
     if (kind === "term") return [`${term} ${dictionary}`, term]
     const singleWord = /^\p{Ll}{4,}$/u.test(term)
@@ -945,7 +949,9 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
   }
 
   const receipts = unique.filter(source => publisherRelease(source, prompt))
-  const sources = await read(unique.filter(source => source !== cohortSource && !receipts.includes(source)), Math.min(maxSources, Math.max(0, pageLimit - receipts.length)))
+  const pageCandidates = unique.filter(source => source !== cohortSource && !receipts.includes(source))
+  const readLimit = Math.min(maxSources, Math.max(0, pageLimit - receipts.length))
+  const sources = await read(intent.publicLookup ? publicLookupReadOrder(intent.publicLookup, pageCandidates, readLimit) : pageCandidates, readLimit)
   sources.unshift(...receipts)
   if (cohortSource) sources.unshift(cohortSource)
   if (retail && queries.length && !budget.aborted) {
@@ -1567,7 +1573,10 @@ export async function malikGodAnswer(
     let { verified, checkedContent } = validateDraft(result.content)
     let additionalModelCalls = 0
     let usage = result.usage
-    if (repairBudget && !result.incomplete && checkedContent === unavailableFreshAnswer(freshness, format)) {
+    const unavailableAnswer = unavailableFreshAnswer(freshness, format)
+    const lookupLinks = publicLookupFallback(freshness, webSources, format, sources)
+    const rejectedDraft = (content: string) => content === unavailableAnswer || content === lookupLinks
+    if (repairBudget && !result.incomplete && rejectedDraft(checkedContent)) {
       additionalModelCalls++
       const step = activity?.start("Сверяю ответ с источниками", "model", selection.modelId)
       try {
@@ -1581,7 +1590,7 @@ export async function malikGodAnswer(
         })
         usage = { primary: firstResult.usage, continuation: revised.usage }
         const checkedRevision = validateDraft(revised.content)
-        if (!revised.incomplete && checkedRevision.checkedContent !== unavailableFreshAnswer(freshness, format)) {
+        if (!revised.incomplete && !rejectedDraft(checkedRevision.checkedContent)) {
           result = revised
           ;({ verified, checkedContent } = checkedRevision)
         }
@@ -1591,7 +1600,7 @@ export async function malikGodAnswer(
         activity?.finish(step, undefined, "failed", "Повторная проверка ответа не завершилась")
       }
     }
-    if (checkedContent === unavailableFreshAnswer(freshness, format)) checkedContent = sourceFallback || checkedContent
+    if (checkedContent === unavailableAnswer) checkedContent = sourceFallback || checkedContent
     const attributionAudit = gateAttributionAnswer({ question: focus.searchText, answer: checkedContent, sources: webSources, searchEnabled: usedWeb })
     const verifiedText = attributionAudit.content
     const computedVisual = format || result.incomplete || attachments.length || attributionAudit.withheld

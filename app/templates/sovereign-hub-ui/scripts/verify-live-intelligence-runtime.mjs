@@ -7,7 +7,7 @@ import { createRequire } from "node:module"
 const require = createRequire(import.meta.url), root = process.cwd()
 const savedFetch = globalThis.fetch, savedEnv = { ...process.env }, savedInfo = console.info
 const cache = new Map(), inferences = [], calls = [], tokens = []
-let scenario = "success", checks = 0, modelDraft
+let scenario = "success", checks = 0, modelDraft, repairedDraft
 const sources = [
   { title: "Introducing GPT-99 TEST FIXTURE model", link: "https://openai.com/fixture/gpt-99", snippet: "Fixture only: official AI model announcement", date: new Date(Date.now() - 3600_000).toISOString() },
   { title: "Google DeepMind Gemini 99 TEST FIXTURE model", link: "https://deepmind.google/fixture/gemini-99", snippet: "Fixture only: official AI model announcement", date: new Date(Date.now() - 3600_000).toISOString() },
@@ -33,7 +33,8 @@ const stubs = {
     if (scenario === "public-lookup-model-error") throw Error("fixture model unavailable")
     if (!/1547|17,5%|2020 году|без интернета/.test(input.taskPrompt)) assert.equal(input.onToken, undefined, "current answers must not expose unchecked drafts")
     const quote = scenario === "quote-repair" ? input.systemPrompt.includes("verification gate rejected") ? "Цена Atlas — 319 990 ₸ [1]." : "Цена Atlas — 449 990 ₸ [1]." : ""
-    return { content: quote || modelDraft || (/1547/.test(input.taskPrompt) ? "1547 × 829 = 1 282 463" : "Подтверждённый ответ по тестовым данным [1]."), provider: "fixture", model: "fixture", selectedModelId: input.modelId, latencyMs: 0 }
+    const repair = repairedDraft && input.systemPrompt.includes("verification gate rejected") && repairedDraft
+    return { content: quote || repair || modelDraft || (/1547/.test(input.taskPrompt) ? "1547 × 829 = 1 282 463" : "Подтверждённый ответ по тестовым данным [1]."), provider: "fixture", model: "fixture", selectedModelId: input.modelId, latencyMs: 0 }
   } },
   "@/lib/server/context-fusion": { requestedFusionConnectors: () => [], collectMalikConnectedContext: async () => ({ requested: false, sources: [], context: "" }) },
   "@/lib/server/science-context": { collectMalikScienceContext: async () => ({ sources: [], context: "", providers: [] }) },
@@ -500,6 +501,22 @@ try {
     assert.equal(result.model, "partial-source-answer")
     assert.equal(result.sources[0].url, profileUrl)
     assert.match(result.content, /Leila Sarynova.*\[1\]/u)
+  })
+  await check("a mismatched Kazakh biography is withheld and repaired with a single extra model call", async () => {
+    scenario = "public-lookup"
+    modelDraft = "Лейла Сарынова — актриса, известна главной ролью. Родилась в Актау [1]."
+    repairedDraft = "Лейла Сарынова — театр актрисасы. Ол The Paper Harbour қойылымындағы басты рөлімен танымал [1]."
+    const before = inferences.length
+    try {
+      const result = await publicTurn("Лейла Сарынова деген кім?")
+      assert.match(inferences[before].systemPrompt, /entire reply in Kazakh/u)
+      assert.equal(inferences.length - before, 2)
+      assert.doesNotMatch(result.content, /Актау|Родилась/u)
+      assert.match(result.content, /басты рөлімен танымал \[1\]/u)
+    } finally {
+      modelDraft = undefined
+      repairedDraft = undefined
+    }
   })
   await check("a complete provider outage yields a single honest result without model guesses", async () => {
     scenario = "public-lookup-down"

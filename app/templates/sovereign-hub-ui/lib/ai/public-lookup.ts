@@ -1,9 +1,10 @@
 import { isNumberReaction, normalizeColloquial } from "./colloquial"
 
-export type PublicLookup = { term: string; kind: "person" | "term" | "subject" }
+export type PublicLookup = { term: string; kind: "person" | "term" | "subject"; detail?: "birthplace" }
 
 const personQuestion = /^(?:кто\s+(?:такой|такая|такие|это)|что\s+за\s+(?:человек|блогер|акт[её]р)|биография|who\s+(?:is|was)|(?:өмірбаяны|кім\s+ол))\s+(.+)$/iu
 const personEnding = /^(.+?)\s+(?:кто\s+(?:такой|такая|это)|(?:деген\s+)?кім)$/iu
+const birthplaceQuestion = /^(?:где\s+родил(?:ся|ась|ись)\s+(.+)|where\s+(?:was|were)\s+(.+?)\s+born|(.+?)\s+(?:қайда\s+(?:туған|туылды)|қай\s+жерде\s+дүниеге\s+келген))$/iu
 const termQuestion = /^(?:что\s+(?:значит|означает|такое)\s+|(?:значение|определение)\s+(?:слова\s+|термина\s+)?|(?:what\s+is\s+the\s+)?meaning\s+of\s+|definition\s+of\s+)(.+)$/iu
 const termEnding = /^(?:what\s+does\s+(.+?)\s+mean|(.+?)\s+(?:деген\s+не|сөзінің\s+мағынасы|нені\s+білдіреді))$/iu
 const topicQuestion = /^(?:(?:расскажи(?:\s+мне)?|что\s+(?:ты\s+)?знаешь)\s+(?:про|о|об)\s+|(?:tell\s+me|what\s+do\s+you\s+know)\s+about\s+)(.+)$/iu
@@ -21,7 +22,8 @@ const specializedTopic = /^(?:(?:the|a|an)\s+)?(?:президент\p{L}*|пр�
 export function publicLookupRequest(prompt: string): PublicLookup | undefined {
   if (prompt.length > 220 || /[\r\n]/u.test(prompt) || isNumberReaction(prompt)) return
   const text = normalizeColloquial(prompt).replace(openers, "").replace(lookupTail, "").replace(/[\s.?!]+$/u, "").trim()
-  const person = (personQuestion.exec(text)?.[1] || personEnding.exec(text)?.[1])?.replace(personRole, "")
+  const birth = birthplaceQuestion.exec(text)
+  const person = (birth?.[1] || birth?.[2] || birth?.[3] || personQuestion.exec(text)?.[1] || personEnding.exec(text)?.[1])?.replace(personRole, "")
   const ending = termEnding.exec(text)
   const word = termQuestion.exec(text)?.[1] || ending?.[1] || ending?.[2]
   const topic = topicQuestion.exec(text)?.[1]
@@ -32,7 +34,7 @@ export function publicLookupRequest(prompt: string): PublicLookup | undefined {
   if (!word && /(?:^|\s)(?:жив[аы]?|қайтыс\s+болды|тірі|passed\s+away|still\s+alive)$/iu.test(term)) return
   if (!person && !word && /^(?:проверь|перефразируй|повтори|уточни|посмотри|помоги|оцени|расскажи|поболтаем|review|check|help|tell|try)(?:\s|$)/iu.test(term)) return
   if (!person && !word && !topic && !handle && (term.split(" ").length > 3 || /\b(?:is|are|was|were|am)\b/iu.test(term))) return
-  return { term, kind: person || handle ? "person" : word ? "term" : "subject" }
+  return { term, kind: person || handle ? "person" : word ? "term" : "subject", ...(birth ? { detail: "birthplace" as const } : {}) }
 }
 
 const latin: Record<string, string> = {

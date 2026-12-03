@@ -157,7 +157,9 @@ export function classifyFreshness(prompt: string, now = new Date(), requestedZon
   if (historical) return result("STATIC", false, "historical")
   if (BUILD.test(text) && !BUILD_NEEDS_WEB.test(text)) return result("STATIC", false, "build-task")
   if (publicLookup && (publicLookup.kind === "person" || !BASIC.test(text))) {
-    return { ...base, category: "CURRENT", needsSearch: true, reason: "public-lookup", ttlMs: 0, publicLookup }
+    const framing = text.replace(publicLookup.term, "")
+    const lookupLanguage = /[әіңғүұқөһ]/iu.test(framing) ? "kk" : /[а-я]/iu.test(framing) ? "ru" : /[a-z]/iu.test(framing) ? "en" : language
+    return { ...base, language: lookupLanguage, category: "CURRENT", needsSearch: true, reason: "public-lookup", ttlMs: 0, publicLookup }
   }
   if ((TIME_WORDS.test(text) || LIVE_WORDS.test(text)) && DEMOGRAPHIC_SUBJECT.test(text) && DEMOGRAPHIC_QUANTITY.test(text) && !isNewsRequest(text)) return result("CURRENT", true, "demographic-statistic")
   if (asksLatestMatch(text)) return result("CURRENT", true, "latest-match")

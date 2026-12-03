@@ -3,7 +3,7 @@ import type { MalikWebSource } from "../ai/web-research-types"
 
 const words = (text: string) => [...text.matchAll(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)]
 const key = (text: string) => publicLookupLatin(text).replace(/['’-]/gu, "").replace(/q/gu, "k")
-type Match = { score: number; variant?: string; at?: number }
+type Match = { score: number; variant?: string; label?: string; at?: number }
 
 function oneEdit(left: string, right: string): boolean {
   if (left === right || Math.min(left.length, right.length) < 4 || Math.abs(left.length - right.length) > 1) return false
@@ -15,8 +15,9 @@ function oneEdit(left: string, right: string): boolean {
     left[index] === right[index + 1] && left[index + 1] === right[index] && left.slice(index + 2) === right.slice(index + 2)
 }
 
-function textMatch(lookup: PublicLookup, text: string, allowSpelling = false): Match | undefined {
+function textMatch(lookup: PublicLookup, text: string, mode: "exact" | "either" | "spelling" = "exact"): Match | undefined {
   if (lookup.term.startsWith("@")) {
+    if (mode === "spelling") return
     const alias = lookup.term.toLowerCase()
     const at = text.toLowerCase().indexOf(alias)
     const bound = /[\p{L}\p{N}_.-]/u
@@ -34,10 +35,13 @@ function textMatch(lookup: PublicLookup, text: string, allowSpelling = false): M
     const first = tokens[start], last = tokens[start + expected.length - 1]
     const label = text.slice(first.index, last.index + last[0].length)
     const surnameFirst = expected.length === 2 && expected[0] === actual[1] && expected[1] === actual[0] && /,\s*/u.test(label)
-    if (!differing.length || surnameFirst) return { score: 2, at: first.index }
+    if (!differing.length || surnameFirst) {
+      if (mode !== "spelling") return { score: 2, at: first.index }
+      continue
+    }
     const dictionaryEntry = lookup.kind === "term" && expected.length === 1 && start === 0 && expected[0].length >= 5
-    if (allowSpelling && (expected.length >= 2 || dictionaryEntry) && differing.length === 1 && oneEdit(expected[differing[0]], actual[differing[0]])) {
-      corrected ||= { score: 1, variant: actual.join(" "), at: first.index }
+    if (mode !== "exact" && (expected.length >= 2 || dictionaryEntry) && differing.length === 1 && oneEdit(expected[differing[0]], actual[differing[0]])) {
+      corrected ||= { score: 1, variant: actual.join(" "), label, at: first.index }
     }
   }
   return corrected
@@ -46,7 +50,7 @@ function textMatch(lookup: PublicLookup, text: string, allowSpelling = false): M
 function lookupMatch(lookup: PublicLookup, source: MalikWebSource): Match | undefined {
   if (/^(?:just a moment|access denied|verify you are human|captcha required|проверка браузера|доступ запрещ[её]н)(?!\p{L})/iu.test(source.title)) return
   if (/(?:\b(?:people search|reverse phone lookup|find their address|background checks?)\b|(?:обратный поиск (?:номера|телефона)|база частных адресов))/iu.test(source.title)) return
-  const title = textMatch(lookup, source.title, true)
+  const title = textMatch(lookup, source.title, "either")
   if (title?.score === 2) return { ...title, score: 3 }
   const body = textMatch(lookup, (source.snippet || "").slice(0, 4200))
   if (body) return body
@@ -75,29 +79,92 @@ export function hasPublicLookupLead(lookup: PublicLookup, sources: readonly Mali
   return ranks(lookup, sources).some(({ match, source }) => match.score >= 2 && (source.snippet || "").trim().length >= 40)
 }
 
-/** Spelling corrections require agreement on the same spelling across publishers. */
-export function verifiedPublicLookupSources(lookup: PublicLookup, sources: readonly MalikWebSource[]): MalikWebSource[] {
+function publisherDomain(source: MalikWebSource): string {
+  const parts = source.domain.toLowerCase().split(".")
+  const suffix = parts.at(-1)?.length === 2 && /^(?:co|com|net|org|gov|edu|ac)$/u.test(parts.at(-2) || "") ? 3 : 2
+  return parts.slice(-suffix).join(".")
+}
+
+function referenceProfile(source: MalikWebSource): boolean {
+  return source.authority === "primary" || /^(?:wikipedia\.org|britannica\.com|[^.]+\.gov|gov\.[a-z]{2})$/u.test(publisherDomain(source))
+}
+
+/** Reserve a reading slot for an independently titled spelling when headlines repeat a typo. */
+export function publicLookupReadOrder(lookup: PublicLookup, sources: readonly MalikWebSource[], limit: number): MalikWebSource[] {
+  if (limit < 2 || sources.length <= limit) return [...sources]
+  const alternate = sources.find(source => referenceProfile(source) && !textMatch(lookup, source.title) && textMatch(lookup, source.title, "spelling"))
+  if (!alternate || sources.slice(0, limit).includes(alternate)) return [...sources]
+  return [sources[0], alternate, ...sources.slice(1).filter(source => source !== alternate)]
+}
+
+/** Decide between the requested spelling and a variant corroborated by two publishers. */
+export function resolvePublicLookup(lookup: PublicLookup, sources: readonly MalikWebSource[]): { sources: MalikWebSource[]; spelling?: string } {
   const candidates = ranks(lookup, sources.filter(source => source.readAt && (source.snippet || "").trim().length >= 45))
-  const exact = candidates.filter(({ match }) => match.score >= 2)
-  if (exact.length) return exact.map(item => item.source)
-  const variants = new Map<string, Set<string>>()
-  for (const { source, match } of candidates) {
-    if (!match.variant) continue
-    const domains = variants.get(match.variant) || new Set<string>()
-    const parts = source.domain.toLowerCase().split(".")
-    const suffix = parts.at(-1)?.length === 2 && /^(?:co|com|net|org|gov|edu|ac)$/u.test(parts.at(-2) || "") ? 3 : 2
-    domains.add(parts.slice(-suffix).join("."))
-    variants.set(match.variant, domains)
+  const exact = candidates.filter(({ match }) => match.score >= 2).map(({ source }) => source)
+  const exactProfiles: MalikWebSource[] = []
+  const variants = new Map<string, { label: string; sources: MalikWebSource[]; bodyPublishers: Set<string>; anchor: boolean }>()
+  for (const { source } of candidates) {
+    const title = textMatch(lookup, source.title, "spelling")
+    const snippet = (source.snippet || "").slice(0, 4200)
+    const body = textMatch(lookup, snippet, "spelling")
+    const variant = title || body
+    const exactTitle = textMatch(lookup, source.title)
+    const exactBody = textMatch(lookup, snippet)
+    if (exactBody && exactTitle) exactProfiles.push(source)
+    if (!variant?.variant || !variant.label) continue
+    const anchor = Boolean(title && !exactTitle && (referenceProfile(source) || body?.variant === title.variant))
+    const group = variants.get(variant.variant) || { label: variant.label, sources: [], bodyPublishers: new Set<string>(), anchor: false }
+    if (body?.variant === variant.variant && !exactBody) group.bodyPublishers.add(publisherDomain(source))
+    if (anchor) group.label = variant.label
+    if (anchor) group.sources.unshift(source)
+    else group.sources.push(source)
+    group.anchor ||= anchor
+    variants.set(variant.variant, group)
   }
-  const supported = [...variants].filter(([, domains]) => domains.size >= 2)
-  if (supported.length !== 1) return []
-  return candidates.filter(({ match }) => match.variant === supported[0][0]).map(item => item.source)
+  const supported = [...variants.values()].filter(group => new Set(group.sources.map(publisherDomain)).size >= 2)
+  const [correction] = supported
+  const corroborated = correction && (correction.anchor || correction.bodyPublishers.size >= 2)
+  const exactConfirmed = exactProfiles.some(referenceProfile) || new Set(exactProfiles.map(publisherDomain)).size >= 2
+  if (supported.length === 1 && (!exact.length || corroborated && !exactConfirmed)) {
+    return { sources: correction.sources, spelling: correction.label }
+  }
+  return { sources: exact }
+}
+
+export function verifiedPublicLookupSources(lookup: PublicLookup, sources: readonly MalikWebSource[]): MalikWebSource[] {
+  return resolvePublicLookup(lookup, sources).sources
 }
 
 export function publicLookupPassage(lookup: PublicLookup, body: string): string {
   const text = body.slice(0, 18_000)
-  const match = textMatch(lookup, text)
+  const match = textMatch(lookup, text, "either")
   if (match?.at === undefined || match.at < 300) return text.slice(0, 1800)
   const start = Math.max(0, match.at - 120)
   return text.slice(start, start + 1800)
+}
+
+const placeWord = "\\p{Lu}[\\p{L}’'‑-]+"
+const placeName = "(" + placeWord + "(?:\\s+" + placeWord + "){0,3})"
+const birthPlaces = [
+  new RegExp("(?<!\\p{L})(?:[Рр]одил(?:ся|ась|ись)[^.!?;\\n]{0,55}?\\s+в\\s+(?:городе\\s+)?|[Мм]есто\\s+рождения\\s*[:—]\\s*)" + placeName, "gu"),
+  new RegExp("(?<!\\p{L})(?:[Bb]orn[^.!?;\\n]{0,65}?\\s+in\\s+(?:the city of\\s+)?|[Bb]irthplace\\s*[:—]\\s*)" + placeName, "gu"),
+  new RegExp("(" + placeWord + ")(?:\\s+(?:қаласында|ауылында|ауданында|облысында))?\\s+(?:дүниеге\\s+кел(?:ді|ген)|ту(?:ған|ылды))(?!\\p{L})", "gu"),
+]
+
+function extractBirthPlaces(text: string): string[] {
+  const visible = text.replace(/[*_]/gu, "").replace(/\[\d{1,3}\]/gu, "").replace(/(?<=\d)\s*г\.(?=\s)/gu, " года")
+  return birthPlaces.flatMap(pattern => [...visible.matchAll(pattern)].map(match => match[1]))
+}
+
+function placeForms(name: string): string[] {
+  const base = publicLookupLatin(name).replace(/q/gu, "k")
+  if (!/\p{Script=Cyrillic}/u.test(name)) return [base]
+  return [base, base.replace(/(?:da|de|ta|te)$/u, ""), base.replace(/[aeiuy]$/u, "")]
+}
+
+export function supportsPublicBirthplace(text: string, sources: readonly MalikWebSource[], required: boolean): boolean {
+  const claimed = extractBirthPlaces(text)
+  if (!claimed.length) return !required
+  const stated = sources.flatMap(source => source.readAt ? extractBirthPlaces(source.snippet || "").flatMap(placeForms) : [])
+  return claimed.every(place => placeForms(place).some(form => form.length >= 3 && stated.includes(form)))
 }
