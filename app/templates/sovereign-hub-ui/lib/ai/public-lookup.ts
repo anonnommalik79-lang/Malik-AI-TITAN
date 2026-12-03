@@ -33,6 +33,8 @@ export function publicLookupRequest(prompt: string): PublicLookup | undefined {
   if (chatOrFormat.test(term) || personalOrAction.test(term) || otherQuestion.test(term) || !word && specializedTopic.test(term) || /^(?:себя|себе|you|yourself|myself|мен|сен)$/iu.test(term)) return
   if (!word && /(?:^|\s)(?:жив[аы]?|қайтыс\s+болды|тірі|passed\s+away|still\s+alive)$/iu.test(term)) return
   if (!person && !word && /^(?:проверь|перефразируй|повтори|уточни|посмотри|помоги|оцени|расскажи|поболтаем|review|check|help|tell|try)(?:\s|$)/iu.test(term)) return
+  // Bare request placeholders (including after "look up") are not named entities.
+  if (!person && !word && !topic && /^(?:факт(?:ы)?|информаци[яю]|facts?|information|ақпарат)$/iu.test(term)) return
   if (!person && !word && !topic && !handle && (term.split(" ").length > 3 || /\b(?:is|are|was|were|am)\b/iu.test(term))) return
   return { term, kind: person || handle ? "person" : word ? "term" : "subject", ...(birth ? { detail: "birthplace" as const } : {}) }
 }

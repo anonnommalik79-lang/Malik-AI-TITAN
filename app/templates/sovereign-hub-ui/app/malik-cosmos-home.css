@@ -218,15 +218,12 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboar
 html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-more-menu__rule { display: block !important; height: 1px !important; margin: 4px 6px !important; background: #303030 !important; }
 html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-more-menu__note { display: flex !important; align-items: center !important; gap: 10px !important; min-height: 36px !important; padding: 0 10px !important; color: #a1a1aa !important; font-size: 12.5px !important; }
 
-/* Phone: the portrait artwork, the mark and the name high up, the motto, the
-   composer at the bottom - no chips, as on the design. */
+/* Mobile only. Use the exact supplied artwork as the center panel, not as
+   the page UI. The crop excludes the photographed header and composer. */
+html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .thome-mobile-poster-slot { display: none; }
 @media (max-width: 767px) {
   html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .malik-main-column {
-    background-image:
-      linear-gradient(180deg, rgba(0, 0, 0, .3) 0, rgba(0, 0, 0, 0) 90px, rgba(0, 0, 0, 0) 66%, rgba(0, 0, 0, .55) 100%),
-      radial-gradient(ellipse 62% 18% at 50% 33%, rgba(0, 0, 0, .45), rgba(0, 0, 0, 0) 100%),
-      url("/backgrounds/malik-chat-mobile.webp") !important;
-    background-position: center, center, center top !important;
+    background: #000 !important;
   }
   html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome {
     display: flex !important;
@@ -234,45 +231,64 @@ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboar
     align-items: center !important;
     justify-content: flex-start !important;
     min-height: 100% !important;
-    padding-top: clamp(120px, 24vh, 210px) !important;
+    max-width: none !important;
+    padding-top: 0 !important;
+    background: #000 !important;
   }
-  /* The composer stays at the bottom of the screen, under the words. */
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > :is(.thome-welcome-logo, h1, .thome-welcome-tagline, .thome-welcome-subtitle, .thome-welcome-motto, .thome-chips) {
+    display: none !important;
+  }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell [data-malik-titan-home] .thome-welcome > .thome-composer .thome-chips {
+    display: none !important;
+  }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-slot {
+    container-type: size;
+    display: grid;
+    place-items: center;
+    flex: 1 1 0;
+    min-height: 0;
+    width: calc(100% + 16px);
+  }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster {
+    position: relative;
+    display: block;
+    isolation: isolate;
+    width: min(100cqw, 67.8503cqh) !important;
+    height: auto !important;
+    aspect-ratio: 707 / 1042;
+  }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0;
+    background: url("/images/malik-mobile-home-lunar-reference.jpg") no-repeat center 31.5789% / 100% 147.4088%;
+    pointer-events: none;
+    filter: grayscale(1);
+  }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action {
+    position: absolute;
+    top: 80.8%;
+    height: 17.5%;
+    min-height: min(44px, 18%);
+    border: 0;
+    border-radius: min(15px, 3cqw);
+    background: transparent;
+    touch-action: manipulation;
+    cursor: pointer;
+  }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: 2px;
+  }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action:active { background: #ffffff22; }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="chat"] { left: 4.8%; width: 29.7%; }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="motion"] { left: 37.2%; width: 27.9%; }
+  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-poster-action[data-card="code"] { left: 67.6%; width: 27.9%; }
   html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer {
+    flex: 0 0 auto !important;
     margin-top: auto !important;
     margin-bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
-  }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome-logo { height: 44px !important; }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > h1 {
-    width: 100% !important;
-    max-width: 100% !important;
-    margin-top: 10px !important;
-    font-size: 46px !important;
-    white-space: nowrap !important;
-  }
-  /* Keep the live Malik AI wordmark side by side even on narrow phones. */
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > h1 > strong {
-    display: inline-block !important;
-    white-space: nowrap !important;
-  }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > h1 .thome-word {
-    display: inline !important;
-    white-space: inherit !important;
-  }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell :is(.thome-welcome-tagline, .thome-welcome-subtitle, .thome-chips) { display: none !important; }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome-motto {
-    display: grid !important;
-    gap: 7px !important;
-    margin: 12px 0 0 !important;
-    color: #f4f4f5 !important;
-    font-size: 10.5px !important;
-    font-weight: 600 !important;
-    letter-spacing: .34em !important;
-    line-height: 1 !important;
-    text-align: center !important;
-    text-transform: uppercase !important;
-    text-shadow: 0 1px 10px rgba(0, 0, 0, .9) !important;
-  }
-  html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer {
     border: 1px solid rgba(255, 255, 255, .22) !important;
     background: rgba(10, 10, 12, .62) !important;
     background-image: none !important;

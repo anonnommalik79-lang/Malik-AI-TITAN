@@ -70,6 +70,7 @@ export function isModelLeaderboardRequest(prompt: string): boolean {
 const COMPARISON = /(?:сам.{0,8}(?:мощн|сильн|лучш)|сильнейш|сравни|выбери|рекоменду|\b(?:best|strongest|most powerful|compare|recommend)\b|ең\s+(?:күшті|үздік)|салыстыр)/iu
 const HISTORICAL = /(?:в\s+(?:19\d{2}|20\d{2})\s*году|историческ|история|раньше|в\s+конкретный\s+исторический|\bin\s+(?:19\d{2}|20\d{2})\b|historical|history of|тарих|(?:19\d{2}|20\d{2})\s*жылы)/iu
 const BASIC = /(?:фотосинтез|photosynthesis|теорем.{0,15}пифагор|pythagor|площадь\s+круга|закон\s+ньютона|newton's laws|арифметик|arithmetic|гравитация|what is a prime number)/iu
+const BASIC_SHORT_DEFINITION = /^(?:(?:что такое\s+)?радуга|(?:what is (?:a\s+)?)?rainbow|кемпірқосақ(?:\s+деген не)?|(?:(?:что такое|what is)\s+)?react|react\s+деген\s+не)[?.!\s]*$/iu
 const EVENT = /(?:спикер|участник|программ|speakers?|participants?|programme?|program|lineup|қатысушылар)/iu
 const TECH = /(?:технолог|продукт|компани|technology|technologies|products?|companies|next\.?js|react|python|node\.?js)/iu
 
@@ -149,18 +150,13 @@ export function classifyFreshness(prompt: string, now = new Date(), requestedZon
   if (lastOccurrence) return { ...base, category: "CURRENT", needsSearch: true, reason: "last-completed-occurrence", ttlMs: 300_000, lastOccurrence }
   if (asksUpcomingEvent(text)) return { ...base, category: "CURRENT", needsSearch: true, reason: "upcoming-event", ttlMs: 300_000, upcoming: true }
   const publicLookup = !historical && publicLookupRequest(text)
-  if (!publicLookup && ASK_WEB.test(text)) return result(historical ? "STATIC" : LIVE_WORDS.test(text) ? "LIVE" : "UNCERTAIN", true, "explicit-search")
+  if ((!publicLookup || BASIC.test(text) || BASIC_SHORT_DEFINITION.test(publicLookup.term)) && ASK_WEB.test(text)) return result(historical ? "STATIC" : LIVE_WORDS.test(text) ? "LIVE" : "UNCERTAIN", true, "explicit-search")
   if (ASK_PRIMARY_DOCS.test(text)) return result(historical ? "STATIC" : "MIXED", true, "explicit-primary-evidence")
   if (/^(?:переведи|перевод|translate\b|аудар)/iu.test(text)) return result("STATIC", false, "translation")
   if (CREATIVE.test(text) && !/(?:новост|источник|research|sources|news|жаңалық)/iu.test(text)) return result("STATIC", false, "creative")
   if (SELF_CONTAINED.test(text) && !VOLATILE.test(text) && !/(?:актуальн|current|latest|соңғы|қазіргі)/iu.test(text)) return result("STATIC", false, "self-contained")
   if (historical) return result("STATIC", false, "historical")
   if (BUILD.test(text) && !BUILD_NEEDS_WEB.test(text)) return result("STATIC", false, "build-task")
-  if (publicLookup && (publicLookup.kind === "person" || !BASIC.test(text))) {
-    const framing = text.replace(publicLookup.term, "")
-    const lookupLanguage = /[әіңғүұқөһ]/iu.test(framing) ? "kk" : /[а-я]/iu.test(framing) ? "ru" : /[a-z]/iu.test(framing) ? "en" : language
-    return { ...base, language: lookupLanguage, category: "CURRENT", needsSearch: true, reason: "public-lookup", ttlMs: 0, publicLookup }
-  }
   if ((TIME_WORDS.test(text) || LIVE_WORDS.test(text)) && DEMOGRAPHIC_SUBJECT.test(text) && DEMOGRAPHIC_QUANTITY.test(text) && !isNewsRequest(text)) return result("CURRENT", true, "demographic-statistic")
   if (asksLatestMatch(text)) return result("CURRENT", true, "latest-match")
   if (LIFE_STATUS.test(text) && !PRIVATE_LIFE.test(text) && !/^(?:что такое|что означает|почему люди|what is|what does|why do people)/iu.test(text)) return result("CURRENT", true, "life-status")
@@ -169,6 +165,13 @@ export function classifyFreshness(prompt: string, now = new Date(), requestedZon
     || EVENT.test(text) && /(?:форум|конференц|мероприяти|выставк|conference|summit|forum|event|expo)/iu.test(text)
   const factualTime = (TIME_WORDS.test(text) || LIVE_WORDS.test(text)) && /(?:кто|како|каки|что.{0,20}(?:произошло|нового)|когда|what|which|who|when|қандай|не\s+болды)/iu.test(text)
   if (changing || factualTime) return result(LIVE_WORDS.test(text) ? "LIVE" : WRITING.test(text) ? "MIXED" : "CURRENT", true, "changing-fact")
+  if (BASIC_SHORT_DEFINITION.test(text)) return result("STATIC", false, "stable-task")
+  // Generic named lookups must not replace news or other time-sensitive evidence rules.
+  if (publicLookup && (publicLookup.kind === "person" || !BASIC.test(text))) {
+    const framing = text.replace(publicLookup.term, "")
+    const lookupLanguage = /[әіңғүұқөһ]/iu.test(framing) ? "kk" : /[а-я]/iu.test(framing) ? "ru" : /[a-z]/iu.test(framing) ? "en" : language
+    return { ...base, language: lookupLanguage, category: "CURRENT", needsSearch: true, reason: "public-lookup", ttlMs: 0, publicLookup }
+  }
   if (BASIC.test(text) || /(?:код|code|python|typescript|javascript|html|css)/iu.test(text) && WRITING.test(text)) return result("STATIC", false, "stable-task")
   if (/^(?:привет|салам|сәлем|hi|hello|спасибо|thanks|как дела|мне грустно|сегодня я устал)[.!?\s]*$/iu.test(text)) return result("STATIC", false, "conversation")
   return result("UNCERTAIN", false, "no-changing-fact-detected")

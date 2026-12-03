@@ -30,6 +30,17 @@ for (const [prompt, label] of [["Новости сегодня", "today"], ["New
 for (const prompt of ["Реши 17 * 23", "Напиши стих", "Объясни теорему Пифагора", "Напиши React компонент кнопки", "Explain CUDA", "Өлең жаз", "Переведи: latest news", "Без интернета: последние новости"]) {
   test(`ordinary task/opt-out preserved: ${prompt}`, () => assert.equal(classifyFreshness(prompt, NOW).needsSearch, false))
 }
+test("stable definitions stay offline unless the user asks for search", () => {
+  for (const question of ["Что такое радуга?", "What is a rainbow?", "Кемпірқосақ деген не?", "Что такое React?", "React деген не?"]) {
+    assert.equal(classifyFreshness(question, NOW).needsSearch, false, question)
+  }
+  assert.equal(classifyFreshness("Поищи, что такое радуга", NOW).needsSearch, true)
+})
+test("a generic search command is not a named lookup", () => {
+  const intent = classifyFreshness("Поищи факт", NOW)
+  assert.equal(intent.needsSearch, true)
+  assert.equal(intent.publicLookup, undefined)
+})
 test("news are ordered by event/publication date ahead of source authority", () => {
   const items = assessed("Последние новости AI", [source(5 * day, { url: "https://openai.com/fixture/older" }), source(3600000)])
   assert.equal(items[0].url, "https://reuters.com/fixture/latest")
