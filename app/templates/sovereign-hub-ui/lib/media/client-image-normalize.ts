@@ -142,3 +142,18 @@ export async function normalizeClientImage(file: File): Promise<NormalizedClient
     decoded.close()
   }
 }
+
+type ChatUploadImage = Pick<NormalizedClientImage, "name" | "mime" | "size" | "base64" | "previewUrl">
+
+/** Both composers need the same Flash input contract; MAX keeps normalization. */
+export async function prepareChatUploadImage(file: File, mime: string, preserveOriginal: boolean): Promise<ChatUploadImage> {
+  if (!preserveOriginal) return normalizeClientImage(file)
+  if ((mime !== "image/png" && mime !== "image/jpeg" && mime !== "image/webp") ||
+      !file.size || file.size > 5 * 1024 * 1024) {
+    throw new Error("Flash принимает оригиналы PNG, JPEG и WebP до 5 МБ.")
+  }
+  const dataUrl = await readFileAsDataUrl(file)
+  const separator = dataUrl.indexOf(",")
+  if (separator < 0 || separator === dataUrl.length - 1) throw new Error("Не удалось прочитать исходное изображение.")
+  return { name: file.name, mime, size: file.size, base64: dataUrl.slice(separator + 1), previewUrl: URL.createObjectURL(file) }
+}

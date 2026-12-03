@@ -24,7 +24,7 @@ import {
 } from "lucide-react"
 import { prefetchChatShell } from "@/lib/studio-prefetch"
 import { PREFILL_EVENT, takePrefillPrompt, useContextEnabled } from "@/lib/malik-context"
-import { DEFAULT_MALIK_MODEL_ID, MALIK_MAX_MODEL, type MalikModelId } from "@/lib/ai/malik-models"
+import { DEFAULT_MALIK_MODEL_ID, MALIK_MAX_MODEL, usesMalikFlashBrowser, type MalikModelId } from "@/lib/ai/malik-models"
 import { loadResponseDepth, type ChatSendOptions } from "@/lib/ai/response-depth"
 import { useWebSearchEnabled } from "@/lib/ai/web-search-preference"
 import type { AIPlan } from "@/lib/ai/types"
@@ -33,7 +33,7 @@ import { MalikModelSelector } from "../MalikModelSelector"
 import type { ChatAttachment } from "../chat-view"
 import type { AiModeId } from "../power-registry"
 import { VoiceWaveIcon } from "@/components/voice/VoiceWaveIcon"
-import { normalizeClientImage } from "@/lib/media/client-image-normalize"
+import { prepareChatUploadImage } from "@/lib/media/client-image-normalize"
 import { ChatDrawingPad } from "../ChatDrawingPad"
 import { ChatLibraryPicker } from "../ChatLibraryPicker"
 import { ChatImageCreator, type ChatImageResolution } from "../ChatImageCreator"
@@ -284,7 +284,7 @@ function homeUploadMime(file: File) {
   return "application/octet-stream"
 }
 
-async function homeFileToAttachment(file: File): Promise<ChatAttachment> {
+async function homeFileToAttachment(file: File, preservePhoto: boolean): Promise<ChatAttachment> {
   const mime = homeUploadMime(file)
   const ext = homeUploadExtension(file.name)
   const isImage = mime.startsWith("image/")
@@ -292,7 +292,7 @@ async function homeFileToAttachment(file: File): Promise<ChatAttachment> {
   const isText = mime.startsWith("text/") || mime === "application/json" || HOME_TEXT_EXTENSIONS.has(ext)
 
   if (isImage) {
-    const normalized = await normalizeClientImage(file)
+    const normalized = await prepareChatUploadImage(file, mime, preservePhoto)
     return {
       id: attachmentId(),
       name: normalized.name,
@@ -986,7 +986,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
     const errors: string[] = []
     for (const file of files.slice(0, room)) {
       try {
-        accepted.push(await homeFileToAttachment(file))
+        accepted.push(await homeFileToAttachment(file, usesMalikFlashBrowser(props.selectedModelId)))
       } catch (error) {
         errors.push(error instanceof Error ? error.message : `Не удалось добавить ${file.name}.`)
       }
@@ -1187,7 +1187,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
     }
     let failed = 0
     for (const file of prepared.media) {
-      try { added.push(await homeFileToAttachment(file)) } catch { failed += 1 }
+      try { added.push(await homeFileToAttachment(file, usesMalikFlashBrowser(props.selectedModelId))) } catch { failed += 1 }
     }
     setAttachments((previous) => [...previous, ...added].slice(0, MAX_HOME_ATTACHMENTS))
     setComposerNotice(prepared.notice + (failed ? ` Не прочитались: ${failed}.` : ""))

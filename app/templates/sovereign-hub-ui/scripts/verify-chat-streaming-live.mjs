@@ -22,6 +22,10 @@ const playwright = require(process.env.MALIK_QA_PLAYWRIGHT_PATH || "playwright")
 const BASE = (process.env.MALIK_QA_BASE_URL || "http://localhost:3017").replace(/\/$/, "")
 const OUT = process.env.MALIK_QA_OUTPUT || ""
 const ONLY = process.env.MALIK_QA_ONLY || ""
+const TEST_FLASH_PHOTO = process.env.MALIK_QA_FLASH_PHOTO === "1"
+if (TEST_FLASH_PHOTO && !["localhost", "127.0.0.1", "[::1]"].includes(new URL(BASE).hostname)) {
+  throw new Error("The Flash photo fixture must use a loopback dashboard.")
+}
 
 // ---- answers ---------------------------------------------------------------
 const SHORT = "Привет! Это короткий ответ: он приходит словами, без скачков и мигания, а в конце остаётся целиком."
@@ -828,6 +832,35 @@ for (const width of WIDTHS) {
     assert.equal(await page.evaluate(() => window.__qa.requests), 0, "reload must not resubmit the question")
     assert.doesNotMatch(await assistant(page).innerText(), /malik-screenshot|attachmentId/)
     await shot(page, `screenshot-reload-${width}`)
+  })
+
+  if (TEST_FLASH_PHOTO) await check("OMEGA Flash photo keeps original PNG and JPEG in both composers", width, async (page) => {
+    await page.locator(".thome-welcome .malik-model-selector__trigger:visible").first().click()
+    await page.getByRole("menuitemradio", { name: /MalikLLM Flash/ }).click()
+    const orig = sharp({ create: { width: 64, height: 48, channels: 3, background: "#1675b2" } })
+    const png = await orig.clone().png().toBuffer()
+    const jpg = await orig.clone().jpeg({ quality: 70 }).withMetadata({ orientation: 3 }).toBuffer()
+    for (const [surface, files] of [
+      [".thome-welcome", [{ name: "omega-original.png", mimeType: "image/png", buffer: png }, { name: "omega-home.jpg", mimeType: "image/jpeg", buffer: jpg }]],
+      [".malik-active-chat-shell", [{ name: "omega-original.jpg", mimeType: "image/jpeg", buffer: jpg }, { name: "omega-thread.png", mimeType: "image/png", buffer: png }]],
+    ]) {
+      await page.locator(surface + ' input[type="file"][multiple]').last().setInputFiles(files)
+      for (const file of files) await page.getByRole("img", { name: new RegExp(file.name.split(".")[0]) }).first().waitFor()
+      const answer = surface === ".thome-welcome" ? "В первом изображении основной цвет синий." : "Во вложениях следующего сообщения основной цвет синий."
+      await send(page, "Назови основной цвет приложенного изображения", { chunks: [answer] })
+      await assistant(page).getByText(answer, { exact: true }).waitFor()
+      await waitIdle(page)
+      const request = await page.evaluate(() => window.__qa.lastRequest)
+      assert.equal(request.model, "malik-flash", "fixture must exercise the Flash browser lane")
+      for (const file of files) {
+        const sent = request.attachments?.find(attachment => attachment.name === file.name)
+        assert.ok(sent, `${surface}: missing original ${file.name}`)
+        assert.equal(sent.mime, file.mimeType)
+        assert.equal(sent.size, file.buffer.length)
+        assert.deepEqual(Buffer.from(sent.base64, "base64"), file.buffer, `${surface}: original bytes must be unchanged`)
+      }
+    }
+    assert.equal(await page.evaluate(() => window.__qa.requests), 2)
   })
 
   await check("Olympus: file selection submits the actual attachment", width, async (page) => {

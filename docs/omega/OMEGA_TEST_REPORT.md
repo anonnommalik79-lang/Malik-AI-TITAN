@@ -41,3 +41,19 @@ calls, or deployments are counted here.
   with fixture I/O. Bad scope fails closed; a deliberately delayed stale read
   does not execute a recovered step twice. Original SHA retained, zero
   repeated file reads and exactly one fixture model call.
+
+## Flash original photo intake
+
+- Red at `9ea3c9d`: with Flash selected, a real first-turn PNG attached in the
+  welcome composer arrived at the browser request boundary under a JPEG name.
+  The same request path does not recover bytes changed by client normalization.
+- Green at 390 and 1440 px in Chromium: the actual welcome and active-chat
+  composers submit original PNG and orientation-tagged JPEG bytes, names,
+  types and byte counts. The stream endpoint is intercepted locally; no Flash
+  provider was used. MAX still uses its existing normalization path.
+- Multimodal fixtures, attachment menu, chat home and TypeScript passed.
+- To reproduce on a loopback dev dashboard, enable
+  `NEXT_PUBLIC_MALIK_FLASH_PREVIEW=1` and `NEXT_PUBLIC_MALIK_FLASH_BROWSER=1`
+  for the local server. Run `MALIK_QA_FLASH_PHOTO=1 MALIK_QA_ONLY="OMEGA Flash photo"
+  MALIK_QA_WIDTHS=390,1440 node scripts/verify-chat-streaming-live.mjs` from the
+  web app, with the usual local Chromium settings.

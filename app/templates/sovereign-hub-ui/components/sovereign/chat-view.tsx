@@ -78,7 +78,7 @@ import { canUseUltra, loadResponseDepth, saveResponseDepth, type ChatSendOptions
 import { VoiceWaveIcon } from "@/components/voice/VoiceWaveIcon"
 import { isExplicitImageEditRequest, isExplicitImageGenerationRequest } from "@/lib/ai/image-intent"
 import { isDataSvgUrl, isImageLikeUrl, isRealVideoUrl, readInlineVideoResult } from "@/lib/media/media-url"
-import { normalizeClientImage } from "@/lib/media/client-image-normalize"
+import { prepareChatUploadImage } from "@/lib/media/client-image-normalize"
 import { isStoredGeneratedImageUrl, resolveGeneratedImageUrl } from "@/lib/media/client-generated-image-store"
 import { queueMalikImageLineage } from "@/lib/media/image-history"
 import { MALIK_IMAGE_EDITOR_REQUEST_EVENT, type MalikImageEditorRequest } from "@/lib/media/image-editor-events"
@@ -454,20 +454,7 @@ async function fileToAttachment(file: File, preservePhoto = false): Promise<Chat
   }
 
   if (mime.startsWith("image/")) {
-    if (preservePhoto) {
-      if (!/^image\/(?:png|jpeg|webp)$/u.test(mime) || !file.size || file.size > 5 * 1024 * 1024) {
-        throw new Error("Flash принимает оригиналы PNG, JPEG и WebP до 5 МБ.")
-      }
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader()
-        reader.onload = () => resolve(String(reader.result))
-        reader.onerror = reject
-        reader.readAsDataURL(file)
-      })
-      return { id: crypto.randomUUID(), kind: "image", name: file.name, mime, size: file.size,
-        base64: dataUrl.slice(dataUrl.indexOf(",") + 1), url: URL.createObjectURL(file) }
-    }
-    const normalized = await normalizeClientImage(file)
+    const normalized = await prepareChatUploadImage(file, mime, preservePhoto)
     return {
       id: crypto.randomUUID(),
       name: normalized.name,
