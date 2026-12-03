@@ -4,6 +4,8 @@ import { useMemo } from "react"
 import { ChartColumn, ChartLine, ChartNoAxesColumnIncreasing, Network, Table2 } from "lucide-react"
 import { parseVisualBlock, type VisualBlock, type VisualEngineType } from "@/lib/visual/schema"
 import { visualBlockToText } from "@/lib/visual/to-text"
+import { verifyLegacyVisualEvidence } from "@/lib/visual/evidence"
+import type { UiEvidenceSource } from "@/lib/generative-ui/evidence"
 import { VisualCalculator } from "./VisualCalculator"
 import { VisualChart } from "./VisualChart"
 import { VisualDashboard } from "./VisualDashboard"
@@ -36,9 +38,13 @@ export function MalikVisualBlock({ block, stateKey }: { block: VisualBlock; stat
  * What Markdown renders for a closed fence that claims a Visual Engine type:
  * validated here with Zod, drawn when valid, a short text note when not.
  */
-export function MalikVisualEngineBlock({ raw, stateKey }: { raw: string; stateKey?: string }) {
-  const parsed = useMemo(() => parseVisualBlock(raw), [raw])
-  if (!parsed.ok) return <VisualFallback title={parsed.title} />
+export function MalikVisualEngineBlock({ raw, stateKey, sources }: { raw: string; stateKey?: string; sources?: readonly UiEvidenceSource[] }) {
+  const parsed = useMemo(() => {
+    const shaped = parseVisualBlock(raw)
+    return shaped.ok ? verifyLegacyVisualEvidence(shaped.block, sources) : shaped
+  }, [raw, sources])
+  if (!parsed.ok) return <VisualFallback title={parsed.title} reason={parsed.reason === "unverified-numbers"
+    ? "Источники не подтверждают данные с указанными подписями и единицами. Визуализация скрыта; текст ответа остаётся." : undefined} />
   return <MalikVisualBlock block={parsed.block} stateKey={stateKey} />
 }
 

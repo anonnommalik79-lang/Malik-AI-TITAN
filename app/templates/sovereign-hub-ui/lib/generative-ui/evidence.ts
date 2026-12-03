@@ -29,7 +29,7 @@ function splitAssignedRecords(text: string) {
   const records: string[] = []
   let current = chunks[0]
   for (const chunk of chunks.slice(1)) {
-    if (recordPattern.test(current) && recordPattern.test(chunk)) {
+    if (current.length <= 512 && chunk.length <= 512 && recordPattern.test(current) && recordPattern.test(chunk)) {
       records.push(current)
       current = chunk
     } else current += " / " + chunk
@@ -89,6 +89,7 @@ function indexEvidence(text: string) {
     }
     headers = undefined
     for (const fragment of line.split(/;|[!?](?=\s)|\.(?=\s+[\p{L}\p{N}])|,(?=\s+[\p{L}\p{N}])/u).flatMap(splitAssignedRecords)) {
+      if (fragment.length > 512) continue
       const match = fragment.match(recordPattern)
       if (!match) continue
       const fields = match[1].replace(/^\s*(?:[-*•]|\d+[.)])\s+/u, "").replace(/^.*[:=]\s*/u, "").trim().split(/\s+\/\s+/u)
