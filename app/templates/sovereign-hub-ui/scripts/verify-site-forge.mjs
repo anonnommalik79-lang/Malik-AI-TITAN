@@ -6,6 +6,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import { PDFDocument } from "pdf-lib"
 import { workTestLoader } from "./work-test-loader.mjs"
 
 const after = []
@@ -14,6 +15,7 @@ let modelAnswer = () => null
 const forbidden = () => { throw new Error("Forbidden provider/tool invoked") }
 class RouteError extends Error {}
 const owner = { userId: "fixture-account", authenticated: true, plan: "pro" }
+let requestOwner = owner
 const chatModelCalls = []
 const load = workTestLoader({
   "./oil-report.css": {}, "./malik-tex.css": {},
@@ -31,7 +33,7 @@ const load = workTestLoader({
   "@/lib/server/presentation-photos": { findPhoto: async ({ query }) => ({ url: `https://images.example-photos.test/${encodeURIComponent(query)}.jpg`, credit: `Фото: Автор · Openverse · CC BY 2.0`, link: "https://openverse.org/x" }) },
   "@/lib/server/malik-coder-orchestrator": { runMalikCoderOrchestrator: forbidden },
   "@/lib/server/malik-agent-runtime": { prepareMalikAgentRuntime: async () => null },
-  "@/lib/server/request-entitlement": { resolveRequestEntitlement: async () => owner },
+  "@/lib/server/request-entitlement": { resolveRequestEntitlement: async () => requestOwner },
   "@/lib/server/work-quota": { reserveWorkQuota: async () => ({ ok: true, receipt: { id: "fixture" } }), refundWorkQuota: async () => {}, WorkQuotaError: RouteError },
   "@/lib/server/malik-owner-context": { malikIdentityAnswer: () => null, withVerifiedOwnerChatContext: (body) => body },
   "@/lib/server/project-artifact-store": { putProjectArtifact: forbidden },
@@ -53,6 +55,9 @@ const { resolveAccent, contrast } = load("lib/sites/forge/styles.ts")
 const { CURATED_PHOTOS } = load("lib/sites/forge/photo-library.ts")
 const { fixWrongKeyboardLayout } = load("lib/ai/keyboard-layout.ts")
 const { POST } = load("app/api/stream/route-impl.ts")
+const { GET: downloadArtifact } = load("app/api/os/artifacts/[id]/export/route.ts")
+const { configureOsBackend, memoryBackend, getArtifact } = load("lib/os/store.ts")
+configureOsBackend(memoryBackend())
 
 const PLAN = {
   understood: "Сайт кофейни Aroma Beans в Алматы с меню, заказом и бронью",
@@ -412,4 +417,74 @@ test("chat: the next question does not drag the whole site into the model's cont
   const sent = JSON.stringify(chatModelCalls[0].messages)
   assert.ok(sent.length < 3000, `${sent.length} chars of history`)
   assert.doesNotMatch(sent, /<!doctype html>/)
+})
+
+
+test("chat: ordered site and PDF guide return actual HTML and an owner-only PDF", async () => {
+  modelCalls.length = 0
+  modelAnswer = () => JSON.stringify(PLAN)
+  const { answer, done } = await stream({ originalQuestion: "Создай сайт кофейни Aroma Beans, затем PDF инструкцию" })
+  assert.equal(done.length, 1)
+  assert.equal(done[0].provider, "malik-site-forge")
+  assert.equal(done[0].artifactDelivery?.ok, true)
+  assert.equal(done[0].artifactDelivery?.format, "pdf")
+  assert.equal(modelCalls.length, 1, "guide must not start a second model or site build")
+  const html = answer.match(/\x60{3}html filename=index\.html\n([\s\S]+?)\n\x60{3}/u)?.[1]
+  assert.ok(html && reviewSiteHtml(html).ok, "the site itself must still pass its checks")
+  assert.match(html, /Aroma Beans/u)
+  const href = answer.match(/\]\((\/api\/os\/artifacts\/[^/]+\/export\?format=pdf)\)/u)?.[1]
+  assert.ok(href, "the PDF must have a real download route")
+  const id = done[0].artifactDelivery.artifactId
+  assert.ok(href.includes(id))
+  const get = () => downloadArtifact(new Request(`http://fixture${href}`), { params: Promise.resolve({ id }) })
+  const response = await get()
+  assert.equal(response.status, 200)
+  assert.equal(response.headers.get("content-type"), "application/pdf")
+  assert.match(response.headers.get("cache-control"), /private.*no-store/u)
+  const pdf = await PDFDocument.load(await response.arrayBuffer())
+  assert.ok(pdf.getPageCount() >= 1)
+  const saved = await getArtifact(owner.userId, id)
+  assert.match(saved.content, /Aroma Beans/u)
+  assert.match(saved.content, /window\.SITE_CONFIG/u)
+  assert.match(saved.content, /не выполнял/u)
+  try {
+    requestOwner = { ...owner, userId: "another-fixture-account" }
+    assert.equal((await get()).status, 404, "an artifact ID is not an access grant")
+  } finally { requestOwner = owner }
+})
+
+test("chat: an unrelated PDF report is not passed off as a site guide", async () => {
+  modelAnswer = () => JSON.stringify(PLAN)
+  const { answer, done } = await stream({ originalQuestion: "Создай сайт кофейни Aroma Beans, затем PDF отчёт о выручке" })
+  assert.equal(done[0].provider, "malik-site-forge")
+  assert.match(answer, /\x60{3}html filename=index\.html/u)
+  assert.doesNotMatch(answer, /\/api\/os\/artifacts\//u)
+  assert.equal(done[0].artifactDelivery?.ok, false)
+  assert.notEqual(done[0].ok, false, "the site still succeeded")
+})
+
+test("chat: a storage failure keeps the checked site and does not claim a PDF", async () => {
+  modelCalls.length = 0
+  modelAnswer = () => JSON.stringify(PLAN)
+  configureOsBackend({ ...memoryBackend(), durable: true, write: async () => false })
+  try {
+    const { answer, done } = await stream({ originalQuestion: "Создай сайт кофейни Aroma Beans, затем PDF инструкцию" })
+    assert.equal(done.length, 1)
+    assert.notEqual(done[0].ok, false)
+    assert.equal(done[0].artifactDelivery?.partial, true)
+    assert.equal(done[0].artifactDelivery?.error, "SECONDARY_DOCUMENT_FAILED")
+    assert.ok(answer.includes("filename=index.html"))
+    assert.ok(!answer.includes("/api/os/artifacts/"))
+    assert.equal(modelCalls.length, 1)
+  } finally { configureOsBackend(memoryBackend()) }
+})
+
+test("chat: ordered English site guide is rendered from the same English site's plan", async () => {
+  modelAnswer = () => JSON.stringify(PLAN)
+  const { answer, done } = await stream({ originalQuestion: "Build a website for Aroma Beans coffee shop and then create a guide in PDF" })
+  assert.equal(done[0].artifactDelivery?.ok, true)
+  assert.match(answer, /Site guide.*\.pdf/u)
+  const saved = await getArtifact(owner.userId, done[0].artifactDelivery.artifactId)
+  assert.match(saved.content, /## Opening and editing/u)
+  assert.match(saved.content, /did not publish the site/u)
 })

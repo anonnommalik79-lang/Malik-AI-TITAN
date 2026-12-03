@@ -70,6 +70,8 @@ import { runPetroleumModelReview } from "@/lib/server/petroleum-model-review"
 import { routePetroleum } from "@/lib/work/petroleum/router"
 import { analyzeChatData, computedEvidenceInstruction } from "@/lib/analysis/chat"
 import { runSiteForgeTurn } from "@/lib/sites/forge/chat-turn"
+import { forgeGuideMarkdown } from "@/lib/sites/forge/guide"
+import { actionableRequest } from "@/lib/ai/artifact-intent"
 import { websiteIntent } from "@/lib/website/engine/intent"
 import { siteForgeTurn } from "@/lib/sites/forge/chat"
 import { websiteNeedsPackagedBuild } from "@/lib/website/chat-art-direction"
@@ -84,7 +86,7 @@ import { detectScheduleIntent } from "@/lib/ai/schedule-intent"
 import { detectWorkScheduleIntent } from "@/lib/work/intent"
 import { createScheduledTask, scheduledTasksStatus } from "@/lib/server/scheduled-tasks"
 import { createExecutionReporter, type ExecutionReporter } from "@/lib/ai/chat-execution"
-import {conversationIntentInstruction,requiresChatDelivery,resolveConversationIntent} from "@/lib/ai/conversation-intent"
+import {conversationIntentInstruction,orderedWebsiteDocumentFormat,requiresChatDelivery,resolveConversationIntent} from "@/lib/ai/conversation-intent"
 import { conversationHistory, conversationHistorySource } from "@/lib/ai/conversation-history"
 import { domainPlanInstruction, domainRequiresPlainChat, resolveDomainPlan } from "@/lib/ai/domain-intelligence"
 import {conversationRepairInstruction,conversationValidationFailure,validateConversationAnswer,needsActionClaimValidation} from "@/lib/ai/conversation-validation"
@@ -781,15 +783,33 @@ async function runSelectedChatAnswer(
     activity?.finish(step, { pages: siteForge.result.pages.length, quality: siteForge.result.quality.score, planner: siteForge.result.planner.used, photos: siteForge.result.photoStats.filled }, siteForge.result.quality.ok ? "completed" : "failed", siteForge.result.quality.ok ? undefined : siteForge.result.quality.issues.map((issue) => issue.code).join(", "))
     let content=siteForge.content
     const secondary=domainPlan.execution?.outputs.find(output=>output.type==="document")
-    if(secondary?.format){
-      // This manual is derived from the actual generated result. No second
-      // site generation, invented backend/deploy, or paid-tool replay.
-      const title=String(siteForge.result.plan.brand?.name||"Malik site")
-      const manual=`# Инструкция сайта «${title}»\n\n## Полученные страницы\n\n${siteForge.result.pages.map(page=>`- ${page}`).join("\n")}\n\n## Запуск и редактирование\n\nСкачайте исходный HTML из предпросмотра ответа и откройте его в браузере. Контакты и параметры находятся в блоке window.SITE_CONFIG в исходном файле. Примерные контакты необходимо заменить перед публикацией.\n\n## Проверка\n\nСтатическая проверка генератора: ${siteForge.result.quality.ok?"пройдена":"есть замечания"}. ${siteForge.result.quality.issues.map(issue=>issue.message).join("; ")}\n\nЭта инструкция относится к созданным файлам. Публикация, оплата и подключение внешнего сервера не выполнялись этим шагом. Перед использованием проверьте формы и реальные контактные данные.`
-      const delivery=await deliverConversationDocument({owner,intent:{...intent,target:"document",requirements:{...intent.requirements,format:secondary.format}},markdown:manual,signal,activity})
-      content+="\n\n"+delivery.content
+    if (secondary?.format) {
+      const locale = siteForge.result.plan.locale
+      const unavailable = locale === "en"
+        ? "The site source is above. The separately requested document was not created; a site guide would not satisfy that request."
+        : locale === "kk"
+          ? "Сайттың бастапқы файлы жоғарыда. Бөлек сұралған құжат жасалмады; сайт нұсқаулығы оны алмастырмайды."
+          : "Исходник сайта выше. Отдельный запрошенный документ не создан: инструкция к сайту его не заменяет."
+      const partial = (message: string, error: string) => {
+        const combined = content + "\n\n" + message
+        onToken?.(combined)
+        return { content: combined, provider: "malik-site-forge", model: "Malik Site Forge", selectedModelId: selection?.modelId || DEFAULT_MALIK_MODEL_ID,
+          usedWeb: false, sources: [], attempts: [], artifactDelivery: { ok: false as const, partial: true as const, error } }
+      }
+      if (orderedWebsiteDocumentFormat(actionableRequest(originalPrompt), "site-guide") !== secondary.format) {
+        return partial(unavailable, "SECONDARY_DOCUMENT_NOT_SUPPORTED")
+      }
+      // The guide is derived from the generated site. No second site build,
+      // invented backend/deploy, or paid-tool replay.
+      const delivery = await deliverConversationDocument({
+        owner, intent: { ...intent, target: "document", requirements: { ...intent.requirements, format: secondary.format } },
+        markdown: forgeGuideMarkdown(siteForge.result), signal, activity,
+      })
+      if (!delivery.ok) return partial(delivery.content, "SECONDARY_DOCUMENT_FAILED")
+      content += "\n\n" + delivery.content
       onToken?.(content)
-      return{content,provider:"malik-site-forge",model:"Malik Site Forge",selectedModelId:selection?.modelId||DEFAULT_MALIK_MODEL_ID,usedWeb:false,sources:[],attempts:[],artifactDelivery:delivery.ok?{ok:true,artifactId:delivery.artifact.id,format:secondary.format,verification:delivery.verification}:{ok:false,error:"SECONDARY_DOCUMENT_FAILED"}}
+      return { content, provider: "malik-site-forge", model: "Malik Site Forge", selectedModelId: selection?.modelId || DEFAULT_MALIK_MODEL_ID,
+        usedWeb: false, sources: [], attempts: [], artifactDelivery: { ok: true, artifactId: delivery.artifact.id, format: secondary.format, verification: delivery.verification } }
     }
     onToken?.(content)
     return { content, provider: "malik-site-forge", model: "Malik Site Forge", selectedModelId: selection?.modelId || DEFAULT_MALIK_MODEL_ID, usedWeb: false, sources: [], attempts: [] }
@@ -1537,7 +1557,7 @@ function liveSseResponse(
           accuracy: "accuracy" in answer ? answer.accuracy ?? null : null,
           codeVerification: "codeVerification" in answer ? answer.codeVerification : undefined,
           artifactDelivery: "artifactDelivery" in answer ? answer.artifactDelivery : undefined,
-          ...("artifactDelivery" in answer && answer.artifactDelivery?.ok===false ? {ok:false,error:"DOCUMENT_DELIVERY_FAILED"} : {}),
+          ...("artifactDelivery" in answer && answer.artifactDelivery?.ok===false && !("partial" in answer.artifactDelivery && answer.artifactDelivery.partial) ? {ok:false,error:"DOCUMENT_DELIVERY_FAILED"} : {}),
           incomplete,
           ...(finalContent !== undefined ? { finalContent } : {}),
           tookMs: Date.now() - startedAt,
