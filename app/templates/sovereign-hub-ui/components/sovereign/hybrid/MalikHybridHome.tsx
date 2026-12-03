@@ -1301,6 +1301,14 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
             </p>
             <p className="thome-welcome-motto"><span>More than AI</span><span>A brighter tomorrow</span></p>
 
+            <div className="thome-mobile-poster-slot">
+              <div role="region" className="thome-mobile-poster" aria-label="Malik AI: универсальный искусственный интеллект нового поколения">
+                <button type="button" className="thome-mobile-poster-action" data-card="chat" aria-label="MalikLLM: диалог и знания" onClick={focusVisiblePrompt} />
+                {props.onOpenVideo ? <button type="button" className="thome-mobile-poster-action" data-card="motion" aria-label="Malik Motion: видео кодом" onClick={props.onOpenVideo} /> : null}
+                <button type="button" className="thome-mobile-poster-action" data-card="code" aria-label="FORGE IDE: режим кода и проектов" aria-pressed={codeOn} onClick={toggleCode} />
+              </div>
+            </div>
+
             <HomeComposer
               prompt={prompt}
               isLoading={props.isLoading}

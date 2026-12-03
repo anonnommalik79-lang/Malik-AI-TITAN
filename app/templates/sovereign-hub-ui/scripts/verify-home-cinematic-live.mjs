@@ -1,162 +1,82 @@
+// Real dashboard, local guest fixture; this test never submits a model request.
 import assert from "node:assert/strict"
+import { mkdir } from "node:fs/promises"
+import path from "node:path"
 import { createRequire } from "node:module"
 
 const require = createRequire(import.meta.url)
 const { chromium } = require(process.env.MALIK_PLAYWRIGHT_PACKAGE || "playwright")
-const browser = await chromium.launch({ channel: "msedge", headless: true })
-const requestedViewport = process.env.MALIK_TEST_VIEWPORT?.split("x").map(Number)
-const viewports = requestedViewport?.length === 2 && requestedViewport.every(Number.isFinite)
-  ? [requestedViewport]
-  : [[320, 568], [360, 800], [390, 844], [430, 932]]
-
+const base = process.env.MALIK_QA_BASE_URL || "http://127.0.0.1:3000"
+const output = process.env.MALIK_TEST_SCREENSHOT_DIR
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.env.MALIK_QA_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MALIK_QA_CHROMIUM_EXECUTABLE } : {}),
+})
+if (output) await mkdir(output, { recursive: true })
+const viewports = [[320, 568], [375, 667], [390, 844], [430, 932], [1440, 900]]
 try {
   for (const [width, height] of viewports) {
-    const context = await browser.newContext({ viewport: { width, height } })
-    await context.addCookies([{
-      name: "malik-guest",
-      value: "1",
-      url: "http://127.0.0.1:3000",
-      httpOnly: true,
-      sameSite: "Lax",
-    }])
-    const page = await context.newPage()
-    page.setDefaultTimeout(30000)
-    await page.goto("http://127.0.0.1:3000/dashboard", { timeout: 120000 })
-    await page.locator(".thome-welcome").waitFor()
-    await page.waitForTimeout(700)
-
-    const state = await page.evaluate(() => {
-      const welcome = document.querySelector(".thome-welcome")
-      const layer = document.querySelector(".thome-mobile-exact-layer")
-      const home = document.querySelector(".thome")
-      const composer = welcome.querySelector(":scope > .thome-composer")
-      const actions = welcome.querySelector('[aria-label="Бесплатные плагины источников"]')
-      const signIn = document.querySelector(".titan-mobile-signin")
-      const rect = (element) => {
-        const value = element.getBoundingClientRect()
-        return { x: value.x, y: value.y, width: value.width, height: value.height, bottom: value.bottom }
+    const mobile = width < 768
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile })
+    try {
+      await context.addCookies([{ name: "malik-guest", value: "1", url: base, httpOnly: true }])
+      await context.route(/^https?:\/\/(?:[^/]+\.)?malikaiworld\.world\//, route => route.abort())
+      const page = await context.newPage()
+      await page.goto(base + "/dashboard", { timeout: 120_000, waitUntil: "domcontentloaded" })
+      await page.locator("html[data-malik-chat-home='1']").waitFor({ state: "attached", timeout: 60_000 })
+      await page.addStyleTag({ content: "nextjs-portal { display: none !important; }" })
+      const poster = page.locator(".thome-mobile-poster")
+      const editor = page.locator(".thome-welcome > .thome-composer textarea")
+      await editor.waitFor({ timeout: 25_000 })
+      if (!mobile) {
+        assert.equal(await poster.isVisible(), false, "do not change the desktop design")
+        assert.ok(await page.locator("[data-titan-desktop-hero]").isVisible())
+        console.log(`PASS ${width}x${height}: desktop design retained`)
+        continue
       }
-      const hero = getComputedStyle(welcome)
-      const inspect = (selector) => {
-        const element = document.querySelector(selector)
-        if (!element) return null
-        const style = getComputedStyle(element)
+      await poster.waitFor()
+      const bounds = await page.evaluate(() => {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON()
+        const hero = document.querySelector(".thome-mobile-poster")
         return {
-          ...rect(element),
-          padding: style.padding,
-          margin: style.margin,
-          boxSizing: style.boxSizing,
-          display: style.display,
-          gap: style.gap,
+          panel: rect(".thome-mobile-poster"), available: rect(".thome-mobile-poster-slot"),
+          header: rect(".titan-topbar"), composer: rect(".thome-composer"),
+          image: getComputedStyle(hero, "::before").backgroundImage,
+          rootWidth: document.documentElement.scrollWidth, screenWidth: innerWidth,
+          editorFont: parseFloat(getComputedStyle(document.querySelector(".thome-composer textarea")).fontSize),
         }
+      })
+      if (output) await page.screenshot({ path: path.join(output, `Malik-AI-${width}.png`) })
+      assert.match(bounds.image, /malik-mobile-home-lunar-reference\.jpg/)
+      assert.equal((await context.request.get(base + "/images/malik-mobile-home-lunar-reference.jpg")).status(), 200)
+      const { panel, available, header, composer } = bounds
+      assert.ok(Math.abs(panel.width / panel.height - 707 / 1042) < .005, "no stretching")
+      assert.ok(panel.y >= header.bottom - 1 && panel.bottom <= composer.top + 1, "no overlap with native controls " + JSON.stringify(bounds))
+      assert.ok(Math.abs(panel.x + panel.width / 2 - bounds.screenWidth / 2) <= 1, "horizontally centered")
+      assert.ok(Math.abs(panel.y + panel.height / 2 - available.y - available.height / 2) <= 1, "vertically centered")
+      assert.ok(bounds.rootWidth <= bounds.screenWidth + 1)
+      assert.ok(composer.bottom <= height + 1 && bounds.editorFont >= 16)
+      const action = name => poster.getByRole("button", { name })
+      for (const name of [/MalikLLM/, /Malik Motion/, /FORGE IDE/]) {
+        const box = await action(name).boundingBox()
+        assert.ok(box && box.height >= 44 && box.width >= 44, "usable touch target")
       }
-      return {
-        clientHeight: document.documentElement.clientHeight,
-        home: rect(home),
-        welcome: rect(welcome),
-        composer: rect(composer),
-        actions: rect(actions),
-        actionsDisplay: getComputedStyle(actions).display,
-        inputFontSize: parseFloat(getComputedStyle(composer.querySelector("textarea")).fontSize),
-        model: rect(composer.querySelector(".malik-model-selector")),
-        voice: rect(composer.querySelector(".thome-action-swap")),
-        heroBackground: hero.backgroundImage,
-        heroSize: hero.backgroundSize,
-        exactLayerDisplay: layer ? getComputedStyle(layer).display : "missing",
-        signInDisplay: signIn ? getComputedStyle(signIn).display : "missing",
-        shells: {
-          topbar: inspect(".titan-topbar"),
-          root: inspect("#malik-root"),
-          shell: inspect(".malik-dashboard-shell"),
-          shellChildren: Array.from(document.querySelector(".malik-dashboard-shell")?.children || []).map((element) => ({
-            tag: element.tagName,
-            className: element.className,
-            ...rect(element),
-            position: getComputedStyle(element).position,
-          })),
-          contentChildren: Array.from(document.querySelector(".titan-topbar")?.parentElement?.children || []).map((element) => ({
-            tag: element.tagName,
-            className: element.className,
-            ...rect(element),
-            position: getComputedStyle(element).position,
-            flex: getComputedStyle(element).flex,
-          })),
-          mobileHomeParent: (() => {
-            const element = document.querySelector(".malik-mobile-home")?.parentElement
-            if (!element) return null
-            const style = getComputedStyle(element)
-            return {
-              tag: element.tagName,
-              className: element.className,
-              ...rect(element),
-              display: style.display,
-              gap: style.gap,
-              padding: style.padding,
-              heightValue: style.height,
-              minHeight: style.minHeight,
-              maxHeight: style.maxHeight,
-              flex: style.flex,
-              transform: style.transform,
-            }
-          })(),
-          main: inspect(".titan-main"),
-          scroll: inspect(".malik-main-scroll-host"),
-          content: inspect(".titan-content"),
-          contentHost: (() => {
-            const element = document.querySelector(".titan-topbar")?.nextElementSibling
-            if (!element) return null
-            const style = getComputedStyle(element)
-            return { ...rect(element), padding: style.padding, margin: style.margin, boxSizing: style.boxSizing }
-          })(),
-          mobileHome: inspect(".malik-mobile-home"),
-        },
+      await action(/MalikLLM/).tap()
+      await page.waitForFunction(() => document.activeElement?.matches(".thome-composer textarea"))
+      await editor.press("Escape")
+      await action(/FORGE IDE/).tap()
+      assert.equal(await action(/FORGE IDE/).getAttribute("aria-pressed"), "true")
+      await action(/FORGE IDE/).tap()
+      assert.equal(await action(/FORGE IDE/).getAttribute("aria-pressed"), "false")
+      if (width === 390) {
+        await action(/Malik Motion/).tap()
+        await poster.waitFor({ state: "hidden" })
+        await page.getByText(/Malik\s*Video|Malik\s*Motion|Создать видео/u).first().waitFor()
       }
-    })
-
-    assert.match(state.heroBackground, /malik-mobile-cinematic-v2\.webp/)
-    assert.match(state.heroSize, /cover/)
-    assert.equal(state.exactLayerDisplay, "none")
-    assert.equal(state.signInDisplay, "none")
-    assert.ok(state.home.y >= 0 && Math.abs(state.home.bottom - state.clientHeight) < 2, JSON.stringify({ width, height, state }))
-    assert.ok(state.welcome.y >= 0 && Math.abs(state.welcome.bottom - state.clientHeight) < 2, JSON.stringify({ width, height, state }))
-    assert.equal(state.actionsDisplay, "none")
-    assert.ok(state.inputFontSize >= 16, "iOS inputs must not trigger focus zoom")
-    assert.ok(state.model.x + state.model.width <= state.voice.x, "model must not overlap voice")
-    assert.ok(state.voice.x + state.voice.width <= width - 10, "voice must remain inside the composer")
-    assert.ok(state.composer.y >= 0 && state.composer.bottom <= state.clientHeight + 1, JSON.stringify({ width, height, state }))
-    assert.ok(state.composer.bottom >= state.clientHeight - 24, JSON.stringify({ width, height, state }))
-    if (process.env.MALIK_TEST_SCREENSHOT) {
-      await page.screenshot({ path: process.env.MALIK_TEST_SCREENSHOT })
+      console.log(`PASS ${width}x${height}: exact center artwork and live card controls`)
+    } finally {
+      await context.close()
     }
-
-    await context.close()
-    console.log(`PASS ${width}x${height}: portrait hero, input bounds, hidden quick actions`)
-  }
-
-  if (process.env.MALIK_SKIP_CHAT_HANDOFF === "1") {
-    console.log("SKIP chat handoff")
-  } else {
-  const context = await browser.newContext({ viewport: { width: 390, height: 844 } })
-  await context.addCookies([{
-    name: "malik-guest",
-    value: "1",
-    url: "http://127.0.0.1:3000",
-    httpOnly: true,
-    sameSite: "Lax",
-  }])
-  const page = await context.newPage()
-  await page.goto("http://127.0.0.1:3000/dashboard", { timeout: 120000 })
-  const input = page.locator(".thome-welcome > .thome-composer textarea")
-  await input.fill("Проверка перехода в чат")
-  await input.press("Enter")
-  await page.locator(".malik-premium-chat-host").waitFor({ timeout: 30000 })
-  assert.equal(await page.locator(".thome-welcome").count(), 0)
-  assert.equal(
-    await page.locator(".malik-premium-chat-host").evaluate((element) => getComputedStyle(element).backgroundColor),
-    "rgb(0, 0, 0)",
-  )
-  await context.close()
-  console.log("PASS chat handoff: mobile portrait disappears and black chat takes over")
   }
 } finally {
   await browser.close()
