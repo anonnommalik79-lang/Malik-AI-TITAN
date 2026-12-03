@@ -150,6 +150,61 @@ await check("retry restores the original SHA saved before any file read", async 
   const recovered = await done(resumedId); assert.equal(recovered.status, "completed")
   assert.equal(calls.find(call => call.type === "github" && call.input.action === "snapshot").input.ref, commit)
 })
+await check("direct retry resumes once without a prior GET, even across a stale concurrent read", async () => {
+  const saved = structuredClone(await store.getFlow(owner.userId, success.id))
+  const task = saved.tasks.find(task => task.type === "github.work")
+  task.status = "running"; task.finishedAt = undefined; task.artifactIds = []
+  saved.status = "running"; saved.finishedAt = undefined
+  await store.saveFlow(owner.userId, saved)
+
+  let flowReads = 0
+  let releaseStaleRead, sawStaleRead
+  const staleReadGate = new Promise(resolve => { releaseStaleRead = resolve })
+  const staleReadStarted = new Promise(resolve => { sawStaleRead = resolve })
+  store.configureOsBackend({
+    ...backend,
+    async read(key) {
+      const value = await backend.read(key)
+      if (key.endsWith(`/flows/${saved.id}.json`) && ++flowReads === 2) {
+        sawStaleRead()
+        await staleReadGate
+      }
+      return value
+    },
+  })
+  const retryRoute = load("app/api/os/flows/[id]/retry/route.ts").POST
+  const postRetry = (body = "{}") => retryRoute(new Request("http://qa.invalid/retry", { method: "POST", body }), { params: Promise.resolve({ id: saved.id }) })
+  calls = []; decisions = [finish]
+  try {
+    for (const [body, status] of [["{", 400], ['{"taskId":"bad!"}', 400], ['{"taskID":"step-123"}', 400], ["null", 400], ["x".repeat(4097), 413]]) {
+      assert.equal((await postRetry(body)).status, status, "invalid scope must not broaden to retry-all")
+      assert.equal(executor.isFlowRunning(saved.id), false)
+      assert.equal(calls.length, 0)
+    }
+    const first = postRetry(), concurrent = postRetry()
+    try {
+      await Promise.race([staleReadStarted, new Promise((_, reject) => {
+        const timer = setTimeout(() => reject(new Error("stale backend read did not start")), 4_000)
+        timer.unref()
+      })])
+      const response = await first
+      assert.equal(response.status, 200, await response.text())
+      assert.ok(executor.isFlowRunning(saved.id) || calls.length, "retry must actually start work")
+      assert.equal((await done(saved.id)).status, "completed")
+    } finally { releaseStaleRead() }
+    assert.equal((await concurrent).status, 200)
+    assert.equal((await done(saved.id)).status, "completed")
+    assert.equal(calls.find(call => call.type === "github" && call.input.action === "snapshot").input.ref, commit)
+    assert.equal(calls.filter(call => call.type === "github" && call.input.action === "file").length, 0)
+    assert.equal(calls.filter(call => call.type === "model").length, 1)
+    const before = calls.length
+    assert.equal((await postRetry()).status, 200)
+    assert.equal(calls.length, before, "completed work must not run again")
+  } finally {
+    releaseStaleRead()
+    store.configureOsBackend(backend)
+  }
+})
 await check("corrupt checkpoint fails closed before sending data to GitHub or a model", async () => {
   hold = true; const id = await start(); await new Promise(r => setTimeout(r, 30)); await executor.cancelFlow(owner.userId, id)
   const cancelled = await done(id); hold = false

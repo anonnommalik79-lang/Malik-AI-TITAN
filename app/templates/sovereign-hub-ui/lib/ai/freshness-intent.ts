@@ -1,4 +1,4 @@
-import { normalizeColloquial } from "./colloquial"
+import { isUnderstandingCheck, normalizeColloquial } from "./colloquial"
 import { lastOccurrenceRequest, type LastOccurrence } from "./last-occurrence"
 import { asksUpcomingEvent } from "../live-intelligence/upcoming-events"
 import { asksLatestMatch } from "../live-intelligence/match-evidence"
@@ -146,6 +146,7 @@ export function classifyFreshness(prompt: string, now = new Date(), requestedZon
   }
   if (!text) return result("STATIC", false, "empty")
   if (NO_WEB.test(text)) return result("UNCERTAIN", false, "user-opt-out")
+  if (isUnderstandingCheck(text)) return result("STATIC", false, "conversation-check")
   const lastOccurrence = lastOccurrenceRequest(text)
   if (lastOccurrence) return { ...base, category: "CURRENT", needsSearch: true, reason: "last-completed-occurrence", ttlMs: 300_000, lastOccurrence }
   if (asksUpcomingEvent(text)) return { ...base, category: "CURRENT", needsSearch: true, reason: "upcoming-event", ttlMs: 300_000, upcoming: true }

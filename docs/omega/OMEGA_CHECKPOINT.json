@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "base": "47457678937566a43fe359a00d14b79362bbdcf1",
+  "activeStages": [
+    1,
+    2,
+    3,
+    5,
+    6,
+    7,
+    17,
+    18
+  ],
+  "stages": {
+    "1": "IN_PROGRESS",
+    "2": "TESTING",
+    "3": "TESTING",
+    "4": "NOT_STARTED",
+    "5": "IN_PROGRESS",
+    "6": "TESTING",
+    "7": "IN_PROGRESS",
+    "8": "NOT_STARTED",
+    "9": "NOT_STARTED",
+    "10": "NOT_STARTED",
+    "11": "NOT_STARTED",
+    "12": "NOT_STARTED",
+    "13": "NOT_STARTED",
+    "14": "NOT_STARTED",
+    "15": "NOT_STARTED",
+    "16": "NOT_STARTED",
+    "17": "TESTING",
+    "18": "IN_PROGRESS",
+    "19": "NOT_STARTED",
+    "20": "BLOCKED"
+  },
+  "nextActions": [
+    "Follow exact GitHub Actions for the current Project OMEGA PR and verify merge if clean.",
+    "Trace current file intake and choose a reproducible integrity or format defect.",
+    "Continue production gates only with an isolated Flash/MAX test account and explicit deployment authorization."
+  ],
+  "publication": {
+    "mergeVerified": false,
+    "renderStarted": false,
+    "liveFlashPassed": false,
+    "liveMaxPassed": false
+  },
+  "localEvidence": {
+    "dialogueContinuity": {
+      "baseline": [
+        81,
+        88
+      ],
+      "candidate": [
+        88,
+        88
+      ]
+    },
+    "visualAdmission": {
+      "negative": 26,
+      "positive": 9
+    },
+    "workRuntime": {
+      "passed": 16,
+      "total": 16
+    },
+    "providerMode": "offline-fixtures"
+  }
+}

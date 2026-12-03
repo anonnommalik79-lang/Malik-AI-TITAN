@@ -322,6 +322,9 @@ export async function getFlow(ownerId: string, flowId: string): Promise<OsFlow |
   const cached = state.flows.get(flowId)
   if (cached) return cached
   const stored = await (await backend()).read<OsFlow>(key(ownerId, "flows", flowId))
+  // A concurrent retry may have loaded and updated this flow while the read waited.
+  const raced = state.flows.get(flowId)
+  if (raced) return raced
   if (!stored || stored.ownerId !== ownerKey(ownerId)) return null
   state.flows.set(flowId, stored)
   return stored

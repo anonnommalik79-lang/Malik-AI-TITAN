@@ -26,6 +26,12 @@ export function normalizeColloquial(input: string): string {
   return text.replace(/^(?:\s*(?:а|и|ну|так|ок|окей|да)(?:[\s,]+|$))+/iu, "").replace(/\s+/gu, " ").trim()
 }
 
+/** Closed utterances only; a trailing task must keep its own intent. */
+export function isUnderstandingCheck(prompt: string): boolean {
+  const text = normalizeColloquial(prompt)
+  return /^(?:(?:теперь\s+)?(?:ты\s+)?(?:понял(?:а|и)?|понимаешь)(?:\s+теперь)?|(?:енді\s+)?(?:түсіндің|түсіндіңіз)(?:\s+(?:бе|ба))?|(?:now[,\s]+)?(?:do|did)\s+you\s+(?:understand|(?:get|got)\s+it)(?:\s+now)?)[?!.…\s]*$/iu.test(text)
+}
+
 export function isNumberReaction(prompt: string): boolean {
   return /^(?:по[чя]|почему)\s+(?:(?:так|очень)\s+)?(?:мало|много)[\s?!.]*$/iu.test(prompt.trim())
 }

@@ -34,6 +34,29 @@ function check(name, fn) {
 
 const history = (...questions) => questions.flatMap((content) => [{ role: "user", content }, { role: "assistant", content: "…" }])
 
+check("a conversational understanding check keeps the subject, not the earlier tool", () => {
+  const earlier = history("Найди в интернете, как устроены GPT Dots", "Переведи описание и сохрани в PDF")
+  for (const prompt of ["Теперь понял?", "Ну, теперь ты поняла?", "Did you get it now?", "Енді түсіндің бе?"]) {
+    const plan = planIntelligenceTurn({ prompt, messages: earlier })
+    const { focus, freshness } = planIntelligenceEvidence({ prompt, messages: earlier, domain: plan.domain })
+    assert.equal(focus.followUp, true, prompt)
+    assert.equal(focus.anchor, earlier[2].content, prompt)
+    assert.equal(focus.searchText, prompt, prompt)
+    assert.equal(plan.intent.action, "reply", prompt)
+    assert.equal(plan.intent.target, "text", prompt)
+    assert.equal(plan.domain.goal, "converse", prompt)
+    assert.equal(plan.domain.evidence.web, "off", prompt)
+    assert.equal(plan.domain.visuals.mode, "off", prompt)
+    assert.deepEqual(plan.domain.tools, [], prompt)
+    assert.equal(freshness.needsSearch, false, prompt)
+    assert.equal(freshness.publicLookup, undefined, prompt)
+    assert.equal(shouldUseWeb(prompt, { history: earlier, forceResearch: true }), false, prompt)
+    assert.match(conversationFocusInstruction(prompt, focus), /Check of understanding/)
+  }
+  const intentional = planIntelligenceTurn({ prompt: "Теперь понял, переведи это на английский", messages: earlier })
+  assert.notEqual(intentional.domain.goal, "converse")
+})
+
 console.log("\nquestions about someone else are not about Malik AI")
 
 check("«кто создал Tesla?» and «что за компания Kaspi» go to the model", () => {

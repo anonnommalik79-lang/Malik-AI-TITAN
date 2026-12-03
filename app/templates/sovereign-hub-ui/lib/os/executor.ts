@@ -235,8 +235,9 @@ export async function cancelFlow(ownerId: string, flowId: string) {
  * tasks that were cancelled because of it.
  */
 export async function retryFlow(ownerId: string, flowId: string, owner: OwnerContext, deps: ToolDeps, taskId?: string) {
-  const flow = await getFlow(ownerId, flowId)
-  if (!flow) return null
+  const saved = await getFlow(ownerId, flowId)
+  if (!saved) return null
+  const flow = await recoverInterrupted(ownerId, saved)
   if (isFlowRunning(flow.id) && !taskId) return flow
   const targets = new Set(
     flow.tasks

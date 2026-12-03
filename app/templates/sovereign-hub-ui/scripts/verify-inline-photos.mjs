@@ -33,6 +33,24 @@ const fence = (kind, block) => "```" + kind + "\n" + JSON.stringify({ version: 1
 const photo = (name, query) => fence("malik-photos", { subjects: [{ name, query, kind: "entity", layout: "landscape" }] })
 const render = (text, question = "Расскажи про Медеу и Шымбулак", citations = []) => renderToStaticMarkup(React.createElement(MalikMarkdown, { text, citations, visualContext: { question, isLatest: true } }))
 const count = (html, text) => html.split(text).length - 1
+const photoPolicy = load(path.join(root, "lib/ai/reference-visual-policy.ts"))
+const presentation = load(path.join(root, "lib/generative-ui/presentation-policy.ts"))
+const unrelatedTimeline = fence("malik-visual", { type: "timeline", title: "Фазовая диаграмма", steps: [{ label: "Плавление", date: "1" }, { label: "Кипение", date: "2" }] })
+const unsuitable = ["Обычный текст. Фазовая диаграмма, скриншот социальной сети.", photo("Фазовая диаграмма", "Phase diagram"), photo("Скриншот социальной сети", "Social media screenshot"), unrelatedTimeline].join("\n\n")
+const conversationalPrompts = ["GPT Dots", "Что такое «GPT Dots»?", "Ты знаешь GPT Dots?", "Теперь понял?", "Ну, теперь ты понял?", "Did you get it now?", "Now, do you understand?", "Енді түсіндің бе?", "ChatGPT Dots деген не?", "What is ChatGPT?", "Расскажи про GitHub", "Клод", "Что такое OpenAI?"]
+for (const previousQuestion of ["", "Расскажи про ChatGPT Dots"]) {
+  for (const question of conversationalPrompts) {
+    const markup = renderToStaticMarkup(React.createElement(MalikMarkdown, { text: unsuitable, allowImages: false, referencePhotos: true, visualContext: { question, previousQuestion, isLatest: true } }))
+    assert.doesNotMatch(markup, /data-malik-reference-topic=|data-malik-answer-visual=/, question)
+    assert.match(markup, /Обычный текст\./)
+    assert.equal(photoPolicy.planReferenceVisuals(question, previousQuestion), null, question)
+    assert.equal(photoPolicy.allowsAnswerPhotoHints(question, false, previousQuestion), false, question)
+  }
+}
+for (const question of ["Теперь покажи фото Медеу", "Покажи скриншот GPT Dots", "Фото фазовой диаграммы воды", "Покажи фото голубого озера", "Теперь понял? Покажи фото Медеу", "Сравни ChatGPT и Claude с диаграммой", "Абай Құнанбайұлы", "Посоветуй, что посмотреть в Алматы", "Что такое Claude Monet?"]) {
+  assert.equal(presentation.visualPhotosAllowed(question), true, question)
+}
+console.log("PASS OMEGA visual admission: 26 conversation fixtures keep text only, with 9 positive visual controls")
 const sources = [{ title: "Медеу: каток", url: "https://example.com/medeu" }, { title: "Шымбулак: канатная дорога", url: "https://example.com/shymbulak" }]
 const mixed = ["### Медеу: каток", photo("Медеу", "Medeu"), "Первый абзац катка [1].", "Второй абзац катка.", "### Шымбулак: курорт", "Первый абзац курорта [2].", photo("Шымбулак", "Shymbulak"), "Второй абзац курорта."].join("\n\n")
 const html = render(mixed, undefined, sources)
