@@ -5,6 +5,7 @@ import { createServer } from "node:http"
 import { mkdir } from "node:fs/promises"
 import { createRequire } from "node:module"
 import { resolve } from "node:path"
+import { workTestLoader } from "./work-test-loader.mjs"
 
 const require = createRequire(import.meta.url)
 const app = resolve(import.meta.dirname, "..")
@@ -112,6 +113,26 @@ try {
   assert.equal(await check.isChecked(), true)
   assert.equal(await turn(1).getByRole("checkbox", { name: items[0] }).isChecked(), false)
   assert.deepEqual(await page.evaluate(() => Object.keys(localStorage)), ["malik-visual-v1:ui:msg-a:b0"])
+  const { functionVisualSuffix } = workTestLoader()("lib/generative-ui/function-visual.ts")
+  const plotQuestion = "Построй график y=1/x на [-2; 2]"
+  const explanation = "Функция определена при x ≠ 0."
+  await render([[explanation + functionVisualSuffix(plotQuestion, explanation), plotQuestion, "plot-turn"]])
+  const chart = turn(0).locator("figure.mgu-chart")
+  await chart.waitFor()
+  const curve = chart.locator("path.recharts-line-curve")
+  await curve.waitFor()
+  assert.equal((await curve.getAttribute("d")).match(/M/g).length, 2, "The rendered line must not cross the pole")
+  for (const width of [320, 390, 768, 1440]) {
+    await page.setViewportSize({ width, height: 820 })
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), `graph exceeds ${width}px`)
+  }
+  if (process.env.MVIE_CHECKLIST_QA_OUTPUT) {
+    await page.setViewportSize({ width: 390, height: 820 })
+    await page.mouse.move(0, 0)
+    await page.waitForTimeout(1700) // Capture the finished Recharts entrance animation, not a clipped frame.
+    await chart.screenshot({ path: resolve(process.env.MVIE_CHECKLIST_QA_OUTPUT, "mvie-function-real-gap.png") })
+  }
+  console.log("PASS real chat Markdown → computed 1/x graph; DOM path has two branches and a gap across zero")
   assert.deepEqual(browserErrors, [])
   console.log("PASS real chat Markdown → checklist; reactive sibling; keyboard and full-row touch; restore and isolation; unsupported controls unchanged; 320/375/390/430/768/1440")
 } finally {
