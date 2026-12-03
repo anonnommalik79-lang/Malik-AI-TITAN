@@ -14,6 +14,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import path from "node:path"
+import sharp from "sharp"
 import { createRequire } from "node:module"
 
 const require = createRequire(import.meta.url)
@@ -63,6 +64,16 @@ function installFakeStream() {
     qa.requests += 1
     qa.lastRequest = JSON.parse(String(init.body || "{}"))
     const plan = qa.queue.shift() || { chunks: ["Ответ."] }
+    let flashAttachments
+    if (plan.screenshot) {
+      const file = qa.lastRequest.attachments?.find(item => item.name?.startsWith("qa-screenshot"))
+      if (!file?.id) return Promise.reject(new Error("Missing original screenshot attachment ID"))
+      const fence = String.fromCharCode(96).repeat(3)
+      const mark = { label: "Settings", box: [.1, .15, .4, .12] }
+      plan.chunks.push("\n\n" + fence + "malik-screenshot\n" +
+        JSON.stringify({ version: 1, attachmentId: file.id, marks: [mark] }) + "\n" + fence)
+      flashAttachments = [{ id: file.id, name: file.name, kind: "image", mime: file.mime, size: file.size, url: "/api/chat/flash-image/qa-fixture" }]
+    }
     const signal = init.signal
     const encoder = new TextEncoder()
     const traceId = `qa-${qa.requests}`
@@ -98,7 +109,7 @@ function installFakeStream() {
           }
           if (plan.cut) { controller.close(); return }
           const endedAt = Date.now()
-          send("done", { type: "done", tookMs: endedAt - startedAt, ...(plan.sources?.length ? { sources: plan.sources, usedWeb: true } : {}), execution: { version: 1, id: traceId, startedAt, endedAt, state: "completed", steps: [{ ...step(1, "Обработка запроса", "completed"), endedAt }, step(2, "Ответ поступает в чат", "completed")] } })
+          send("done", { type: "done", ...(flashAttachments ? { flashAttachments } : {}), tookMs: endedAt - startedAt, ...(plan.sources?.length ? { sources: plan.sources, usedWeb: true } : {}), execution: { version: 1, id: traceId, startedAt, endedAt, state: "completed", steps: [{ ...step(1, "Обработка запроса", "completed"), endedAt }, step(2, "Ответ поступает в чат", "completed")] } })
           controller.close()
         } catch (error) {
           qa.aborted += 1
@@ -563,6 +574,39 @@ for (const width of WIDTHS) {
     await assistant(page).getByText(/Восстановленное завершение/u).waitFor()
     assert.deepEqual(await page.evaluate(() => [window.__qa.requests, window.__qa.recoveryReads]), [1, 1])
     assert.equal(await page.locator('[data-malik-message="assistant"]').count(), 1)
+  })
+
+  await check("MVIE screenshot marks survive zoom and chat reload", width, async (page) => {
+    await send(page, "Привет", { chunks: ["Привет."] })
+    await assistant(page).getByText("Привет.", { exact: true }).waitFor()
+    await waitIdle(page)
+    const screenshot = await sharp(Buffer.from('<svg width="400" height="600" xmlns="http://www.w3.org/2000/svg"><rect width="400" height="600" fill="white"/><rect x="40" y="90" width="160" height="72" fill="navy"/><text x="55" y="128" fill="white">Settings</text></svg>')).png().toBuffer()
+    await page.route("**/api/chat/flash-image/qa-fixture", route => route.fulfill({ contentType: "image/png", body: screenshot }))
+    await page.locator('input[type="file"][multiple]').last().setInputFiles({ name: "qa-screenshot.png", mimeType: "image/png", buffer: screenshot })
+    await page.locator(".malik-composer-attachment-preview img").waitFor()
+    await send(page, "Куда здесь жать?", { chunks: ["Нажмите Settings."], screenshot: true })
+    await assistant(page).getByText("Нажмите Settings.", { exact: true }).waitFor()
+    const figure = assistant(page).locator("[data-malik-screenshot-tutorial]")
+    const mark = figure.locator('[data-malik-screenshot-box="1"]')
+    const assertAligned = async () => {
+      const box = await mark.boundingBox(), image = await figure.locator("img").boundingBox()
+      assert.ok(box && image)
+      assert.ok(Math.abs(box.x - image.x - .1 * image.width) < 1)
+      assert.ok(Math.abs(box.y - image.y - .15 * image.height) < 1)
+    }
+    await mark.waitFor()
+    await assertAligned()
+    await figure.getByRole("button", { name: "Увеличить", exact: true }).click()
+    await figure.getByRole("button", { name: "Уменьшить", exact: true }).waitFor()
+    await assertAligned()
+    await waitIdle(page)
+    await page.reload({ waitUntil: "domcontentloaded" })
+    await mark.waitFor({ timeout: 20000 })
+    await assertAligned()
+    assert.equal(await figure.getByRole("button", { name: "1. Settings", exact: true }).count(), 1)
+    assert.equal(await page.evaluate(() => window.__qa.requests), 0, "reload must not resubmit the question")
+    assert.doesNotMatch(await assistant(page).innerText(), /malik-screenshot|attachmentId/)
+    await shot(page, `screenshot-reload-${width}`)
   })
 
   await check("Olympus: file selection submits the actual attachment", width, async (page) => {
