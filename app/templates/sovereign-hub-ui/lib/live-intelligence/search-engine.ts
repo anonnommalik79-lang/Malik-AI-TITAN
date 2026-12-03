@@ -1,6 +1,7 @@
 import type { MalikWebSource } from "../ai/web-research-types"
 import { classifyFreshness, publicSearchText, type FreshnessMode, type FreshnessIntent } from "../ai/freshness-intent"
 import { assessSources, currentEvidenceAvailable, currentNewsSources, isSocialEvidenceSource } from "./evidence"
+import { hasPublicLookupLead } from "./public-lookup-evidence"
 
 export type LiveSearchProvider = { name: string; timeoutMs?: number; run: (query: string, limit: number, signal: AbortSignal, intent: FreshnessIntent) => Promise<MalikWebSource[]> }
 export type SearchAttempt = { provider: string; outcome: "success" | "empty" | "failed" | "circuit-open"; ms: number }
@@ -79,7 +80,8 @@ export async function runLiveSearch(input: {
     const seeksThisYear = intent.lastOccurrence && query.split(/\s+/u).includes(year)
     const hasSearchLead = (sources: MalikWebSource[]) => intent.lastOccurrence
       ? sources.some(source => !isSocialEvidenceSource(source) && source.occurrence && (!seeksThisYear || source.occurrence.end.startsWith(year)))
-      : currentEvidenceAvailable(sources, intent) && (!input.isUsefulLead || input.isUsefulLead(sources))
+      : intent.publicLookup ? hasPublicLookupLead(intent.publicLookup, sources)
+        : currentEvidenceAvailable(sources, intent) && (!input.isUsefulLead || input.isUsefulLead(sources))
     result.queries++; input.onQuery?.(query)
     // Bucket/window prevents yesterday's cache from crossing local midnight.
     const key = JSON.stringify([query, input.mode || "fast", intent.category, intent.localDate, intent.window?.label, intent.lastOccurrence?.subject, input.providers.map((p) => p.name)])
@@ -134,7 +136,7 @@ export async function runLiveSearch(input: {
         result.attempts.push({ provider: provider.name, outcome: "failed", ms: clock() - before })
       } finally { release?.() }
     }
-    if (confirmed.length) memo.set(key, take(confirmed), clock(), intent.ttlMs)
+    if (confirmed.length && intent.ttlMs > 0) memo.set(key, take(confirmed), clock(), intent.ttlMs)
     result.sources.push(...confirmed)
     if (fastRetry && confirmed.length && !input.collectAcrossQueries) break
   }

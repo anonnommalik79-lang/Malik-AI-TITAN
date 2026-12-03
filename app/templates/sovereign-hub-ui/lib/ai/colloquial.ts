@@ -26,6 +26,10 @@ export function normalizeColloquial(input: string): string {
   return text.replace(/^(?:\s*(?:а|и|ну|так|ок|окей|да)(?:[\s,]+|$))+/iu, "").replace(/\s+/gu, " ").trim()
 }
 
+export function isNumberReaction(prompt: string): boolean {
+  return /^(?:по[чя]|почему)\s+(?:(?:так|очень)\s+)?(?:мало|много)[\s?!.]*$/iu.test(prompt.trim())
+}
+
 // The words around a subject in a question; they are never part of a name.
 const QUESTION_WORDS = /(?<!\p{L})(?:сейчас|сегодня|щас|га|же|ли|вообще|сколько|оценива\p{L}*|оценк[аиуе]|стоит|стоят|стоимост\p{L}*|капитализац\p{L}*|чем|занима\p{L}*|находится|расположен\p{L}*|где|когда|какая|какой|какое|какие|каков\p{L}*|кто|что|это|такое|такой|такая|компани\p{L}*|стартап\p{L}*|про|о|об|в|на|у)(?!\p{L})/giu
 

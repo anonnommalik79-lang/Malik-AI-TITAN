@@ -3,6 +3,7 @@ import { lastOccurrenceRequest, type LastOccurrence } from "./last-occurrence"
 import { asksUpcomingEvent } from "../live-intelligence/upcoming-events"
 import { asksLatestMatch } from "../live-intelligence/match-evidence"
 import { asksLatestRelease } from "../live-intelligence/release-catalog"
+import { publicLookupRequest, type PublicLookup } from "./public-lookup"
 
 export type FreshnessCategory = "STATIC" | "CURRENT" | "MIXED" | "LIVE" | "UNCERTAIN"
 export type FreshnessMode = "fast" | "deep" | "max"
@@ -22,6 +23,7 @@ export type FreshnessIntent = {
   news?: boolean
   lastOccurrence?: LastOccurrence
   upcoming?: boolean
+  publicLookup?: PublicLookup
 }
 
 export const NO_WEB = /(?:не\s+(?:ищи|гугли|загугливай)|без\s+(?:(?:веб|интернет)[- ]поиска|поиска|интернета|гугла)|do\s+not\s+(?:search|browse)|don['’]t\s+(?:search|browse)|without\s+(?:web|search|internet|browsing)|интернетсіз|іздеме|іздеудің\s+қажеті\s+жоқ)/iu
@@ -146,13 +148,17 @@ export function classifyFreshness(prompt: string, now = new Date(), requestedZon
   const lastOccurrence = lastOccurrenceRequest(text)
   if (lastOccurrence) return { ...base, category: "CURRENT", needsSearch: true, reason: "last-completed-occurrence", ttlMs: 300_000, lastOccurrence }
   if (asksUpcomingEvent(text)) return { ...base, category: "CURRENT", needsSearch: true, reason: "upcoming-event", ttlMs: 300_000, upcoming: true }
-  if (ASK_WEB.test(text)) return result(historical ? "STATIC" : LIVE_WORDS.test(text) ? "LIVE" : "UNCERTAIN", true, "explicit-search")
+  const publicLookup = !historical && publicLookupRequest(text)
+  if (!publicLookup && ASK_WEB.test(text)) return result(historical ? "STATIC" : LIVE_WORDS.test(text) ? "LIVE" : "UNCERTAIN", true, "explicit-search")
   if (ASK_PRIMARY_DOCS.test(text)) return result(historical ? "STATIC" : "MIXED", true, "explicit-primary-evidence")
   if (/^(?:переведи|перевод|translate\b|аудар)/iu.test(text)) return result("STATIC", false, "translation")
   if (CREATIVE.test(text) && !/(?:новост|источник|research|sources|news|жаңалық)/iu.test(text)) return result("STATIC", false, "creative")
   if (SELF_CONTAINED.test(text) && !VOLATILE.test(text) && !/(?:актуальн|current|latest|соңғы|қазіргі)/iu.test(text)) return result("STATIC", false, "self-contained")
   if (historical) return result("STATIC", false, "historical")
   if (BUILD.test(text) && !BUILD_NEEDS_WEB.test(text)) return result("STATIC", false, "build-task")
+  if (publicLookup && (publicLookup.kind === "person" || !BASIC.test(text))) {
+    return { ...base, category: "CURRENT", needsSearch: true, reason: "public-lookup", ttlMs: 0, publicLookup }
+  }
   if ((TIME_WORDS.test(text) || LIVE_WORDS.test(text)) && DEMOGRAPHIC_SUBJECT.test(text) && DEMOGRAPHIC_QUANTITY.test(text) && !isNewsRequest(text)) return result("CURRENT", true, "demographic-statistic")
   if (asksLatestMatch(text)) return result("CURRENT", true, "latest-match")
   if (LIFE_STATUS.test(text) && !PRIVATE_LIFE.test(text) && !/^(?:что такое|что означает|почему люди|what is|what does|why do people)/iu.test(text)) return result("CURRENT", true, "life-status")
