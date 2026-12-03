@@ -7,6 +7,7 @@ import {
   CreditCard,
   FolderKanban,
   Languages,
+  Layers,
   LibraryBig,
   LogIn,
   LogOut,
@@ -195,6 +196,14 @@ function TitanTopBarInner({
 
   return (
     <header className="titan-topbar" data-workspace-switcher={Boolean(onWorkspaceModeChange) || undefined}>
+      <style>{`html body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .malik-workspace-switch > .titan-home-nav-extra {display:none !important;}
+@media(min-width:1200px){
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] > .malik-workspace-switch {width:530px !important;max-width:calc(100% - 220px) !important;border:1px solid #ffffff45 !important;border-radius:999px !important;background:#101114cc !important;height:44px !important;box-shadow:inset 0 0 10px #ffffff12 !important;gap:4px !important;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .malik-workspace-switch > button {height:34px !important;border-radius:999px !important;font-size:13px !important;gap:6px !important;font-weight:500 !important;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .malik-workspace-switch > .titan-home-nav-extra {display:flex !important;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .malik-workspace-switch > button.is-active {box-shadow:0 0 10px #ffffff60 !important;}
+ html[data-malik-chat-home="1"] body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data-workspace-switcher] .malik-workspace-switch > button:not(.is-active):hover {background:#ffffff18 !important;}
+}`}</style>
       <button type="button" onClick={onMenuClick} aria-label="Меню" className="titan-icon-btn lg:hidden">
         <Menu className="h-6 w-6" />
       </button>
@@ -209,6 +218,9 @@ function TitanTopBarInner({
           onClick={() => { closeAll(); onWorkspaceModeChange(mode) }}
           className={workspaceMode === mode ? "is-active" : undefined}
         >{mode === "chat" ? "Чат" : "Работа"}</button>)}
+        <button type="button" className="titan-home-nav-extra" onClick={() => goView("photo-generation")}><Layers size={15} aria-hidden="true"/>Студия</button>
+        <button type="button" className="titan-home-nav-extra" onClick={() => goView("command-center")}><Zap size={15} aria-hidden="true"/>Агенты</button>
+        <button type="button" className="titan-home-nav-extra" onClick={() => goView("projects")}><FolderKanban size={15} aria-hidden="true"/>Проекты</button>
       </div> : null}
       <nav aria-label="Разделы" className="titan-tabs" data-workspace-nav={Boolean(onWorkspaceModeChange) || undefined}>
         {TABS.map((tab) => {
