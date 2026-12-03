@@ -133,6 +133,18 @@ try {
     await chart.screenshot({ path: resolve(process.env.MVIE_CHECKLIST_QA_OUTPUT, "mvie-function-real-gap.png") })
   }
   console.log("PASS real chat Markdown → computed 1/x graph; DOM path has two branches and a gap across zero")
+  const d1 = { type: "text", id: "position:text:1", text: "Первый блок" }
+  const d2 = { type: "text", id: "position:text:1", text: "Второй блок" }
+  const duplicate = raw({ v: 1, blocks: [d1, d2] })
+  await render([[duplicate, "Визуальное объяснение", "duplicate-turn"]])
+  await turn(0).getByText("Второй блок", { exact: true }).waitFor()
+  assert.equal(await turn(0).getByText("Первый блок", { exact: true }).count(), 1)
+  const replacements = raw({ v: 1, blocks: [d1, { ...d2, text: "Уточнённый второй блок" }] })
+  await render([[replacements, "Визуальное объяснение", "duplicate-turn"]])
+  await turn(0).getByText("Уточнённый второй блок", { exact: true }).waitFor()
+  assert.equal(await turn(0).getByText("Второй блок", { exact: true }).count(), 0)
+  assert.equal(await turn(0).getByText("Первый блок", { exact: true }).count(), 1)
+  console.log("PASS repeated model IDs cannot alias adjacent rendered blocks")
   assert.deepEqual(browserErrors, [])
   console.log("PASS real chat Markdown → checklist; reactive sibling; keyboard and full-row touch; restore and isolation; unsupported controls unchanged; 320/375/390/430/768/1440")
 } finally {
