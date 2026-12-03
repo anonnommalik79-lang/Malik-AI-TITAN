@@ -245,7 +245,7 @@ export async function fetchRecoverableChat(input: RequestInfo | URL, init: Reque
               const { value, done } = read
               // Heartbeats, statuses and steps all prove the server is working.
               if (value?.length) lastByteAt = Date.now()
-              for (const block of decoder.push(value, done)) { consume(block); if (terminal) break }
+              for (const block of decoder.frames(value, done)) { consume(block); if (terminal) break }
               if (done) break
             }
             // A stream that ends without `done` or `error` was cut on the way.

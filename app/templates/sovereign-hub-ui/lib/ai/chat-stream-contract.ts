@@ -82,40 +82,66 @@ export class ChatSseDecoder {
     this.pending += chunk
   }
 
-  push(bytes?: Uint8Array, done = false): string[] {
-    let chunk = (this.cr ? "\r" : "") + this.decoder.decode(bytes, { stream: !done })
-    this.cr = !done && chunk.endsWith("\r")
-    if (this.cr) chunk = chunk.slice(0, -1)
-    chunk = chunk.replace(/\r\n?/g, "\n")
+  private frameText(text: string): string | undefined {
+    if (!text) return
+    if (this.trailingNewline && text === "\n") {
+      const frame = this.pending.slice(0, -1)
+      this.pending = ""
+      this.trailingNewline = false
+      return frame
+    }
+    this.append(text, true)
+    this.trailingNewline = text.endsWith("\n")
+  }
 
-    // Scan only newly decoded text. Re-splitting the entire unfinished
-    // frame after every small packet made a single long answer quadratic.
-    const frames: string[] = []
-    let start = 0
-    if (this.trailingNewline && chunk.startsWith("\n")) {
-      frames.push(this.pending.slice(0, -1))
-      this.pending = ""
-      this.trailingNewline = false
-      start = 1
-    }
-    for (let boundary = chunk.indexOf("\n\n", start); boundary >= 0; boundary = chunk.indexOf("\n\n", start)) {
-      this.append(chunk.slice(start, boundary))
-      frames.push(this.pending)
-      this.pending = ""
-      this.trailingNewline = false
-      start = boundary + 2
-    }
-    if (start < chunk.length) {
-      this.append(chunk.slice(start), !done)
-      this.trailingNewline = chunk.endsWith("\n")
+  /**
+   * Read complete frames before decoding any later, possibly broken line.
+   * TCP may coalesce independent events into one read: a bad tail must
+   * not discard a valid answer prefix merely because both bytes arrived
+   * in the same packet. Invalid UTF-8 still stops the stream immediately.
+   */
+  *frames(bytes?: Uint8Array, done = false): Generator<string> {
+    if (bytes?.length) {
+      let start = 0
+      for (let end = 0; end < bytes.length; end++) {
+        const ending = bytes[end]
+        if (ending !== 10 && ending !== 13) continue
+        // A preceding CR already ended the line; a following LF is the
+        // second byte of CRLF, including when the pair spans two reads.
+        if (this.cr && ending === 10 && end === start) {
+          this.cr = false
+          start = end + 1
+          continue
+        }
+        // ASCII CR/LF cannot occur inside a valid multibyte UTF-8 character.
+        const line = this.decoder.decode(bytes.subarray(start, end + 1), { stream: true })
+        this.cr = ending === 13
+        start = end + 1
+        const frame = this.frameText(this.cr ? line.slice(0, -1) + "\n" : line)
+        if (frame !== undefined) yield frame
+      }
+      if (start < bytes.length) {
+        this.cr = false
+        this.frameText(this.decoder.decode(bytes.subarray(start), { stream: !done }))
+      } else if (done) {
+        this.frameText(this.decoder.decode())
+      }
+    } else if (done) {
+      this.frameText(this.decoder.decode())
     }
     if (done) {
       if (this.pending.length > MAX_CHAT_SSE_FRAME_CHARS) throw new Error("Chat stream frame exceeds the safe size limit")
-      if (this.pending.trim()) frames.push(this.pending)
+      const final = this.pending
       this.pending = ""
       this.trailingNewline = false
+      this.cr = false
+      if (final.trim()) yield final
     }
-    return frames
+  }
+
+  /** Eager convenience for callers that need a complete packet snapshot. */
+  push(bytes?: Uint8Array, done = false): string[] {
+    return [...this.frames(bytes, done)]
   }
 }
 

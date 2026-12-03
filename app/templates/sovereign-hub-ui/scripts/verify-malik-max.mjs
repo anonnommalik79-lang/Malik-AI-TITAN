@@ -906,6 +906,26 @@ await check("conflicting provider completion IDs cannot silently finalize a mixe
   assert.equal(upstream.wasCancelled(), true)
 })
 
+await check("MAX keeps a valid provider frame before a broken tail in the same read", async () => {
+  const prefix = "The provider already delivered one valid frame."
+  for (const terminal of [false, true]) {
+    let cancelled = false, visible = ""
+    const bytes = new TextEncoder().encode(openaiChunk(prefix) + "\n\n" + (terminal ? "data: [DONE]\n\n" : ""))
+    const upstream = new Response(new ReadableStream({
+      start(controller) { controller.enqueue(Uint8Array.from([...bytes, 0xc2, 0x20])) },
+      cancel() { cancelled = true },
+    }), { headers: { "content-type": "text/event-stream" } })
+    const result = await engine.raceLanes({
+      lanes: [lane("broken-packet-" + terminal)], call, onToken: chunk => { visible += chunk }, minFlush: 2,
+      fetcher: async () => upstream, ...raceTiming,
+    })
+    assert.equal(visible, prefix)
+    assert.equal(result.content, prefix)
+    assert.equal(result.interrupted, !terminal)
+    assert.equal(cancelled, true)
+  }
+})
+
 await check("pre-cancelled MAX never starts a provider", async () => {
   const controller = new AbortController()
   controller.abort(new DOMException("Cancelled", "AbortError"))

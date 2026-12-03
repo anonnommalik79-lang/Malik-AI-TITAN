@@ -94,7 +94,7 @@ async function persistStreamResult(turnId: string, response: Response, stop?: Ab
 
     while (true) {
       const { value, done } = await reader.read()
-      for (const frame of decoder.push(value, done)) {
+      for (const frame of decoder.frames(value, done)) {
         parseSseFrame(frame, textBuffer, state)
         if (state.done || state.error) break
       }

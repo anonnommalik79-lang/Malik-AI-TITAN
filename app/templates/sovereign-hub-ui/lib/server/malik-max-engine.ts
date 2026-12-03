@@ -1259,19 +1259,23 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
         while (!attempt.done) {
           const { value, done } = await reader.read()
           if (attempt.done) return
-          let lines: string[]
+          let terminal = false
           if (isSse) {
-            lines = sse.push(value, done).map(frame => sseFrameData(frame)).filter((data): data is string => data !== null)
+            for (const frame of sse.frames(value, done)) {
+              const data = sseFrameData(frame)
+              if (data !== null && consume(data)) { terminal = true; break }
+              if (attempt.done) return
+            }
           } else {
             pending += decoder.decode(value, { stream: !done })
-            lines = pending.split(/\r?\n/)
+            const lines = pending.split(/\r?\n/)
             pending = lines.pop() || ""
             if (pending.length > MAX_CHAT_SSE_FRAME_CHARS || lines.some(line => line.length > MAX_CHAT_SSE_FRAME_CHARS)) {
               throw new Error("Provider stream frame exceeds the safe size limit")
             }
             if (done && pending.trim()) lines.push(pending)
+            terminal = lines.some(consume)
           }
-          const terminal = lines.some(consume)
           if (attempt.done) return
           if (terminal || done) {
             end(!terminal && !attempt.finishReason)

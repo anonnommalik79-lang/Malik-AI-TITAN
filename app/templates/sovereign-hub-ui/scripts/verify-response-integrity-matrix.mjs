@@ -109,6 +109,38 @@ check("split blank delimiters and unterminated EOF preserve exactly the same fra
     assert.deepEqual(frames,expected)
   }
 })
+check("completed frames survive an invalid tail at every byte boundary", () => {
+  for (const lineEnding of ["\n", "\r\n", "\r"]) {
+    const answer = "Сохранённый мәтін 🌍"
+    const first = encoder.encode(frame("content", {content: answer, contentMode: "delta",
+      generationId: "generation", streamId: "stream", sequence: 1, offset: 0}, lineEnding))
+    const broken = encoder.encode("event: content" + lineEnding + 'data: {"content":"')
+    // A malformed continuation follows two complete lines and a blank delimiter.
+    const wire = new Uint8Array(first.length + broken.length + 2)
+    wire.set(first); wire.set(broken, first.length); wire.set([0xc2, 0x20], first.length + broken.length)
+    for (let width = 1; width <= wire.length; width++) {
+      const d = new ChatSseDecoder(), text = new ChatTextBuffer()
+      assert.throws(() => {
+        for (let i = 0; i < wire.length; i += width) {
+          for (const block of d.frames(wire.subarray(i, i + width))) {
+            const event = parseChatSseFrame(block)
+            if (event?.type === "content") text.apply(event.payload)
+          }
+        }
+      }, /utf-8/i)
+      assert.equal(text.content, answer, `line ending ${JSON.stringify(lineEnding)}, byte width ${width}`)
+    }
+  }
+})
+check("a size failure in a later frame cannot consume an earlier valid frame", () => {
+  const prefix = frame("content", {content: "saved"})
+  const d = new ChatSseDecoder(), seen = []
+  assert.throws(() => {
+    for (const f of d.frames(encoder.encode(prefix + "x".repeat(MAX_CHAT_SSE_FRAME_CHARS + 1)))) seen.push(f)
+  }, /safe size limit/)
+  assert.equal(seen.length, 1)
+  assert.equal(parseChatSseFrame(seen[0]).payload.content, "saved")
+})
 check("large single frame survives thousands of tiny byte packets without loss",()=>{
   const content = "Қ🌍".repeat(250_000)
   const wire = encoder.encode(frame("done",{finalContent:content},"\r\n"))
