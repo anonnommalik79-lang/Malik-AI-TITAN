@@ -1,6 +1,7 @@
 import "server-only"
 
 import { asksWhichModelGeneratedImage, flashHistoryQuery, flashReceiptTarget, retrieveFlashMessages } from "@/lib/ai/malik-flash-memory"
+import { userDataVisualSuffix } from "@/lib/generative-ui/user-data-visual"
 import { isExplicitVideoGenerationRequest } from "@/lib/ai/image-intent"
 import { flashImageOperation } from "@/lib/ai/malik-flash-intent"
 import { estimateGeneratedTokens } from "./daily-text-token-quota"
@@ -92,6 +93,12 @@ export async function runFlashChat(input: {
   })
   checkBudget(answer.content)
   signal?.throwIfAborted()
+  const visualSuffix = uploads.length ? "" : userDataVisualSuffix(question, answer.content)
+  // The chart is derived locally, not billed as worker output. Keep the answer
+  // within the same delivery envelope and persist what this turn emits.
+  const chartFits = visualSuffix && (input.maxOutputTokens === undefined
+    || estimateGeneratedTokens(answer.content + visualSuffix) <= input.maxOutputTokens)
+  const content = chartFits ? answer.content + visualSuffix : answer.content
 
   const attachments = []
   try {
@@ -104,7 +111,7 @@ export async function runFlashChat(input: {
     }
     signal?.throwIfAborted()
     await saveFlashTurn(account.userId, turn, {
-      question, answer: answer.content, provider: answer.provider, model: answer.model, sources: answer.sources,
+      question, answer: content, provider: answer.provider, model: answer.model, sources: answer.sources,
       browserConversation: true, startedAt, completedAt: new Date().toISOString(),
       attachments, mediaIds: attachments.map(attachment => attachment.assetId),
     })
@@ -112,5 +119,6 @@ export async function runFlashChat(input: {
     await deleteFlashAssets(account.userId, turn.chatId, attachments.map(attachment => attachment.assetId)).catch(() => {})
     throw error
   }
-  return { ...answer, flashAttachments: attachments.map(attachment => ({ ...attachment, kind: "image" })) }
+  if (chartFits && !signal?.aborted) input.onText?.(visualSuffix)
+  return { ...answer, content, flashAttachments: attachments.map(attachment => ({ ...attachment, kind: "image" })) }
 }

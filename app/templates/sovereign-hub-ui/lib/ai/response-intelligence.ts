@@ -1,7 +1,7 @@
 import { codeFences } from "./code-fences"
 import { isModelLeaderboardRequest } from "@/lib/ai/freshness-intent"
 import { MALIK_ANSWER_VISUAL_CONTRACT } from "@/lib/ai/answer-visuals"
-import { buildGenerativeUiContract } from "@/lib/generative-ui/router"
+import { buildGenerativeUiContract, plainVisualReason, visualPhotosAllowed } from "@/lib/generative-ui/router"
 import { selectVisualKinds, visualContractFor, visualEngineContract } from "@/lib/visual/intent"
 import { analysisFrame, analysisVisualKinds, asksAnalysis, buildAnalystContract } from "@/lib/ai/analysis-shape"
 
@@ -366,17 +366,18 @@ export function buildMalikResponseSystemPrompt(input: {
   // «проанализируй рынок…», «разбери риски…»: the structure of a professional
   // analysis on any subject, with KPI cards and charts where numbers justify them.
   const analystContract = !brief && !profile.signals.includes("code") && asksAnalysis(subjectPrompt) ? buildAnalystContract(subjectPrompt, today) : ""
-  const visualContract = analystContract
+  const hardPlain = Boolean(plainVisualReason(input.prompt))
+  const visualContract = hardPlain ? "" : analystContract
     ? visualContractFor([...selectVisualKinds(subjectPrompt), ...analysisVisualKinds(analysisFrame(subjectPrompt))]) || visualEngineContract(subjectPrompt)
     : visualEngineContract(subjectPrompt)
   // Generative UI: the layout router decides whether this answer needs a
   // composition (scoreboard, diagram, report, timeline, chart, calculator)
   // or stays plain text - greetings, code, maths and text tasks stay plain.
-  const uiContract = brief ? "" : buildGenerativeUiContract(subjectPrompt, subject.signals)
+  const uiContract = brief || hardPlain ? "" : buildGenerativeUiContract(subjectPrompt, subject.signals)
   // The legacy core includes mandatory photo/diagram fences. Leaving it active
   // alongside the new composition contract creates contradictory instructions.
   // Retain the event evidence rule and all non-visual answer rules.
-  const corePrompt = uiContract
+  const corePrompt = uiContract || hardPlain || !visualPhotosAllowed(input.prompt)
     ? MALIK_RESPONSE_CORE_PROMPT.replace(MALIK_ANSWER_VISUAL_CONTRACT, [
         "VISUAL INTEGRITY: use the selected composition only if it materially helps. No duplicate legacy visual blocks. Respect the requested format and photo restrictions. Never fabricate images, quantitative evidence, affiliations or completed work. A reference photo does not verify the surrounding claim. Do not claim to have seen an independently retrieved image. Keep complete text usable without visuals.",
         ...MALIK_ANSWER_VISUAL_CONTRACT.split("\n").filter(line => line.startsWith("EVENT FACT-CHECK:")),
@@ -399,7 +400,7 @@ export function buildMalikResponseSystemPrompt(input: {
   // Cards (pictures, official links, buttons) wherever the answer is about
   // concrete things: every answer from web evidence, overviews, comparisons
   // and purchases - never code or small talk.
-  const cardsContract = !uiContract && !profile.signals.includes("code") && !subject.signals.includes("conversation") && (
+  const cardsContract = !uiContract && !hardPlain && visualPhotosAllowed(input.prompt) && !profile.signals.includes("code") && !subject.signals.includes("conversation") && (
     (input.usedWeb && input.hasWebEvidence !== false && !brief)
     || subject.signals.includes("overview")
     || subject.signals.includes("headtohead")
@@ -463,12 +464,14 @@ export function buildMalikResponseSystemPrompt(input: {
     "MALIK RESPONSE CORE:",
     `- ${corePrompt}`,
     ...(input.focusInstruction ? [input.focusInstruction] : []),
+    ...(hardPlain ? ["FORMAT OVERRIDE: Use ordinary text or the exact text format requested. Do not output photos, charts, cards, diagram, or custom visual fences."] : []),
+    ...(!hardPlain && !visualPhotosAllowed(input.prompt) ? ["PHOTO OVERRIDE: Do not add reference photography to this reply. Never substitute an unrelated image or a generated illustration for an uploaded screenshot."] : []),
     ...(cardsContract ? [cardsContract] : []),
     webContract,
     ...(leaderboardContract ? [leaderboardContract] : []),
     currentEvidenceInstruction(subjectPrompt, today),
     // Photos belong to answers about subjects, not to «как дела» or «спасибо».
-    ...(isReferenceImageRequest(subjectPrompt) || (!subject.signals.includes("conversation") && planReferenceVisuals(subjectPrompt)) ? [
+    ...(visualPhotosAllowed(input.prompt) && (isReferenceImageRequest(subjectPrompt) || (!subject.signals.includes("conversation") && planReferenceVisuals(subjectPrompt))) ? [
       "VISUAL REFERENCE CONTRACT: Give a complete written answer to the user's question, including when they request photos. Real sourced photos supplement the answer when they depict a specific subject the user asked to see or help explain the subject. Keep greetings and ordinary conversation text only. Keep each photo beside its own subject section with an exact caption and source. Never turn generic action labels (Registration, Sign Up, Settings, Conclusion) into photo subjects. For tutorials keep the exact product/app and feature in the query; only a matching real screenshot is an instruction image. Never say that you cannot show/insert photos or send the user to search for them instead. For a photo follow-up resolve the exact people/products/places from the conversation. Use clear concrete headings and exact model names. Answer directly, use numbered tutorial steps, and never invent image URLs, screenshot contents, licenses, photo dimensions or highlight coordinates. Reference images are existing public media; their metadata is not supplied to you.",
     ] : []),
     ...(briefContract ? [briefContract] : []),

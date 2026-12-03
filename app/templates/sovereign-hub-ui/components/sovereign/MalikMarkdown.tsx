@@ -10,7 +10,7 @@ import { markdownTableCells } from "@/lib/ai/markdown-table"
 import { MalikReferenceImages, MalikVisualGallery, ReferencePhotoSources, isSafeVisualUrl, type EditorialPlace, type MalikVisualImage } from "./MalikVisualGallery"
 import { MalikAnswerVisual } from "./MalikAnswerVisual"
 import { MalikAnswerCards } from "./MalikAnswerCards"
-import { parseAnswerCards, type AnswerCardsBlock } from "@/lib/ai/answer-cards"
+import { answerCardBlockToText, parseAnswerCards, type AnswerCardsBlock } from "@/lib/ai/answer-cards"
 import { MalikAnswerChecklist } from "./MalikAnswerChecklist"
 import { parseAnswerVisual, inferTableVisual, inferListVisual, inferComparisonTable, wantsAnswerVisuals, wantsAnswerChecklist, type AnswerVisual } from "@/lib/ai/answer-visuals"
 import { parseAnswerEntity } from "@/lib/ai/answer-entities"
@@ -21,6 +21,7 @@ import { VISUAL_LIMITS, detectVisualFence, sniffPendingVisual, type VisualEngine
 import { MalikVisualEngineBlock, MalikVisualPending } from "./visual-engine/MalikVisualBlock"
 import { MalikGenerativeUi } from "./generative-ui/MalikGenerativeUi"
 import { UI_FENCE } from "@/lib/generative-ui/protocol"
+import { plainVisualReason, visualPhotosAllowed } from "@/lib/generative-ui/presentation-policy"
 
 /**
  * Renders an assistant answer as structured text.
@@ -1307,16 +1308,18 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
   // `allowImages` governs image URLs the model wrote itself (![](…)); a chat
   // keeps those off. Reference photos are found by the app in catalogues and
   // the answer's own sources, so the chat turns them on separately.
-  const photosOn = referencePhotos ?? allowImages
+  const question = visualContext?.question || ""
+  const hasAttachment = Boolean(visualContext?.hasAttachment)
+  const plainVisual = Boolean(question && plainVisualReason(question))
+  const canShowPhotos = visualPhotosAllowed(question, hasAttachment)
+  const photosOn = (referencePhotos ?? allowImages) && canShowPhotos
   const streaming = Boolean(visualContext?.streaming)
   // FAQ sections fold into questions only once the answer is complete, so a
   // streaming answer never hides the text that is arriving.
   const normalizedText = useMemo(() => streaming ? withoutPendingTable(text) : faqToDetails(normalizeCompletedFormatting(text)), [text, streaming])
   const blocks = useMemo(() => parseBlocks(normalizedText), [normalizedText])
-  const question = visualContext?.question || ""
   const previousQuestion = visualContext?.previousQuestion || ""
   const previousAnswer = visualContext?.previousAnswer || ""
-  const hasAttachment = Boolean(visualContext?.hasAttachment)
   const structuredPhotos = useMemo(() => {
     const result = new Map<number, Array<{ plan: ReferenceVisualPlan; caption: string }>>()
     if (!photosOn || !allowsAnswerPhotoHints(question, hasAttachment)) return result
@@ -1647,6 +1650,7 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
             <p className="malik-md-p">{inline(caption, `${key}-${plan.topic}-caption`)}</p>
           </MalikReferenceImages>
         ))
+        if (plainVisual && (block.kind === "photos" || block.kind === "ui" || block.kind === "visual")) return null
         if (block.kind === "photos") {
           if (hintedAnchors.consumed.has(position)) return null
           const plans = hintedAnchors.unanchored.get(position)?.filter((plan) => !headerTopics.has(plan.topic.toLowerCase()))
@@ -1661,8 +1665,9 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
             {plans.map((plan) => <MalikReferenceImages key={plan.topic} question="" planOverride={plan} row={!singleVisualSubject} hero={singleVisualSubject} isLatest={visualContext?.isLatest} />)}
           </section>
         }
-        if (block.kind === "ui") return <MalikGenerativeUi key={key} raw={block.raw} closed={block.closed} streaming={streaming} sources={citations} userText={visualContext?.question || undefined} stateKey={visualContext?.messageId ? `${visualContext.messageId}:${key}` : undefined} renderMarkdown={(markdown) => <MalikMarkdown text={markdown} citations={citations} allowImages={false} referencePhotos={false} />} />
+        if (block.kind === "ui") return <MalikGenerativeUi key={key} raw={block.raw} closed={block.closed} streaming={streaming} sources={citations} userText={visualContext?.question || undefined} allowReferencePhotos={photosOn} stateKey={visualContext?.messageId ? `${visualContext.messageId}:${key}` : undefined} renderMarkdown={(markdown) => <MalikMarkdown text={markdown} citations={citations} allowImages={false} referencePhotos={false} />} />
         if (block.kind === "cards") {
+          if (plainVisual) return block.block ? <p className="malik-md-p whitespace-pre-line" key={key}>{inline(answerCardBlockToText(block.block), key)}</p> : null
           if (block.block) return <MalikAnswerCards key={key} block={block.block} sources={citations} question={question} previousQuestion={previousQuestion} hasAttachment={hasAttachment} autoPhotos={allowsAnswerPhotoHints(question, hasAttachment, previousQuestion)} />
           return streaming ? <p key={key} className="malik-md-p" role="status">Собираю карточки…</p> : null
         }
@@ -1686,7 +1691,7 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
         }
         if (block.kind === "p" && parseAnswerEntity(block.lines.join("\n"))) return <AnswerEntityCard key={key} text={block.lines.join("\n")} />
 
-        if (block.kind === "images") return allowImages ? <MalikVisualGallery key={key} images={block.images} /> : null
+        if (block.kind === "images") return allowImages && canShowPhotos ? <MalikVisualGallery key={key} images={block.images} /> : null
 
         if (block.kind === "details") {
           // Still arriving: shown open, so the text being written stays visible.

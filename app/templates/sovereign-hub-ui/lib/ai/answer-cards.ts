@@ -187,12 +187,15 @@ function cardText(item: AnswerCard): string {
 export function answerCardsToText(answer: string, evidence?: UiValidationOptions): string {
   return answerVisualsToText(uiFencesToText(String(answer || ""), evidence).replace(FENCE, (whole, body: string) => {
     const block = parseAnswerCards(body)
-    if (!block) return ""
-    if (block.type === "hero") return cardText(block.item)
-    if (block.type === "dates") return [block.title ? `**${block.title}**` : "", ...block.items.map((item) => `${item.label}: ${item.value}`)].filter(Boolean).join("\n")
-    if (block.type === "actions") return block.items.map((item) => `${item.label}: ${item.url}`).join("\n")
-    return [block.title ? `**${block.title}**` : "", ...block.items.map(cardText)].filter(Boolean).join("\n\n")
+    return block ? answerCardBlockToText(block) : ""
   }))
+}
+
+export function answerCardBlockToText(block: AnswerCardsBlock): string {
+  if (block.type === "hero") return cardText(block.item)
+  if (block.type === "dates") return [block.title ? `**${block.title}**` : "", ...block.items.map((item) => `${item.label}: ${item.value}`)].filter(Boolean).join("\n")
+  if (block.type === "actions") return block.items.map((item) => `${item.label}: ${item.url}`).join("\n")
+  return [block.title ? `**${block.title}**` : "", ...block.items.map(cardText)].filter(Boolean).join("\n\n")
 }
 
 export const MALIK_ANSWER_CARDS_CONTRACT = [

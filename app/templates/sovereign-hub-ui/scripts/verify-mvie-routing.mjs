@@ -1,0 +1,94 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { workTestLoader } from "./work-test-loader.mjs"
+
+const load = workTestLoader({})
+const { routeUiLayout, plainVisualReason, visualPhotosAllowed, buildGenerativeUiContract, wantsVisualAnswer } = load("lib/generative-ui/router.ts")
+const { compileUserDataChart, userDataVisualSuffix } = load("lib/generative-ui/user-data-visual.ts")
+const { validateUi } = load("lib/generative-ui/validate.ts")
+const topics = ["фотосинтез", "Аврора-241", "Python API", "индекс 2026", "Kazakhstan", "Orion"]
+for (const label of topics) {
+  for (const [description, prompt, layout] of [
+    ["RU no visuals", `Сравни модели для ${label}, только текст`, "plain"],
+    ["EN no visuals", `Compare ${label} with the baseline, plain text`, "plain"],
+    ["KK no visuals", `${label} туралы тек мәтін`, "plain"],
+    ["RU translated commands", `Переведи: “нарисуй блок-схему ${label}”`, "plain"],
+    ["EN translated commands", `Translate: “create a diagram of ${label}”`, "plain"],
+    ["KK translated commands", `Мәтінді аудар: “${label} сызбасын жаса”`, "plain"],
+    ["RU screenshot navigation", `Куда нажать в ${label}, чтобы открыть настройки?`, "plain"],
+    ["EN screenshot navigation", `Where should I click in ${label} to open settings?`, "plain"],
+    ["KK screenshot navigation", `${label} ішінде қай жерді басу керек?`, "plain"],
+    ["RU sourced diagram", `Привет, сделай блок-схему для ${label}`, "diagram"],
+    ["EN sourced diagram", `Hello, draw a flowchart of ${label}`, "diagram"],
+    ["KK sourced diagram", `${label} сызбасын жаса`, "diagram"],
+  ]) {
+    test(`${description}: ${label}`, () => {
+      assert.equal(routeUiLayout(prompt).layout, layout)
+      assert.equal(Boolean(buildGenerativeUiContract(prompt)), layout !== "plain")
+      assert.equal(wantsVisualAnswer(prompt), layout !== "plain")
+      if (layout === "plain") assert.equal(visualPhotosAllowed(prompt, false), false)
+    })
+  }
+}
+
+const dataVariants = [
+  ["RU bar RUB-free", "Построй столбчатый график", "bar", ""],
+  ["RU line tenge", "Построй линейный график", "line", "₸"],
+  ["EN chart kilograms", "Create a chart", "bar", "kg"],
+  ["EN line dollars", "Show a line chart", "line", "$"],
+  ["EN pie percent", "Create a pie chart", "pie", "%"],
+  ["KK graph tenge", "Диаграмма жаса", "bar", "KZT"],
+]
+const rows = [
+  ["January", "February", 5, 10], ["Alpha", "Beta", 12.5, 8.25],
+  ["January 2024", "February 2024", 0, 100], ["2021", "2022", 2, 7],
+  ["Сұраныс", "Ұсыныс", 10.5, 22.75], ["Астана", "Алматы", 450, 123],
+  ["Сектор A", "Сектор B", 7, 9],
+]
+for (const [description, directive, kind, unit] of dataVariants) for (const [a, b, x, y] of rows) {
+  const suffixUnit = unit ? " " + unit : ""
+  const left = `${a}: ${x}${suffixUnit}`, right = `${b}: ${y}${suffixUnit}`
+  const input = `${directive}\n${left}\n${right}`
+  test(`${description}: exact data ${a} and ${b}`, () => {
+    const doc = compileUserDataChart(input)
+    assert.ok(doc)
+    assert.equal(doc.blocks[0].kind, kind)
+    assert.deepEqual(doc.blocks[0].labels, [a, b])
+    assert.deepEqual(doc.blocks[0].series[0].values, [x, y])
+    assert.equal(validateUi(doc, { userText: input }).doc.blocks[0].origin, "user")
+    const streamed = userDataVisualSuffix(input, "Answer")
+    assert.match(streamed, /```malik-ui/u)
+    assert.deepEqual(JSON.parse(streamed.split("\n")[3]), doc)
+  })
+  test(`${description}: duplicate label ${a}`, () => {
+    assert.equal(compileUserDataChart(`${directive}\n${left}\n${a}: ${y}${suffixUnit}`), null)
+  })
+  test(`${description}: damaged data ${b}`, () => {
+    assert.equal(compileUserDataChart(`${directive}\n${left}\n${b}: approximately ${y}${suffixUnit}`), null)
+  })
+}
+
+for (const [i, [prompt, note]] of [
+  ["Построй график\nA: 10 ₸\nB: 20 $", "mixed currencies"],
+  ["Создай диаграмму\nA: 0\nB: 0", "zero quantities are not pie shares"],
+  ["Create a line chart\n2024: 5\n2025: unknown", "missing value"],
+  ["Draw a scatter plot\nA: 1\nB: 3", "unsupported axis syntax"],
+  ["Нарисуй круговую диаграмму\nA: -2\nB: 3", "negative share"],
+].entries()) {
+  test(`chart refusal: ${note}`, () => assert.equal(compileUserDataChart(i === 1 ? prompt.replace("диаграмму", "круговую диаграмму") : prompt), null))
+}
+test("text constraints and separate photo constraints", () => {
+  const prompt = "Построй график, без фото\nЯнварь: 120 ₸\nФевраль: 140 ₸"
+  assert.equal(plainVisualReason(prompt), undefined)
+  assert.equal(visualPhotosAllowed(prompt), false)
+  assert.equal(visualPhotosAllowed("Show photos of Burj Khalifa", true), false)
+  assert.equal(visualPhotosAllowed("Show photos of Burj Khalifa"), true)
+  assert.ok(compileUserDataChart(prompt))
+  assert.match(buildGenerativeUiContract(prompt), /excludes reference photography/)
+})
+test("no second composition or recovery inside unfinished code", () => {
+  const input = "Show a line chart\nA: 10\nB: 20"
+  assert.equal(userDataVisualSuffix(input, "Answer\n```ts\nconst x"), "")
+  assert.equal(userDataVisualSuffix(input, "Answer\n```malik-ui\n{}\n```"), "")
+  assert.equal(userDataVisualSuffix(input, ""), "")
+})
