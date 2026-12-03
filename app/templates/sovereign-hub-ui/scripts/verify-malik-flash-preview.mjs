@@ -130,7 +130,7 @@ test("Flash stays usable on the native MALIKII engine while the Google integrati
   assert.equal(hidden.PUBLIC_MALIK_MODELS.some(model => model.id === "malik-flash"), false)
 
   const stream = readFileSync("app/api/stream/route-impl.ts", "utf8")
-  assert.match(stream, /const flashBrowser = flashRequested && MALIK_FLASH_BROWSER_ENABLED\s+const flashNative = flashRequested && !flashBrowser/u)
+  assert.match(stream, /const flashBrowser = flashRequested && MALIK_FLASH_BROWSER_ENABLED && !flashUsesSharedSearch\(body\)\s+const flashNative = flashRequested && !flashBrowser/u)
   assert.match(stream, /const flashUsesMax = flashBrowser && /u)
   assert.match(stream, /const selection = \(flashUsesMax \|\| flashNative \|\| flashCode\) && requestedSelection\s+\? \{ \.\.\.requestedSelection, modelId: "malik-max" \}/u)
   assert.match(stream, /selectedModelId: flashNativeTurn\(body\) \? "malik-flash" : answer\.selectedModelId/u)
@@ -139,6 +139,8 @@ test("Flash stays usable on the native MALIKII engine while the Google integrati
   assert.equal(readFileSync("lib/malik-god-router.ts", "utf8").includes("FLASH_WORKER_NOT_READY"), false)
   assert.match(readFileSync("lib/malik-god-router.ts", "utf8"), /fastCode: selectsMalikFlash\(body\) && intelligence\.code\?\.path === "fast"/u)
   assert.match(readFileSync("lib/server/malik-model-router.ts", "utf8"), /input = \{ \.\.\.input, modelId: nativeMalikEngineId\(input\.modelId\) \}/u)
+  assert.match(readFileSync("components/sovereign/dashboard.tsx", "utf8"), /platform: "malik-ai-sovereign-v7",\s*(?:\/\/[^\n]*\s*)*history,/u,
+    "Flash sends carried turns to the shared route when the worker preference is enabled")
   // The browser follows the worker flow only under the same flag as the server.
   assert.match(readFileSync("components/sovereign/dashboard.tsx", "utf8"), /const flashSelected = usesMalikFlashBrowser\(selectedModelId\)/u)
   const view = readFileSync("components/sovereign/chat-view.tsx", "utf8")

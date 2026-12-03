@@ -45,7 +45,7 @@ const tick = () => new Promise((resolve) => setImmediate(resolve))
 const request = (body) => new Request("https://malik.test/api/voice/tts", { method: "POST", body: JSON.stringify(body), headers: { "content-type": "application/json" } })
 
 try {
-  for (const key of Object.keys(process.env)) if (/GEMINI|DEEPGRAM|XAI|ELEVENLABS|GOOGLE_AI|GOOGLE_GENERATIVE|SERPER|TAVILY|BRAVE_SEARCH|KOKORO_TTS|MALIK_BACKEND/.test(key)) delete process.env[key]
+  for (const key of Object.keys(process.env)) if (/GEMINI|DEEPGRAM|XAI|ELEVENLABS|GOOGLE_AI|GOOGLE_GENERATIVE|SERPER|TAVILY|BRAVE_SEARCH|KOKORO_TTS|MALIK_BACKEND|MALIK_SEARCH_FREE_PROVIDERS/.test(key)) delete process.env[key]
   const sources = []
   class FakeContext {
     state = "running"
@@ -156,7 +156,8 @@ try {
   })
   process.env.SERPER_API_KEY = "test-only-serper"
   process.env.TAVILY_API_KEY = "test-only-tavily"
-  const searchResponse = () => Response.json({ organic: [{ title: "Weather source", link: "https://weather.example/today", snippet: "Sunny, 23 degrees" }] })
+  process.env.MALIK_SEARCH_FREE_PROVIDERS = "serper,tavily"
+  const searchResponse = () => Response.json({ organic: [{ title: "Weather source", link: "https://weather.example/today", snippet: "Sunny, 23 degrees", date: new Date().toISOString() }] })
   await check("voice uses Google/Serper and stops after the first successful provider", async () => {
     calls.length = 0
     globalThis.fetch = async (url) => { calls.push(String(url)); return searchResponse() }

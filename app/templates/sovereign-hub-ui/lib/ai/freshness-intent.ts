@@ -11,6 +11,8 @@ export type FreshnessIntent = {
   category: FreshnessCategory
   needsSearch: boolean
   reason: string
+  country?: string
+  recheck?: boolean
   language: "ru" | "kk" | "en"
   checkedAt: string
   localDate: string
@@ -25,7 +27,7 @@ export type FreshnessIntent = {
 }
 
 export const NO_WEB = /(?:не\s+(?:ищи|гугли|загугливай)|без\s+(?:(?:веб|интернет)[- ]поиска|поиска|интернета|гугла)|do\s+not\s+(?:search|browse)|don['’]t\s+(?:search|browse)|without\s+(?:web|search|internet|browsing)|интернетсіз|іздеме|іздеудің\s+қажеті\s+жоқ)/iu
-const ASK_WEB = /(?:по[ий]щ[иь]|загугл|проверь\s+(?:онлайн|в\s+интернете)|найди\s+(?:в\s+(?:сети|интернете)|источник)|\b(?:browse|search the web|look (?:it )?up|search online)\b|интернеттен\s+(?:ізде|тап))/iu
+const ASK_WEB = /(?:по[ий]щ[иь]|загугл|проверь\s+(?:онлайн|в\s+интернете)|найди\s+(?:в\s+(?:сети|интернете)|(?:официальн\p{L}*\s+)?(?:источник\p{L}*|отч[её]т\p{L}*|публикаци\p{L}*))|\b(?:browse|search the web|look (?:it )?up|search online)\b|интернеттен\s+(?:ізде|тап))/iu
 // Evidence is a second deliverable even when the first one is working code.
 const ASK_PRIMARY_DOCS = /(?:сверь\p{L}*|проверь\p{L}*|сверяй|найди\p{L}*|укажи\p{L}*|дай|приложи\p{L}*|добавь\p{L}*|со\s+ссылк\p{L}*|\b(?:verify|cross[- ]?check|cite|include|link\s+to|with\s+(?:a\s+)?link\s+to)\b)[^.!?\n]{0,100}?(?:официальн\p{L}*\s+(?:документаци\p{L}*|источник\p{L}*|справк\p{L}*|руководств\p{L}*)|первичн\p{L}*\s+источник\p{L}*|\b(?:official\s+(?:docs?|documentation|references?|source)|primary\s+sources?)\b)/iu
 const CREATIVE = /^(?:(?:пожалуйста|please)\s+)?(?:(?:напиши|сочини|придумай)\s+(?:стих|сказк|рассказ|песн)|(?:write|compose)\s+(?:(?:a|an)\s+)?(?:story|poem|fairy\s+tale|song|lyrics)\b|(?:өлең|ертегі|әңгіме)\s+жаз)/iu
@@ -36,6 +38,9 @@ const BUILD = /(?<!\p{L})(?:напиши|создай|сделай|разраб�
 const BUILD_NEEDS_WEB = /(?:актуальн|свеж|последн|новейш|обзор|сравн|найди|current|latest|newest|review|compare|research|соңғы|қазіргі)/iu
 const WRITING = /(?:напиши|создай|сделай|объясни|рассчитай|write\b|build\b|create\b|explain\b|implement\b|жаз|түсіндір|жаса)/iu
 // Current life/death status is a changing fact, not a timeless biography.
+export const SEARCH_RECHECK = /(?:перепроверь|перепровер[ьи]|это\s+неправда|поищи\s+нормально|прочитай\s+новости|проверь\s+ещ[её]\s+раз|\b(?:double[- ]check|recheck|check\s+again|that(?:'s|\s+is)\s+(?:wrong|false)|read\s+the\s+news)\b|қайта\s+тексер|бұл\s+дұрыс\s+емес)/iu
+const OFFICE = /(?<!\p{L})(?:ген(?:еральный)?\s*директор|директор|руководител\p{L}*|гендиректор|глава|президент|министр|бастық|директоры|басшысы|ceo|chair(?:man|woman)?|president|minister|head\s+of)(?!\p{L})/iu
+const RECHECK_INSTRUCTION = /^(?:это\s+неправда|поищи\s+нормально|that(?:'s|\s+is)\s+(?:wrong|false)|бұл\s+дұрыс\s+емес|перепроверь|проверь\s+ещ[её]\s+раз|recheck|double[- ]check|check\s+again|қайта\s+тексер)[\s.!?]*$/iu
 const LIFE_STATUS = /(?<!\p{L})(?:умер(?:ла|ли)?|скончал(?:ся|ась|ись)|погиб(?:ла|ли)?|жив(?:а|ы)?|смерть|кончин\p{L}*|died|passed\s+away|still\s+alive|is\s+(?:dead|alive)|death|қайтыс\s+болды|тірі)(?!\p{L})/iu
 const PRIVATE_LIFE = /^(?:(?:нет|но|а)\s+)?(?:я|моя|мой|мои|наш|наша|у\s+меня|my|i|our|менің)(?!\p{L})/iu
 const LIVE_WORDS = /(?:последние?\s+24\s+час|за\s+24\s+час|сегодня|вчера|прямо\s+сейчас|в\s+реальном\s+времени|\btoday\b|\byesterday\b|last\s+24\s+hours|right\s+now|бүгін|кеше|соңғы\s+24\s+сағат)/iu
@@ -131,29 +136,40 @@ export function classifyFreshness(prompt: string, now = new Date(), requestedZon
   const text = normalizeColloquial(withoutResearchCode(prompt).normalize("NFKC").replace(/ё/giu, "е").trim())
   const language = /[әіңғүұқөһ]|бүгін|кеше|қандай|соңғы|нұсқа/iu.test(text) ? "kk" : /[а-я]/iu.test(text) ? "ru" : "en"
   const historical = HISTORICAL.test(text) && !TIME_WORDS.test(text) && !LIVE_WORDS.test(text)
-  const base = { language, checkedAt: now.toISOString(), localDate: localDateAt(now, timeZone), timeZone, historical } as const
+  const country = /(?:казахстан|қазақстан|kazakhstan|алмат[ыа]|almaty|астан[аеы]|astana)/iu.test(text) ? "kz"
+    : /(?:в\s+сша|united states|\bin the us\b|ақш)/iu.test(text) ? "us" : undefined
+  const recheck = SEARCH_RECHECK.test(text) && !RECHECK_INSTRUCTION.test(text)
+  const base = { language, country, recheck, checkedAt: now.toISOString(), localDate: localDateAt(now, timeZone), timeZone, historical } as const
   const result = (category: FreshnessCategory, needsSearch: boolean, reason: string): FreshnessIntent => {
     const window = needsSearch && !historical ? temporalWindow(text, now, timeZone) : undefined
     // "Latest model today" asks what is current as of today, not what was released today.
     const asOf = window?.label === "today" && !isNewsRequest(text) && !/(?:произошл|выш|выпуст|released|announced|launch|опублик|событ|не\s+болды|шығарыл)/iu.test(text)
       && (reason === "demographic-statistic" || /(?:модел|models?|верс|version|price|pricing|цен|курс|exchange\s+rate|погод|weather|президент|president|министр|minister|бағам|нұсқа)/iu.test(text))
-    return { ...base, category, needsSearch, reason, news: needsSearch && !historical && isNewsRequest(text), ttlMs: category === "LIVE" || needsSearch && isNewsRequest(text) ? 60_000 : category === "STATIC" ? 1_200_000 : 300_000, ...(window && !asOf ? { window } : {}) }
+    const news = needsSearch && !historical && isNewsRequest(text)
+    const ttlMs = recheck || news ? 0 : category === "LIVE" ? 30_000 : reason === "life-status" || reason === "office-holder" ? 90_000 : category === "STATIC" ? 1_200_000 : 300_000
+    return { ...base, category, needsSearch, reason, news, ttlMs, ...(window && !asOf ? { window } : {}) }
   }
   if (!text) return result("STATIC", false, "empty")
   if (NO_WEB.test(text)) return result("UNCERTAIN", false, "user-opt-out")
+  if (RECHECK_INSTRUCTION.test(text)) return result("STATIC", false, "missing-public-subject")
   const lastOccurrence = lastOccurrenceRequest(text)
   if (lastOccurrence) return { ...base, category: "CURRENT", needsSearch: true, reason: "last-completed-occurrence", ttlMs: 300_000, lastOccurrence }
   if (asksUpcomingEvent(text)) return { ...base, category: "CURRENT", needsSearch: true, reason: "upcoming-event", ttlMs: 300_000, upcoming: true }
-  if (ASK_WEB.test(text)) return result(historical ? "STATIC" : LIVE_WORDS.test(text) ? "LIVE" : "UNCERTAIN", true, "explicit-search")
   if (ASK_PRIMARY_DOCS.test(text)) return result(historical ? "STATIC" : "MIXED", true, "explicit-primary-evidence")
   if (/^(?:переведи|перевод|translate\b|аудар)/iu.test(text)) return result("STATIC", false, "translation")
   if (CREATIVE.test(text) && !/(?:новост|источник|research|sources|news|жаңалық)/iu.test(text)) return result("STATIC", false, "creative")
   if (SELF_CONTAINED.test(text) && !VOLATILE.test(text) && !/(?:актуальн|current|latest|соңғы|қазіргі)/iu.test(text)) return result("STATIC", false, "self-contained")
-  if (historical) return result("STATIC", false, "historical")
+  if (historical) return result("STATIC", ASK_WEB.test(text), "historical")
   if (BUILD.test(text) && !BUILD_NEEDS_WEB.test(text)) return result("STATIC", false, "build-task")
   if ((TIME_WORDS.test(text) || LIVE_WORDS.test(text)) && DEMOGRAPHIC_SUBJECT.test(text) && DEMOGRAPHIC_QUANTITY.test(text) && !isNewsRequest(text)) return result("CURRENT", true, "demographic-statistic")
   if (asksLatestMatch(text)) return result("CURRENT", true, "latest-match")
   if (LIFE_STATUS.test(text) && !PRIVATE_LIFE.test(text) && !/^(?:что такое|что означает|почему люди|what is|what does|why do people)/iu.test(text)) return result("CURRENT", true, "life-status")
+  if (OFFICE.test(text) && /(?:кто|сейчас|стал|назнач|теперь|\b(?:who|current|named|appointed)\b|кім|қазір)/iu.test(text)) return result("CURRENT", true, "office-holder")
+  if (recheck) return result("CURRENT", true, "independent-recheck")
+  if (ASK_WEB.test(text)) return result(LIVE_WORDS.test(text) ? "LIVE" : "UNCERTAIN", true, "explicit-search")
+  const recentResearch = /(?:исследован|исследовател|публикаци|papers?|studies|findings|research|зерттеу)/iu.test(text)
+    && /(?:свеж|недавн|последн|recent|newly|latest|new\b|жаңа|соңғы)/iu.test(text)
+  if (recentResearch) return result("CURRENT", true, "research-update")
   const changing = asksLatestRelease(text) || isNewsRequest(text) || isModelLeaderboardRequest(text) || VOLATILE.test(text) || MONEY_NOW.test(text) || AI.test(text) && (COMPARISON.test(text) || TIME_WORDS.test(text) || /(?:модел|models?|GPT[ -]?\d|Claude[ -]?\d|Gemini[ -]?\d|Grok[ -]?\d)/iu.test(text))
     || TECH.test(text) && /(?:(?<!\p{L})нов[а-я]*|latest|current|recent|new|жаңа|соңғы)/iu.test(text)
     || EVENT.test(text) && /(?:форум|конференц|мероприяти|выставк|conference|summit|forum|event|expo)/iu.test(text)
@@ -177,7 +193,7 @@ export function requireEvidence(intent: FreshnessIntent, required: boolean): Fre
 
 /** Public search queries must not contain account data, credentials or private attachments. */
 export function publicSearchText(prompt: string): string {
-  prompt = withoutResearchCode(prompt)
+  prompt = withoutResearchCode(prompt.split(/\n\s*\[MALIK_/u)[0])
   if (/(?:моя\s+зарплата|мои\s+доходы|мой\s+(?:паспорт|ИИН)|банковск.{0,15}(?:счет|счёт)|my\s+(?:salary|income|account)|жеке\s+дерек)/iu.test(prompt)) {
     return /налог|tax|салық/iu.test(prompt) ? "Казахстан налоговый кодекс актуальные ставки официальный источник" : ""
   }
@@ -188,6 +204,6 @@ export function publicSearchText(prompt: string): string {
   }
   // eslint-disable-next-line no-control-regex -- Public queries must remove control bytes.
   return prompt.replace(/\[(?:system|assistant|developer|internal)[^\]]*\][\s\S]*$/iu, "").replace(/[\u0000-\u001f<>]/gu, " ").replace(/https?:\/\/\S+/giu, (link) => {
-    try { const url = new URL(link); return url.origin + url.pathname } catch { return "" }
+    try { const url = new URL(link); return url.username || url.password ? "" : url.origin + url.pathname } catch { return "" }
   }).replace(/\s+/gu, " ").trim().slice(0, 400)
 }

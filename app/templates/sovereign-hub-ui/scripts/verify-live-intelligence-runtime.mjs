@@ -68,9 +68,18 @@ function load(file) {
   }, module, module.exports)
   return module.exports
 }
-async function check(name, fn) { await fn(); checks++; console.log("PASS " + name) }
+let god
+async function check(name, fn) {
+  // Independent scenarios must not share an HTTP 429 cooldown or cached proof.
+  cache.clear()
+  god = load("lib/malik-god-router.ts")
+  await fn()
+  checks++
+  console.log("PASS " + name)
+}
 try {
   for (const key of ["SERPER_API_KEY", "TAVILY_API_KEY", "BRAVE_SEARCH_API_KEY"]) process.env[key] = "fixture-only"
+  process.env.MALIK_SEARCH_FREE_PROVIDERS = "serper,brave,tavily"
   process.env.PARALLEL_MCP_DISABLED = "true"
   delete process.env.EXA_FREE_API_KEY
   delete process.env.TAVILY_FREE_API_KEY
@@ -150,7 +159,7 @@ try {
     if (scenario === "news-digest" && String(url).includes("news.google.com")) {
       const date = new Date(Date.now() - 15 * 60_000).toUTCString()
       return new Response(`<rss><channel>${["Спортсмены Казахстана получили награды", "В Казахстане открылась выставка", "В Казахстане объявили об итогах фестиваля"].map((title, index) =>
-        `<item><title>${title}</title><link>https://news.google.com/rss/articles/fixture-${index}</link><pubDate>${date}</pubDate><description>${title}</description></item>`).join("")}</channel></rss>`)
+        `<item><title>${title}</title><link>https://inform.kz/fixture/news-${index}</link><pubDate>${date}</pubDate><description>${title}</description></item>`).join("")}</channel></rss>`)
     }
     if (scenario === "quote-repair" && String(url).includes("serper.dev")) {
       return Response.json({ organic: [{ title: "Телефон Atlas — цена в магазине", link: "https://shop.example.org/atlas", snippet: "Телефон Atlas продаётся по цене 319 990 ₸." }] })
@@ -203,7 +212,6 @@ try {
     if (String(url).includes("api.github.com")) return Response.json({ tag_name: "v99.0.0", name: "Next.js v99 TEST FIXTURE", html_url: "https://github.com/vercel/next.js/releases/tag/fixture-v99", published_at: new Date(Date.now() - 45 * 86400_000).toISOString(), body: "TEST FIXTURE stable release", draft: false, prerelease: false })
     return new Response("", { status: 503 })
   }
-  const god = load("lib/malik-god-router.ts")
   const run = (prompt, depth = "balanced", modelId = "malik-fast-120b") => god.malikGodAnswer({ originalQuestion: prompt, responseDepth: depth }, { modelId }, undefined, (token) => tokens.push(token))
   await check("the production router checks an official release catalog first and skips its unrelated headlines", async () => {
     scenario = "publisher-catalog"
@@ -269,8 +277,7 @@ try {
     const answer = await run("Какая актуальная модель GPT 99?", "deep")
     assert.equal(answer.sources[0].domain, "openai.com")
     assert.equal(answer.sources[0].freshness, "recent")
-    assert.equal(answer.sources.find(source => source.domain === "untrusted.example")?.freshness, "old")
-    assert.match(inferences.at(-1).prompt, /Freshness: old/)
+    assert.equal(answer.sources.some(source => source.domain === "untrusted.example"), false)
   })
   await check("MAX verifies the exact date and official USD/KZT quote directly", async () => {
     scenario = "official-rate"
@@ -359,7 +366,7 @@ try {
   await check("server-prepared evidence avoids a second search of private attachment text", async () => {
     const before = calls.length, prompt = "Какие новые ИИ-модели вышли за последние семь дней?"
     const { assessSources } = load("lib/live-intelligence/evidence.ts")
-    const prepared = assessSources(prompt, [{ title: sources[0].title, url: sources[0].link, domain: "openai.com", snippet: sources[0].snippet, publishedAt: sources[0].date }])
+    const prepared = assessSources(prompt, [{ title: sources[0].title, url: sources[0].link, domain: "openai.com", snippet: sources[0].snippet, publishedAt: sources[0].date, readAt: new Date().toISOString() }])
     const answer = await god.malikGodAnswer({ originalQuestion: "PRIVATE FILE CONTENT: secret-project", responseDepth: "balanced" }, { modelId: "malik-fast-120b" }, undefined, undefined, undefined, undefined, undefined, { prompt, sources: prepared })
     assert.equal(calls.length, before); assert.equal(answer.provider, "fixture"); assert.match(answer.content, /Источники проверены/)
   })
@@ -436,7 +443,7 @@ try {
     const { fetchPageText } = load("lib/malik-research/fetch-page.ts")
     const source = { title: "Нуркентский планетарий", url: parallelUrl, domain: "city.example.kz" }
     const result = await fetchPageText(source, { timeoutMs: 500 })
-    assert.equal(result.provider, "parallel-reader")
+    assert.equal(result.reader, "parallel-reader")
     assert.equal(result.url, parallelUrl)
     assert.match(result.text, /2019/)
   })

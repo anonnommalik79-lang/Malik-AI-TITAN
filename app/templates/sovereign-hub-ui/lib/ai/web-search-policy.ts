@@ -30,7 +30,7 @@ export function shouldUseWeb(prompt: string, options: WebSearchOptions = {}, ser
   // An unchecked Web button is not a request to invent current facts from
   // model memory. Explicit no-web text and server restrictions above win.
   if (freshness.needsSearch || plan.evidence.web === "required" || options.forceResearch === true) return true
-  if (freshness.category === "STATIC" && !freshness.historical || options.research === false) return false
+  if (freshness.category === "STATIC" && !freshness.historical) return false
 
   // An explicit search request always wins.
   if (/(?:по[ий]щ[иь]|поиск\s+(?:в|по)|загугл|гугл[еи]|найди\s+(?:в\s+(?:сети|интернете)|через\s+веб)|проверь\s+(?:онлайн|в\s+сети)|\b(?:google|browse|search the web|look up|search online)\b)/i.test(text)) return true

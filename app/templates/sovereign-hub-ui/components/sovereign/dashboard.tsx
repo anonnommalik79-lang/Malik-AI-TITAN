@@ -7436,7 +7436,9 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
         isProjectRequest: isProjReq,
         isCodeRequest: isCodeReq,
         platform: "malik-ai-sovereign-v7",
-        history: flashSelected && !isFlashCodingRequest(cleanContent) && !followsCode ? undefined : history,
+        // The server needs the carried turns to identify a factual follow-up.
+        // The browser worker still loads its own account-scoped history.
+        history,
         client: {
           surface: "dashboard",
           preview: isProjReq,

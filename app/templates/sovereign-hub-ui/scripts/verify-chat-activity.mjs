@@ -103,28 +103,31 @@ test('UI has honest hide controls, filters, copy/export and no fake skip action'
 const ast=ts.createSourceFile('router.ts',fs.readFileSync('lib/malik-god-router.ts','utf8'),ts.ScriptTarget.Latest,true)
 const fn=ast.statements.find(node=>ts.isFunctionDeclaration(node)&&node.name?.text==='gatherSources')
 const js=ts.transpileModule(fn.getText(ast),{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText
-function researchFixture({indexOnly=false,indexFails=false,searchFails=false,readFails=false,readNull=false,cancel=false,empty=false}={}){
+function researchFixture({searchFails=false,readFails=false,readNull=false,cancel=false,empty=false,scatter=false}={}){
  const activity=receipts.createExecutionReporter(()=>{}),events=[],controller=new AbortController()
  const item=source('fact'),fallback=()=>[]
  const deps={
   classifyFreshness:()=>({needsSearch:true}),buildQueries:()=>['query'],publicSearchText:text=>text,withLatinBrand:text=>text,
-  env:()=>'',needsCurrentEvidence:()=>false,KNOWLEDGE_FEEDS:[],
+  SEARCH_RECHECK: /перепроверь/iu, needsCurrentEvidence:()=>false,KNOWLEDGE_FEEDS:[],retailLookup:()=>null,kazakhstanLeagueMatch:()=>null,nationalBankQuote:fallback,releasePublisher:()=>null,
   compactSearchReceipt,
-  searchOfficialReleases:fallback,searchSerper:fallback,searchTavily:fallback,searchBrave:fallback,searchOfficialFeed:fallback,
-  searchBingRss:fallback,searchGoogleNews:fallback,searchJina:fallback,searchWikipedia:fallback,searchGdelt:fallback,
-  runLiveSearch:async()=>{
+  registeredSearchProviders: fallback,
+  runLiveSearch:async options=>{
    assert.equal(activity.snapshot().steps[0].state,'running','search must start before network I/O')
    if(searchFails)throw Error('PRIVATE_PROVIDER_ERROR')
-   return{sources:empty||indexOnly?[]:[item],calls:1,queries:1,cacheHits:0,fallbackSuccesses:0,attempts:[],cost:'fixture'}
+   return{sources:empty?[]:await options.verify([item],options.signal),calls:1,queries:1,cacheHits:0,fallbackSuccesses:0,attempts:[],cost:'fixture'}
   },
-  indexedSources:async()=>{if(indexFails)throw Error('PRIVATE_INDEX_ERROR');return{sources:indexOnly?[item]:[],health:{status:'fixture'}}},
+  isReadEvidence:row=>Boolean(row.readAt),isSocialEvidenceSource:()=>false,sufficientReadEvidence:rows=>rows.length>0,
+  isScatterVisualRequest:()=>scatter,scatterTableCitation:load('lib/malik-research/scatter-table.ts').scatterTableCitation,
+  relevantPageExcerpt:(_q,text)=>text,
   diverseSources:items=>items,rankSourcesForPrompt:(_p,items)=>items,uniqueSources:items=>items.filter((item,index)=>items.findIndex(other=>other.url===item.url)===index),
   mapBounded:load('lib/live-intelligence/concurrency.ts').mapBounded,
-  fetchPageText:async()=>{
+  fetchPageText:async(_source,options)=>{
    assert.equal(activity.snapshot().steps.at(-1).state,'running')
+   assert.equal(options.scatter,scatter)
    if(cancel)controller.abort(new DOMException('stopped','AbortError'))
    if(readFails)throw Error('PRIVATE_READER_ERROR')
-   return readNull?null:{title:'Read page',text:'Actual returned page text. '.repeat(30)}
+   return readNull?null:{...item,title:'Read page',text:'Actual returned page text. '.repeat(30),readAt:new Date().toISOString(),
+    ...(scatter?{scatterTable:{headings:['Sample','Volume (L)','Mass (kg)'],rows:[['A-7','10','23'],['B-4','12','28.5']]}}:{})}
   },
   assessSources:(_p,items)=>items,currentNewsSources:load('lib/live-intelligence/evidence.ts').currentNewsSources,
   attributionKind:load('lib/ai/attribution-evidence.ts').attributionKind,
@@ -139,11 +142,10 @@ test('real research publishes running search, link receipts, read receipts and h
  assert.equal(f.activity.snapshot().steps.every(step=>step.state==='completed'),true)
  assert.match(f.events.at(-1).text,/Отобрано источников · 1; прочитано страниц · 1/)
 })
-test('index-only success is not incorrectly marked failed',async()=>{
- const f=researchFixture({indexOnly:true});await f.run();assert.equal(f.activity.snapshot().steps[0].state,'completed')
-})
-test('a failed optional index does not discard successful live search',async()=>{
- const f=researchFixture({indexFails:true});assert.equal((await f.run()).length,1)
+test('the shared search keeps paired rows from the verified page for scatter charts',async()=>{
+ const result=await researchFixture({scatter:true}).run()
+ assert.ok(result[0].readAt)
+ assert.match(result[0].snippet,/\| A-7 \| 10 \| 23 \|\n\| B-4 \| 12 \| 28\.5 \|/)
 })
 test('search exceptions produce a failed receipt without leaking raw provider errors',async()=>{
  const f=researchFixture({searchFails:true});await assert.rejects(f.run())
@@ -152,11 +154,11 @@ test('search exceptions produce a failed receipt without leaking raw provider er
 test('unread search snippets are not counted or announced as read pages',async()=>{
  const f=researchFixture({readNull:true});await f.run()
  assert.equal(activitySummary(f.activity.snapshot()).read,0);assert.equal(activitySummary(f.activity.snapshot()).unavailable,1)
- assert.match(f.events.at(-1).text,/прочитано страниц · 0/)
+ assert.equal(f.events.some(event=>event.kind==='source'),false)
 })
 test('a throwing reader closes its receipt as failed, not forever running',async()=>{
  const f=researchFixture({readFails:true});await f.run()
- assert.equal(f.activity.snapshot().steps.at(-1).state,'failed')
+ assert.equal(f.activity.snapshot().steps.find(step=>step.kind==='read').state,'failed')
  assert(!JSON.stringify(f.activity.snapshot()).includes('PRIVATE_READER_ERROR'))
 })
 test('Stop aborts research and closes the real active read as cancelled',async()=>{

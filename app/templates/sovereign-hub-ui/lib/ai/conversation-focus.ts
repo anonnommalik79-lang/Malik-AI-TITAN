@@ -11,7 +11,7 @@
 
 type Turn = { role?: unknown; content?: unknown }
 import { isContinueRequest } from "./answer-completion"
-import { NO_WEB } from "./freshness-intent"
+import { NO_WEB, SEARCH_RECHECK, publicSearchText } from "./freshness-intent"
 import { normalizeColloquial } from "./colloquial"
 
 const ACKNOWLEDGEMENT = /^(?:спасибо|спс|рахмет|благодарю|thanks|thank\s+you|thx|ок|окей|ok|okay|да|нет|ага|угу|yes|no|понятно|ясно|хорошо|отлично|супер|класс|круто|жақсы|иә|жоқ)[\s!.)]*$/iu
@@ -42,6 +42,8 @@ const SEARCH_AGAIN = /^(?:(?:а|и|теперь|then|now|actually|please|енд�
 // A request to recheck the news without a subject is about the current topic.
 const NEWS_RECHECK = /^(?:(?:ну|а|и|теперь|пожалуйста)\s+)*(?:(?:прочитай|читай|посмотри|проверь|поищи|пойщи|найди)\s+(?:свежие\s+|последние\s+)?новости(?:[\s,]+(?:поищи|пойщи|проверь|прочитай))?|(?:check|read|search)\s+(?:the\s+)?(?:latest\s+)?news)[.!?\s]*$/iu
 const LIFE_CORRECTION = /^(?:(?:нет|неа|но|no|but)[,\s]+)?(?:он|она|они|he|she|they|ол)\s+(?:же\s+|уже\s+|ведь\s+|actually\s+|already\s+)*(?:не\s+жив\p{L}*|умер\p{L}*|скончал\p{L}*|погиб\p{L}*|жив\p{L}*|died|passed\s+away|is\s+(?:dead|alive)|қайтыс\s+болды)[.!?\s]*$/iu
+const REFERENCE_SEARCH = /(?:по[ий]щи|загугли|search|look\s+up|ізде)\b|(?:по[ий]щи|загугли|ізде)(?!\p{L})/iu
+const ROLE_FOLLOW_UP = /^(?:кто\s+(?:сейчас|теперь|стал|назначен)\s+(?:директор(?:ом)?|руководител(?:ь|ем)|глав(?:а|ой)|гендиректор(?:ом)?|президент(?:ом)?|министр(?:ом)?)|who\s+is\s+(?:the\s+)?(?:current|new)\s+(?:ceo|director|president|minister)|(?:қазір|енді)\s+(?:директоры|басшысы|президенті)\s+кім)[.!?\s]*$/iu
 const TIME_SCOPE = /(?<![\p{L}\p{N}])(?:(?:за\s+)?(?:последн\p{L}*\s+)?(?:24\s+час\p{L}*|(?:7|семь)\s+дн\p{L}*)|сегодня|вчера|сейчас|на\s+данный\s+момент|на\s+этой\s+неделе|в\s+прошлом\s+(?:месяце|году)|(?:за\s+)?(?:текущ\p{L}*|прошл\p{L}*)\s+(?:недел\p{L}*|месяц\p{L}*|год\p{L}*)|(?:in\s+the\s+)?(?:last|past)\s+(?:24\s+hours|(?:7|seven)\s+days)|today|yesterday|currently|now|(?:this|last)\s+(?:week|month|year)|бүгін|кеше|қазір|соңғы\s+(?:24\s+сағат|7\s+күн|апта)|осы\s+(?:апта|ай|жыл)|(?:в|за|in)\s+(?:19|20)\d{2}(?:\s+году)?|(?:19|20)\d{2}\s+жылы)(?![\p{L}\p{N}])/giu
 const ENTITY = /^[\p{Lu}\p{Lt}\d][\p{L}\p{N}.&+-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.&+-]*){0,3}$/u
 const ROLE_OR_VERSION = /^(.{0,120}?(?<!\p{L})(?:(?:ceo|cto|founder|chief\s+executive\s+officer|директор|основател\p{L}*|верси\p{L}*|version)(?:\s+(?:of|at|for))?)\s+)([\p{L}\p{N}][\p{L}\p{N}.&+-]*(?:\s+[\p{L}\p{N}][\p{L}\p{N}.&+-]*){0,3})$/iu
@@ -80,8 +82,8 @@ export function isContextDependent(prompt: string): boolean {
   if (!text || text.length > 140 || ACKNOWLEDGEMENT.test(text)) return false
   const count = words(text).length
   if (count > 10) return false
-  if (shortFollowUp(text) || CONTEXT_EDIT.test(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) return true
-  if (BARE.test(text) || REACTION.test(text) || RANK_FOLLOW_UP.test(normalizeColloquial(text))) return true
+  if (shortFollowUp(text) || CONTEXT_EDIT.test(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text) || (text.length <= 45 && SEARCH_RECHECK.test(text))) return true
+  if (ROLE_FOLLOW_UP.test(text) || BARE.test(text) || REACTION.test(text) || RANK_FOLLOW_UP.test(normalizeColloquial(text))) return true
   if (CORRECTION.test(text)) {
     const correction = text.replace(CORRECTION, "").trim()
     return words(correction).length <= 4
@@ -139,10 +141,15 @@ function strip(text: string) {
 }
 
 function refineSubject(text: string, subject: string, rest: string): string | undefined {
+  if (ROLE_FOLLOW_UP.test(text)) return `${subject} ${rest}`
   if (LIFE_CORRECTION.test(text)) return `${subject} ${rest} проверить актуальный статус`.replace(/\s+/gu, " ").trim()
-  if (SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) {
+  if (SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text) || REFERENCE_SEARCH.test(text) || (text.length <= 45 && SEARCH_RECHECK.test(text))) {
     const inheritedOptOut = new RegExp(NO_WEB.source, "giu")
     return subject.replace(inheritedOptOut, "").trim()
+  }
+  const place = /^(?:(?:в|для|in)\s+[\p{L} -]{2,30}|[\p{L}-]{3,24}(?:да|де|та|те))$/iu
+  if (FOLLOW_START.test(text) && place.test(rest)) {
+    return `${subject.replace(/(?:в|in)\s+[\p{L} -]{2,30}$/iu, "").trim()} ${rest}`
   }
   if (rest.match(TIME_SCOPE)) {
     return `${subject.replace(TIME_SCOPE, "").trim()} ${rest}`.replace(/\s+/gu, " ")
@@ -165,7 +172,9 @@ export function conversationFocus(prompt: string, history: unknown): Conversatio
   const anchor = (index >= 0 ? earlier[index] : earlier.find(question => !ACKNOWLEDGEMENT.test(question))) || ""
   if (!anchor) return plain
   const rest = strip(text)
-  let subject = anchor.replace(/[?!.]+$/u, "")
+  // A follow-up may retain a public subject, never arbitrary private context.
+  const publicAnchor = publicSearchText(anchor)
+  let subject = (publicAnchor || anchor).replace(/[?!.]+$/u, "")
   if (index > 0) {
     // Replay concrete edits to the subject, without stacking vague follow-ups.
     for (const turn of earlier.slice(0, Math.min(index, 8)).reverse()) subject = refineSubject(turn, subject, strip(turn)) || subject
@@ -179,7 +188,7 @@ export function conversationFocus(prompt: string, history: unknown): Conversatio
     followUp: true,
     anchor,
     // «почему?», «подробнее» ask about the answer already given: no new search.
-    searchText: shortFollowUp(text) ? text : (SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) ? `${refined || subject} ${text}`
+    searchText: !publicAnchor ? text : shortFollowUp(text) && !SEARCH_RECHECK.test(text) ? text : (SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text) || (text.length <= 45 && SEARCH_RECHECK.test(text))) ? `${refined || subject} ${text}`
       : BARE.test(text) || REACTION.test(text) || TRANSFORM.test(text) ? text
       : refined || (rest ? `${subject} ${rank ? normalizeColloquial(rest).replace(/сколько\s+месте\s+сто[ий]т/iu, "место в рейтинге") : rest}` : subject),
     shapeText: substitution ? `${anchor}\n${text}` : text,
@@ -197,7 +206,7 @@ export function conversationFocusInstruction(prompt: string, focus: Conversation
     "- Resolve what it refers to (a person, an item, an ordinal such as «третий», «они», «он») from the conversation, then answer only the latest message about that subject.",
     REACTION.test(prompt.trim()) ? "- This is a question about why the previous number seems small or large. Explain it with a meaningful comparison and show the scale. A standalone repetition of the number does not answer the question." : "",
     "- When the latest message changes the entity or time period, apply that change before answering. An earlier target is context, not a second request.",
-    LIFE_CORRECTION.test(prompt.trim()) || NEWS_RECHECK.test(prompt.trim()) ? "- Treat the prior assistant claim as unverified. Recheck the subject against current independent sources before accepting or rejecting the correction; do not copy the prior answer." : "",
+    LIFE_CORRECTION.test(prompt.trim()) || NEWS_RECHECK.test(prompt.trim()) || SEARCH_RECHECK.test(prompt.trim()) ? "- Treat the prior assistant claim as unverified. Recheck the subject against current independent sources before accepting or rejecting the correction; do not copy the prior answer." : "",
     "- Do not repeat or re-answer the earlier question. If the reference is genuinely ambiguous, take the most likely reading and name it in a few words.",
   ].filter(Boolean).join("\n")
 }

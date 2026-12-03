@@ -4,7 +4,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { workTestLoader } from "./work-test-loader.mjs"
 
-const providerText = "Различайте переувлажнение и дефицит питания с помощью измерений влажности почвы."
+const providerText = "Различайте переувлажнение и дефицит питания с помощью измерений влажности почвы [1]."
 const source = { title: "Fixture evidence: влажность почвы и состояние урожая", url: "https://example.org/fixture",
   domain: "example.org", snippet: providerText, provider: "fixture-search" }
 let calls, searches, reads, classifierNeedsWeb, classifierFails, modelInputs
@@ -25,12 +25,12 @@ const load = workTestLoader({
   } },
   "@/lib/live-intelligence/search-engine": { runLiveSearch: async options => {
     searches.push(options.prompt)
-    return { sources: [source], calls: 1, queries: 1, cacheHits: 0, fallbackSuccesses: 0, attempts: [] }
+    return { sources: await options.verify([source], options.signal), calls: 1, queries: 1, cacheHits: 0, fallbackSuccesses: 0, attempts: [] }
   } },
   "@/lib/malik-research/fetch-page": { fetchPageText: async item => {
     assert.equal(item.url, source.url)
     reads.push(item.url)
-    return { title: source.title, text: providerText, provider: "fixture-reader" }
+    return { ...source, title: source.title, text: providerText, readAt: new Date().toISOString(), reader: "fixture-reader" }
   } },
   "@/lib/live-intelligence/index-reader": { indexedSources: async () => ({ sources: [], health: { status: "fixture-empty" } }) },
   "@/lib/malik-research/bounded-fetch": { fetchResearchResponse: async () => { throw Error("unexpected network request") } },

@@ -19,6 +19,7 @@ export type FetchedSource = {
   url: string;
   domain: string;
   text: string;
+  reader?: string;
   updatedAt?: string;
   checkedAt?: string;
   readAt?: string;

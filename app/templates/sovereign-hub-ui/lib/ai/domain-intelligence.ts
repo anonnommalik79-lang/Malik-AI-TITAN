@@ -1,6 +1,6 @@
 import { instructionText, resolveConversationIntent, type ConversationIntent } from "./conversation-intent"
 import { conversationFocus } from "./conversation-focus"
-import { NO_WEB } from "./freshness-intent"
+import { NO_WEB, SEARCH_RECHECK, classifyFreshness } from "./freshness-intent"
 import { isReferenceImageRequest } from "./image-intent"
 import { websiteIntent } from "../website/engine/intent"
 import { executionContract, type ExecutionContract } from "./execution-contract"
@@ -78,13 +78,16 @@ export function resolveDomainPlan(input: { prompt: string; messages?: unknown; a
   const domains = DOMAIN_FEATURES.filter(([, pattern]) => pattern.test(taskText)).map(([name]) => name)
   const quiet = GREETING.test(text) || intent.action === "stop"
   const referenceRequest = isReferenceImageRequest(text)
-  const transform = !referenceRequest && (TRANSFORM.test(text) || Boolean(intent.followUpAction) || ["transform", "export"].includes(intent.action))
+  const recheck = intent.target === "text" && focus.followUp && focus.searchText !== text && SEARCH_RECHECK.test(text)
+    && !["creative", "build-task", "self-contained", "translation", "stable-task", "conversation"].includes(classifyFreshness(focus.anchor).reason)
+    && classifyFreshness(focus.searchText).needsSearch && !NO_WEB.test(text)
+  const transform = !recheck && !referenceRequest && (TRANSFORM.test(text) || Boolean(intent.followUpAction) || ["transform", "export"].includes(intent.action))
   const explanation = /^(?:(?:пожалуйста|please)\s+)?(?:объясни|расскажи|почему|как\s+(?:работает|создать)|explain|tell\s+me|why|how\s+to|түсіндір)(?!\p{L})/iu.test(text)
     || /^(?:напиши|сделай|подготовь|write|create)\s+(?:мне\s+)?(?:обзор|описание|статью|инструкцию|план|анализ|рассказ|стих|промпт|review|description|article|instructions|plan|analysis|story|poem|prompt)(?!\p{L})/iu.test(text)
   const codingOutput = !explanation && /(?:собери|разработай|реализуй|почини|мне\s+нуж(?:ен|на)|\b(?:build|implement|fix|debug)\b)/iu.test(text)
     && /(?:функци|код|скрипт|компонент|\b(?:function|code|script|component)\b)/iu.test(text)
   const delivery = explanation && intent.target !== "document" ? "text" : intent.target === "text" && websiteIntent(text) ? "website" : intent.target === "text" && codingOutput ? "code" : intent.target
-  const goal: DomainGoal = quiet ? "converse" : transform
+  const goal: DomainGoal = quiet ? "converse" : recheck ? "research" : transform
     ? /(?:переведи|translate|аудар)/iu.test(text) ? "translate" : /(?:сократи|резюм|summari|shorten)/iu.test(text) ? "summarize" : "modify"
     : intent.action === "repair" ? "modify"
     : /(?:сравни|сопостав|compare|versus|\bvs\b|салыстыр)/iu.test(text) ? "compare"
@@ -95,7 +98,7 @@ export function resolveDomainPlan(input: { prompt: string; messages?: unknown; a
   const safetySensitive = domains.some(d => ["medicine", "law"].includes(d)) && !transform && !quiet && !fiction
   const inheritedEvidencePolicy = focus.followUp && focus.searchText !== text ? focus.searchText : anchor
   const web = NO_WEB.test(text) || followUp && NO_WEB.test(inheritedEvidencePolicy) && !RESEARCH.test(text) || quiet || transform ? "off"
-    : intent.requiresFreshData || RESEARCH.test(text) || safetySensitive ? "required" : "auto"
+    : recheck || intent.requiresFreshData || RESEARCH.test(text) || safetySensitive ? "required" : "auto"
   const attachmentCount = Array.isArray(input.attachments) ? input.attachments.length : 0
   const explicitVisual = referenceRequest || IMAGES.test(text)
   const formatOnly = Boolean(intent.requirements.presentation === "json" || intent.requirements.format)

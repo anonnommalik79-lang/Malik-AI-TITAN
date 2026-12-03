@@ -102,13 +102,14 @@ for (const prompt of ["Кто сейчас CEO NVIDIA?", "Какие огран�
 // fixture; no fabricated model output is returned or scored.
 for (const provider of ["serper", "brave", "tavily", "all-fail"]) {
   test(`actual adapter request filters and sequential fallback: ${provider}`, async () => {
-    const keys = ["SERPER_API_KEY", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "JINA_SEARCH_DISABLED", "SEARXNG_URL", "PARALLEL_MCP_DISABLED", "TAVILY_FREE_API_KEY", "EXA_FREE_API_KEY"]
+    const keys = ["SERPER_API_KEY", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "JINA_SEARCH_DISABLED", "SEARXNG_URL", "PARALLEL_MCP_DISABLED", "TAVILY_FREE_API_KEY", "EXA_FREE_API_KEY", "MALIK_SEARCH_FREE_PROVIDERS"]
     const saved = Object.fromEntries(keys.map(key => [key, process.env[key]])), calls = []
     let active = 0, maximum = 0
     try {
       for (const key of keys) delete process.env[key]
       const keyNames = { serper: "SERPER_API_KEY", brave: "BRAVE_SEARCH_API_KEY", tavily: "TAVILY_API_KEY" }
       for (const [name, key] of Object.entries(keyNames)) if (provider === name || provider === "all-fail") process.env[key] = "fixture-only-not-a-real-key"
+      process.env.MALIK_SEARCH_FREE_PROVIDERS = "serper,brave,tavily"
       process.env.JINA_SEARCH_DISABLED = "true"
       process.env.PARALLEL_MCP_DISABLED = "true"
       const utils = load("lib/malik-research/utils.ts")
@@ -117,12 +118,18 @@ for (const provider of ["serper", "brave", "tavily", "all-fail"]) {
         active++; maximum = Math.max(maximum, active); await new Promise(resolve => setTimeout(resolve, 2)); active--
         const published = new Date(Date.now() - 3600000)
         if (String(url).includes("news.google.com")) return new Response(`<rss><channel><item><title>Fixture technology news</title><link>https://reuters.com/fixture/rss</link><pubDate>${published.toUTCString()}</pubDate><description>Fixture only, no live claim.</description></item></channel></rss>`)
+        if (/bing.com|gdeltproject.org/u.test(url)) return new Response("", { status: 503 })
         if (provider === "all-fail") return new Response("", { status: 503 })
         const item = { title: "Fixture technology news", url: "https://reuters.com/fixture/latest", link: "https://reuters.com/fixture/latest", snippet: "Fixture news", content: "Fixture news", description: "Fixture news", date: published.toISOString(), published_date: published.toISOString(), page_age: published.toISOString() }
         return Response.json({ organic: [item], results: [item], web: { results: [item] } })
       }
       const io = { ...utils, fetchWithTimeout: transport }
-      const adapters = workTestLoader({ "./utils": io, "../malik-research/utils": io })("lib/malik-research/search.ts")
+      const registryFile = "lib/live-intelligence/providers.ts"
+      const registry = workTestLoader({ "../malik-research/utils": io, "../malik-research/bounded-fetch": { fetchResearchResponse: transport }, "./bounded-fetch": { fetchResearchResponse: transport } })(registryFile)
+      const order = { serper: 100, brave: 99, tavily: 98, "google-news": 97 }
+      const adapters = workTestLoader({ "./utils": io, "../malik-research/utils": io, "../malik-research/bounded-fetch": { fetchResearchResponse: transport },
+        "../live-intelligence/providers": { registeredSearchProviders: intent => registry.registeredSearchProviders(intent).map(item => ({ ...item, priority: order[item.name] || 0 })) },
+      })("lib/malik-research/search.ts")
       const results = await adapters.searchWeb("latest technology news")
       assert.ok(results.length > 0); assert.equal(maximum, 1)
       if (provider === "serper") assert.equal(calls[0].body.tbs, "qdr:w")

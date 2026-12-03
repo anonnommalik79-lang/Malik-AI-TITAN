@@ -175,15 +175,15 @@ await check("fast search reformulates the question after irrelevant hits", async
 await check("an alternate query tries unused providers before repeating an empty result", async () => {
   const alternate = "GPT-99 announcement official source"
   const requested = []
-  const providers = ["empty-a", "empty-b", "exa", "parallel"].map(name => ({
+  const providers = ["empty-a", "empty-b", "unused-provider", "next-provider"].map(name => ({
     name,
     run: async query => {
       requested.push([name, query])
-      return name === "exa" && query === alternate ? [fresh] : []
+      return name === "unused-provider" && query === alternate ? [fresh] : []
     },
   }))
   const result = await search({ queries: [prompt, alternate], providers })
-  assert.deepEqual(requested, [["empty-a", prompt], ["empty-b", prompt], ["exa", alternate]])
+  assert.deepEqual(requested, [["empty-a", prompt], ["empty-b", prompt], ["unused-provider", alternate]])
   assert.equal(result.sources[0]?.url, fresh.url)
 })
 await check("fast search uses one query when it finds current evidence", async () => {
