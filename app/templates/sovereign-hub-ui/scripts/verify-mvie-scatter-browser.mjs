@@ -54,13 +54,27 @@ try {
   assert.equal(await symbols.count(),2)
   assert.equal(await card.getByText("Invalid causal title").count(), 0)
   assert.equal(await card.locator('a').first().getAttribute("href"), url)
+  const summary = card.locator("summary").getByText("Данные точек", {exact:true})
+  await summary.focus()
+  await page.keyboard.press("Enter")
+  const values = card.getByRole("table", {name:"Данные точек: Volume (L) ↔ Mass (kg)"})
+  await values.waitFor()
+  await values.getByRole("columnheader", {name:"Volume (L)"}).waitFor()
+  assert.deepEqual(await values.getByRole("row").filter({hasText:"B-4"}).getByRole("cell").allTextContents(),
+    ["Observations", "B-4", "12", "28.5"])
   for (const width of [320, 375, 390, 430, 768, 1440]) {
     await page.setViewportSize({width,height:820})
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),true,String(width))
   }
+  await values.waitFor()
+  await page.keyboard.press("Space")
+  await values.waitFor({state:"detached"})
   if (process.env.MVIE_SCATTER_QA_OUTPUT) {
     await mkdir(process.env.MVIE_SCATTER_QA_OUTPUT, {recursive:true})
     await page.setViewportSize({width:390,height:820})
+    await summary.focus()
+    await page.keyboard.press("Enter")
+    await values.waitFor()
     await page.waitForTimeout(1800)
     await card.screenshot({path: resolve(process.env.MVIE_SCATTER_QA_OUTPUT,"mvie-scatter-mobile.png"),animations:"disabled"})
   }
@@ -73,7 +87,7 @@ try {
     await symbols.nth(1).waitFor()
   }
   assert.deepEqual(browserErrors,[])
-  console.log("PASS real Markdown scatter; verified points, source link and title; swapped measurements and unread sources preserve text; six widths")
+  console.log("PASS real Markdown scatter; keyboard-only exact-value table at six widths; swapped measurements and unread sources preserve text")
 
 } finally {
   await browser?.close()
