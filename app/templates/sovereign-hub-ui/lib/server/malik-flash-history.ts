@@ -1,6 +1,7 @@
 import "server-only"
 
 import { randomUUID } from "node:crypto"
+import { mergeChatMessageVersion } from "@/lib/ai/account-chat-state-merge"
 import { buildFlashContext, flashTranscript, type FlashTranscriptMessage } from "@/lib/ai/malik-flash-memory"
 import { accountChatStateConfigured, readAccountChatState, updateAccountChatState } from "./account-chat-state"
 import { durablePostgresConfigured } from "./durable-postgres"
@@ -126,6 +127,7 @@ export async function saveFlashTurn(userId: string, turn: FlashTurnInput, result
       const upsert = (id: string, value: FlashTranscriptMessage & Record<string, unknown>, insertAt = messages.length) => {
         const index = messages.findIndex(item => item?.id === id)
         if (index < 0) messages.splice(insertAt, 0, value)
+        else if (value.role === "assistant") messages[index] = { ...value, ...mergeChatMessageVersion(messages[index], value) }
         else messages[index] = { ...messages[index], ...value }
       }
       // IDs are only a reconciliation hint. A client cannot repurpose a
@@ -147,8 +149,8 @@ export async function saveFlashTurn(userId: string, turn: FlashTurnInput, result
       upsert(turn.assistantMessageId, {
         id: turn.assistantMessageId, role: "assistant", content: result.answer, timestamp: result.completedAt,
         isStreaming: false, modelId: "malik-flash", answerProvider: result.provider, answerModel: result.model, flashServerSaved: true,
-        ...(result.sources.length ? { research: { status: "done", usedWeb: true, sources: result.sources, steps: [], startedAt: Date.parse(result.startedAt), webSourceCount: result.sources.length } } : {}),
-        ...(result.generatedMedia ? { generatedMedia: result.generatedMedia } : {}),
+        research: result.sources.length ? { status: "done", usedWeb: true, sources: result.sources, steps: [], startedAt: Date.parse(result.startedAt), webSourceCount: result.sources.length } : undefined,
+        generatedMedia: result.generatedMedia,
       // An account sync can already have saved the question and newer turns,
       // without this response's placeholder. Restore the pair in place.
       }, existingUserIndex < 0 ? messages.length : existingUserIndex + 1)

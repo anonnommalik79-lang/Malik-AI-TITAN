@@ -7,12 +7,57 @@ const record = (v: unknown): JsonRecord => v && typeof v === "object" && !Array.
 const rows = (v: unknown): JsonRecord[] => Array.isArray(v) ? v.filter(x => x && typeof x === "object" && !Array.isArray(x)) : []
 const validId = (v: unknown): v is string => typeof v === "string" && v.length > 0 && v.length <= 200
 
+// Evidence and progress describe one answer, not the shared message ID.
+// Inherit them for an identical snapshot, never for a different final answer.
+const ANSWER_VERSION_FIELDS = [
+  "research", "execution", "thought", "responseMetrics", "modelId", "textOnly",
+  "generatedMedia", "generatedCode", "imageConfirmation", "actionPlan", "superflow",
+  "answerProvider", "answerModel", "incomplete", "codeVerification", "artifactDelivery", "mediaAction",
+] as const
+
 export type ChatArchive = { archived: boolean; changedAt: number }
 
 export function readChatArchive(value: unknown): ChatArchive | undefined {
   const { archived, changedAt } = record(value)
   return typeof archived === "boolean" && typeof changedAt === "number" && Number.isSafeInteger(changedAt) && changedAt > 0
     ? { archived, changedAt } : undefined
+}
+
+/** Merge an accepted snapshot. The caller decides whether its receipt/role wins. */
+export function mergeChatMessageVersion(prior: JsonRecord, item: JsonRecord) {
+  const oldContent = typeof prior.content === "string" ? prior.content : ""
+  const nextContent = typeof item.content === "string" ? item.content : ""
+  const oldDone = prior.isStreaming !== true
+  const nextDone = item.isStreaming !== true
+  // A simultaneously regenerated final answer retains its prior completed
+  // variant in versions, rather than silently discarding one device's text.
+  // Stable, unique historical variants: repeated sync must not append the
+  // same old answer with a fresh timestamp and cause endless reload loops.
+  const replacesFinalAnswer = prior.role === "assistant" && item.role === "assistant" && oldDone && nextDone && !!oldContent && oldContent !== nextContent
+  const sourceVariants = [
+    ...rows(prior.versions), ...rows(item.versions),
+    ...(replacesFinalAnswer
+      ? [{
+          content: oldContent, at: Number(new Date(String(prior.timestamp || 0))) || 0,
+          ...(prior.research ? { research: { ...record(prior.research), steps: [] } } : {}),
+          ...(prior.modelId ? { modelId: prior.modelId } : {}),
+          ...(prior.responseMetrics ? { responseMetrics: prior.responseMetrics } : {}),
+        }] : []),
+  ]
+  const seen = new Set<string>()
+  const revisions = sourceVariants.filter(variant => {
+    const value = typeof variant.content === "string" ? variant.content.trim() : ""
+    if (!value || value === nextContent.trim() || seen.has(value)) return false
+    seen.add(value)
+    return true
+  }).slice(-8)
+  const merged = { ...prior, ...item }
+  if (replacesFinalAnswer) {
+    for (const key of ANSWER_VERSION_FIELDS) if (!Object.hasOwn(item, key)) delete merged[key]
+  }
+  if (revisions.length) merged.versions = revisions
+  else delete merged.versions
+  return merged
 }
 
 function uniqueMessages(remote: JsonRecord[], incoming: JsonRecord[]): JsonRecord[] {
@@ -35,28 +80,7 @@ function uniqueMessages(remote: JsonRecord[], incoming: JsonRecord[]): JsonRecor
     // Keep the server's complete Flash result when an older browser snapshot
     // arrives during reload, stop/retry, or a cross-device merge.
     if (prior.flashServerSaved === true && item.flashServerSaved !== true) continue
-    // A simultaneously regenerated final answer retains its prior completed
-    // variant in versions, rather than silently discarding one device's text.
-    // Stable, unique historical variants: repeated sync must not append the
-    // same old answer with a fresh timestamp and cause endless reload loops.
-    const sourceVariants = [
-      ...rows(prior.versions), ...rows(item.versions),
-      ...(oldDone && nextDone && oldContent && oldContent !== nextContent
-        ? [{
-            content: oldContent, at: Number(new Date(String(prior.timestamp || 0))) || 0,
-            ...(prior.research ? { research: { ...record(prior.research), steps: [] } } : {}),
-            ...(prior.modelId ? { modelId: prior.modelId } : {}),
-            ...(prior.responseMetrics ? { responseMetrics: prior.responseMetrics } : {}),
-          }] : []),
-    ]
-    const seen = new Set<string>()
-    const revisions = sourceVariants.filter(variant => {
-      const value = typeof variant.content === "string" ? variant.content.trim() : ""
-      if (!value || value === nextContent.trim() || seen.has(value)) return false
-      seen.add(value)
-      return true
-    }).slice(-8)
-    byId.set(id, { ...prior, ...item, ...(revisions.length ? { versions: revisions } : {}) })
+    byId.set(id, mergeChatMessageVersion(prior, item))
   }
   return order.map(id => byId.get(id)!).filter(Boolean)
 }
