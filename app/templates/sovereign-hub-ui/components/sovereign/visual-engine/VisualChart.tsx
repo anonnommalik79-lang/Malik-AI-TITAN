@@ -1,5 +1,6 @@
 "use client"
 
+import { VisualPeriodTabs } from "./VisualPeriodTabs"
 import { useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from "react"
 import { ChartColumn, ChartLine, ChartPie, Download } from "lucide-react"
 import type { ChartBlock, ChartDataset, ChartKind } from "@/lib/visual/schema"
@@ -267,10 +268,7 @@ function ChartBody({ block, storeKey, persist, big }: { block: ChartBlock; store
     download(fileName(block.title, "csv"), "﻿" + lines.join("\n"), "text/csv;charset=utf-8")
     setMenu(false)
   }
-  return <>
-    {datasets.length > 1 ? <div className="mv-tabs" role="tablist" aria-label="Период">
-      {datasets.map((item, at) => <button key={item.label} type="button" role="tab" className="mv-tab" aria-selected={at === period} onClick={() => setPeriod(at)}>{item.label}</button>)}
-    </div> : null}
+  return <VisualPeriodTabs labels={datasets.map(item => item.label)} selected={period} onChange={setPeriod}>
     <div className="mv-section" style={{ marginTop: datasets.length > 1 ? 10 : 14 }}>
       <div className={pie && !big ? "mv-split" : undefined}>
         <div ref={box} className={pie ? "mv-well is-flat" : "mv-well is-flat"}>
@@ -293,7 +291,7 @@ function ChartBody({ block, storeKey, persist, big }: { block: ChartBlock; store
       </div> : null}
     </div>
     {toast}
-  </>
+  </VisualPeriodTabs>
 }
 
 export function VisualChart({ block, storeKey, persist }: { block: ChartBlock; storeKey: string; persist: boolean }) {

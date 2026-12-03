@@ -1,5 +1,6 @@
 "use client"
 
+import { VisualPeriodTabs } from "./VisualPeriodTabs"
 import { useState } from "react"
 import { ChartLine, TrendingDown, TrendingUp } from "lucide-react"
 import type { DashboardBlock } from "@/lib/visual/schema"
@@ -36,10 +37,7 @@ function DashboardBody({ block, storeKey, persist, big }: { block: DashboardBloc
   const current = block.periods[period] || block.periods[0]
   const chart = current.chart
   const { hidden, toggle } = useSeriesVisibility(storeKey, persist, period, chart?.series.map(item => item.name) || [])
-  return <>
-    {block.periods.length > 1 ? <div className="mv-tabs" role="tablist" aria-label="Период">
-      {block.periods.map((item, at) => <button key={item.label} type="button" role="tab" className="mv-tab" aria-selected={at === period} onClick={() => setPeriod(at)}>{item.label}</button>)}
-    </div> : null}
+  return <VisualPeriodTabs labels={block.periods.map(item => item.label)} selected={period} onChange={setPeriod}>
     <div className={`mv-kpis${current.metrics.length >= 5 && big ? " is-three" : ""}`} role="list" aria-live="polite">
       {current.metrics.map((metric) => <div key={metric.label} className="mv-kpi" role="listitem">
         <div className="mv-kpi__label">{metric.label}</div>
@@ -55,7 +53,7 @@ function DashboardBody({ block, storeKey, persist, big }: { block: DashboardBloc
         <Legend items={chart.series.map((item, at) => ({ name: item.name, color: SERIES_COLORS[at % SERIES_COLORS.length] }))} hidden={hidden} onToggle={chart.series.length > 1 ? toggle : undefined} />
       </div>
     </div> : null}
-  </>
+  </VisualPeriodTabs>
 }
 
 export function VisualDashboard({ block, storeKey, persist }: { block: DashboardBlock; storeKey: string; persist: boolean }) {
