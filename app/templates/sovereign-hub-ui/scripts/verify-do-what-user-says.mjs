@@ -57,6 +57,29 @@ check("a video brief requesting execution and a finished MP4 does not become a s
   assert.equal(resolveCodeVideo("Создай видео про футбол. Верни готовый MP4."), null)
   assert.equal(resolveCodeVideo("Объясни, как написать код для видео и затем исполнить его."), null)
 })
+check("Malik Motion bypasses Canvas and its mobile preview even for a mixed promotional brief", () => {
+  const brief = [
+    "Создай премиальный кинематографический рекламный ролик Malik AI продолжительностью 25 секунд в разрешении 1920×1080, 30 FPS.",
+    "Используй Malik Motion, Python, Skia и FFmpeg.",
+    "Демонстрация возможностей MalikLLM MAX, генерация изображений, видео, программного кода и сайтов.",
+    "Самостоятельно напиши код, исполни его, отрендери видео.",
+    "Не отправляй исходники, ZIP или инструкции. Верни готовый MP4 с видеоплеером непосредственно в чате.",
+    "Видео предназначено для фоновой презентации на странице регистрации Malik AI.",
+  ].join("\n\n")
+  assert.equal(resolveCodeVideo(brief)?.duration, 25)
+  assert.equal(resolveCodeVideo("Создай сайт регистрации с анимациями и видеофоном"), null)
+  const dashboard = fs.readFileSync(new URL("../components/sovereign/dashboard.tsx", import.meta.url), "utf8")
+  const send = dashboard.slice(dashboard.indexOf("const handleSendMessage = useCallback("))
+  assert.ok(send.indexOf("const codeVideo =") >= 0 && send.indexOf("const codeVideo =") < send.indexOf("const routeDecision = detectIntentAndRoute"))
+  assert.ok(send.includes("!codeVideo && !codeMode && !petroleumAnalytic && routeDecision.shouldRouteBeforeSend"))
+  assert.ok(send.includes('if (petroleumAnalytic || codeVideo) { runtimePlan.responseMode = "chat"; runtimePlan.isProjectRequest = false }'))
+  assert.ok(send.includes("!motionTurn && (!!generatedCode || isGeneratingTerminal)"))
+  assert.ok(send.includes("mobilePreviewOpen && !motionTurn"))
+  assert.ok(send.includes("await requestMotionVideo({"))
+  const chat = fs.readFileSync(new URL("../components/sovereign/chat-view.tsx", import.meta.url), "utf8")
+  assert.ok(chat.includes('data-malik-video-motion="1"'))
+  assert.ok(chat.includes("<video key={url}"))
+})
 const REQUEST = "сделай мне фото для рекламного одеж"
 const lazyAnswer = "Я могу сгенерировать точный визуальный промпт для создания рекламного изображения одежды. Уточните:\n\n- Тип одежды (например, куртка, платье, джинсы)\n- Стиль (минимализм, streetwear, люкс и т.д.)"
 const promptAnswer = "Вот промпт для генерации рекламного изображения одежды:\n\n**Промпт:**\n\"Рекламный баннер, модель в [уточните тип одежды], 8K, HDR\"\n\nДля генерации изображения включите инструмент создания изображений в вашем интерфейсе."
