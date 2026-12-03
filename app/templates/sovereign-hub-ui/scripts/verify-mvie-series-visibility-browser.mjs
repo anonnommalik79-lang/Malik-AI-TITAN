@@ -54,6 +54,27 @@ try {
     const legend = name => card.getByRole("button", {name, exact:true})
     const tab = name => card.getByRole("tab", {name, exact:true})
     const hidden = async name => (await legend(name).getAttribute("aria-pressed")) === "false"
+    for (const width of [320, 375, 390, 430, 768, 1440]) {
+      await page.setViewportSize({width,height:820})
+      await tab("2025").focus()
+      await page.keyboard.press("ArrowRight")
+      assert.equal(await tab("2026").getAttribute("aria-selected"), "true", "ArrowRight must switch the period")
+      assert.equal(await tab("2026").evaluate(el => document.activeElement === el), true)
+      await page.keyboard.press("End")
+      assert.equal(await tab("2027").getAttribute("aria-selected"), "true")
+      await page.keyboard.press("ArrowRight")
+      assert.equal(await tab("2025").getAttribute("aria-selected"), "true", "arrow navigation wraps")
+      await page.keyboard.press("ArrowLeft")
+      assert.equal(await tab("2027").getAttribute("aria-selected"), "true")
+      await page.keyboard.press("Home")
+      assert.equal(await tab("2025").getAttribute("aria-selected"), "true")
+      assert.equal(await card.getByRole("tabpanel", {name:"2025"}).count(), 1)
+      const panel = card.getByRole("tabpanel", {name:"2025"})
+      assert.equal(await panel.getAttribute("id"), await tab("2025").getAttribute("aria-controls"))
+      assert.equal(await card.locator('[role="tab"][tabindex="0"]').count(), 1)
+      await page.keyboard.press("Tab")
+      assert.equal(await panel.evaluate(el => document.activeElement === el), true)
+    }
     await legend("North").click()
     assert.equal(await hidden("North"), true, "First period can hide North")
     await tab("2026").click()
@@ -72,7 +93,7 @@ try {
     assert.equal(await hidden("Retail"), true, "The second period retains its filter after reload")
   }
   assert.deepEqual(browserErrors,[])
-  console.log("PASS chart and dashboard legend scopes, last-visible guards and reload in real Markdown")
+  console.log("PASS six viewport widths: period keyboard, focus, legend scopes, last-visible guards and reload in real Markdown")
 
 } finally {
   await browser?.close()
