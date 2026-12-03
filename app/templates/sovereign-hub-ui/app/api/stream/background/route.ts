@@ -20,6 +20,12 @@ import { registerRunningTurn, releaseRunningTurn, stopRunningTurn } from "@/lib/
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
 
+// Node's Request owns the controller for its dependent signal. A streaming
+// handler may return its Response while only the abort listener is in use.
+// Retaining just the signal is insufficient: keep the Request until the
+// owned turn finishes, including when the browser disconnects.
+const modelRequests = new WeakMap<AbortSignal, Request>()
+
 function cloneResponse(response: Response, body: BodyInit | null) {
   const headers = new Headers(response.headers)
   return new Response(body, {
@@ -193,7 +199,11 @@ export async function POST(request: Request) {
       if (turn?.status === "failed") stopRunningTurn(turnId, entitlement.userId)
     }).catch(() => { console.warn("[MALIK_BACKGROUND] checkpoint temporarily unavailable") }).finally(() => { renewing = false })
   }, 20_000)
-  const release = () => { clearInterval(heartbeat); releaseRunningTurn(turnId) }
+  const release = () => {
+    clearInterval(heartbeat)
+    modelRequests.delete(stop)
+    releaseRunningTurn(turnId)
+  }
   let response: Response
   try {
     const headers = new Headers(request.headers)
@@ -201,6 +211,7 @@ export async function POST(request: Request) {
     // A transport disconnect is not a user cancellation. The account-private
     // DELETE endpoint owns cancellation, while the persistence branch drains.
     request = new Request(request, { headers, signal: stop })
+    modelRequests.set(stop, request)
     response = await streamPOST(request)
   } catch (error) {
     release()

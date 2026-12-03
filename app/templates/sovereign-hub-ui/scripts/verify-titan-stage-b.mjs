@@ -30,10 +30,14 @@ const turns = await import("../lib/server/background-chat-turns.ts")
 const sse = (type, payload = {}) => `event: ${type}\ndata: ${JSON.stringify({ type, ...payload })}\n\n`
 const tick = (ms = 5) => new Promise((resolve) => setTimeout(resolve, ms))
 const settleAfter = async () => { await Promise.all(globalThis.__malikAfterTasks.splice(0)) }
+// The stub intentionally retains no signal after returning the model stream.
+const exerciseGc = async () => {
+  for (let i = 0; i < 3; i++) { await tick(); globalThis.gc() }
+}
 const asUser = (userId) => { globalThis.__malikTestUser = userId }
-const startTurn = (turnId) => background.POST(new Request("http://malik.test/api/stream/background", {
+const startTurn = (turnId, asynchronous = false) => background.POST(new Request("http://malik.test/api/stream/background", {
   method: "POST",
-  headers: { "content-type": "application/json", "x-malik-background-turn-id": turnId },
+  headers: { "content-type": "application/json", "x-malik-background-turn-id": turnId, ...(asynchronous ? { prefer: "respond-async" } : {}) },
   body: JSON.stringify({ originalQuestion: "Напиши длинный отчёт" }),
 }))
 const stopTurn = (turnId) => turnRoute.DELETE(new Request(`http://malik.test/api/stream/background/${turnId}`, { method: "DELETE" }), { params: Promise.resolve({ turnId }) })
@@ -74,6 +78,7 @@ await check("Stop aborts the model call, keeps what was written and frees the tu
   assert.equal(run.requestAborted, false, "nothing is stopped before Stop")
   assert.equal(cancellation.runningTurnCount() >= 1, true)
 
+  await exerciseGc()
   // Another account cannot stop it, and learns nothing about it.
   asUser("intruder@malik.test")
   const foreign = await stopTurn(turnId)
@@ -96,6 +101,25 @@ await check("Stop aborts the model call, keeps what was written and frees the tu
   assert.equal(saved.content, "Первая часть отчёта. ", "what was written is kept")
   assert.equal(saved.error, "Остановлено пользователем.")
   assert.equal(cancellation.stopRunningTurn(turnId, "owner@malik.test"), "not-running", "the finished turn is released")
+})
+
+await check("Stop still aborts a background-only model after garbage collection", async () => {
+  const turnId = crypto.randomUUID()
+  asUser("owner@malik.test")
+  globalThis.__malikFakeRuns = []
+  globalThis.__malikFakePlan = { chunks: [sse("content", { content: "Черновик. ", contentMode: "delta" })], hold: true }
+  const response = await startTurn(turnId, true)
+  assert.equal(response.status, 202)
+  const run = globalThis.__malikFakeRuns.at(-1)
+  await exerciseGc()
+  assert.equal(run.requestAborted, false)
+  assert.deepEqual(await (await stopTurn(turnId)).json(), { ok: true, stopped: true })
+  await settleAfter()
+  assert.equal(run.requestAborted, true)
+  assert.equal(run.cancelled, true)
+  const saved = await turns.readBackgroundChatTurn(turnId)
+  assert.equal(saved.status, "failed")
+  assert.equal(saved.content, "Черновик. ")
 })
 
 await check("a turn that finished normally is saved complete and cannot be stopped afterwards", async () => {
