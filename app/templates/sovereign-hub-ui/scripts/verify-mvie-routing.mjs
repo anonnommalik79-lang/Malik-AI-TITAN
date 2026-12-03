@@ -127,4 +127,33 @@ test("actual Flash chat path streams and persists the same locally compiled comp
   const short = await runFlashChat({ question, body: {}, account: { authenticated: true, userId: "test-owner" }, maxOutputTokens: 6 })
   assert.equal(short.content, "Answer", "The optional composition cannot displace the main reply")
   assert.equal(saved.answer, short.content)
+  const plotQuestion = "Plot y=1/x on [-2, 2]"
+  const plotted = await runFlashChat({ question: plotQuestion, body: {}, account: { authenticated: true, userId: "test-owner" } })
+  assert.equal(workerQuestion, plotQuestion)
+  assert.match(plotted.content, /"origin":"computed"/u)
+  assert.match(plotted.content, /null/u)
+  assert.equal(saved.answer, plotted.content)
+  assert.equal(workerCalls, 3, "Each original Flash turn uses only its single provider response")
+})
+
+test("real native MAX router returns one computed plot after ordinary provider prose", async () => {
+  let modelCalls = 0
+  const env = workTestLoader({
+    "@/lib/server/context-fusion": { requestedFusionConnectors: () => [], collectMalikConnectedContext: async () => { throw new Error("Unexpected connector") } },
+    "@/lib/server/science-context": { collectMalikScienceContext: async () => { throw new Error("Unexpected science network call") } },
+    "@/lib/server/malik-model-router": {
+      runStrictMalikModel: async (input) => {
+        modelCalls += 1
+        return { content: "У функции две ветви.", provider: "test-fixture", model: "MAX", selectedModelId: input.modelId, latencyMs: 0 }
+      },
+    },
+  })
+  const { malikGodAnswer } = env("lib/malik-god-router.ts")
+  const question = "Построй график y=1/x на [-2; 2]"
+  const result = await malikGodAnswer({ question, research: false }, { modelId: "malik-max" })
+  assert.match(result.content, /^У функции две ветви/u)
+  assert.match(result.content, /"origin":"computed"/u)
+  assert.equal((result.content.match(/```malik-ui/g) || []).length, 1)
+  assert.equal(result.selectedModelId, "malik-max")
+  assert.equal(modelCalls, 1)
 })

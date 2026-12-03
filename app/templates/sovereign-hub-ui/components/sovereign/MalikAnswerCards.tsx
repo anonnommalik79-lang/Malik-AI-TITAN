@@ -224,7 +224,7 @@ function CardContent({ block, sources, autoPhotos = false }: { block: AnswerCard
 }
 
 /** Context-only provider: adds no DOM wrapper or layout/styles. */
-export function MalikAnswerCards(props: { block: AnswerCardsBlock; sources?: readonly MalikCitation[] | null; autoPhotos?: boolean; question?: string; hasAttachment?: boolean; previousQuestion?: string }) {
-  const scope = useMemo(() => ({ context: props.question ? resolveVisualContext(props.question, props.previousQuestion) : undefined, allow: props.question ? allowsAnswerPhotoHints(props.question, props.hasAttachment, props.previousQuestion) : true }), [props.question, props.hasAttachment, props.previousQuestion])
+export function MalikAnswerCards(props: { block: AnswerCardsBlock; sources?: readonly MalikCitation[] | null; autoPhotos?: boolean; allowReferencePhotos?: boolean; question?: string; hasAttachment?: boolean; previousQuestion?: string }) {
+  const scope = useMemo(() => ({ context: props.question ? resolveVisualContext(props.question, props.previousQuestion) : undefined, allow: props.allowReferencePhotos !== false && (!props.question || allowsAnswerPhotoHints(props.question, props.hasAttachment, props.previousQuestion)) }), [props.question, props.hasAttachment, props.previousQuestion, props.allowReferencePhotos])
   return <CardVisualContext.Provider value={scope}><CardContent {...props} /></CardVisualContext.Provider>
 }

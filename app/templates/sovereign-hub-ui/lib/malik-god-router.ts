@@ -52,6 +52,7 @@ import { attributionKind, attributionSystemInstruction, attributionUnavailable, 
 import { currentModelQueries, currentModelSubjects, currentResearchDate, currentSourcePriority, mentionedCurrentModels, needsCurrentEvidence, officialProductQuery } from "@/lib/ai/current-evidence"
 import { normalizeWebSearchQuery, eventSearchTitle, localRoleQuery, birthCohortDataQuery } from "@/lib/ai/web-search-query"
 import { fetchResearchResponse } from "@/lib/malik-research/bounded-fetch"
+import { functionVisualSuffix } from "@/lib/generative-ui/function-visual"
 import { buildMalikResponseSystemPrompt, cleanModelText } from "@/lib/ai/response-intelligence"
 import { analyzeMalikBrainV1, buildMalikBrainSystemInstruction } from "@/lib/ai/brain-v1"
 import { buildMalikSuperpowerSystemPrompt, detectMalikSuperpowers, superpowerOutputBudget } from "@/lib/ai/superpowers"
@@ -1562,7 +1563,10 @@ export async function malikGodAnswer(
     }
     if (checkedContent === unavailableFreshAnswer(freshness, format)) checkedContent = sourceFallback || checkedContent
     const attributionAudit = gateAttributionAnswer({ question: focus.searchText, answer: checkedContent, sources: webSources, searchEnabled: usedWeb })
-    const content = attributionAudit.content
+    const verifiedText = attributionAudit.content
+    const computedVisual = format || result.incomplete || attachments.length || attributionAudit.withheld
+      ? "" : functionVisualSuffix(requestPrompt, verifiedText)
+    const content = verifiedText + computedVisual
     if (attributionAudit.withheld) console.info("[MALIK_ATTRIBUTION_GATE]", attributionAudit.reason || "unsupported")
     activity?.finish(verificationCall, { checked: verified.report.checked, corrected: verified.report.issues.length, verificationMs: verified.report.verificationMs, additionalModelCalls })
     activity?.finish(modelCall, { characters: content.length, model: result.selectedModelId, sources: sources.length })
@@ -1575,7 +1579,7 @@ export async function malikGodAnswer(
       usedWeb: usedEvidence,
       sources,
       accuracy: verified.report,
-      factAudit: auditGroundedAnswer(answerCardsToText(content, { sources, userText: requestPrompt }), sources, prompt, verified.report, freshness.needsSearch ? freshnessCheckLine(freshness) : undefined),
+      factAudit: auditGroundedAnswer(answerCardsToText(verifiedText, { sources, userText: requestPrompt }), sources, prompt, verified.report, freshness.needsSearch ? freshnessCheckLine(freshness) : undefined),
       ...(result.incomplete ? { incomplete: result.incomplete } : {}),
       usage,
       attempts: [{
@@ -1647,7 +1651,9 @@ export async function malikGodAnswer(
   if (result.content) {
     const verified = finalizeAccuracy(result.content, legacyFocus.searchText, sources)
     const checkedContent = finalizeFreshAnswer(finalizeTruthAnswer(verified.content, legacyFocus.searchText, sources, true), freshness, webSources, sources, { question: legacyFocus.searchText, format })
-    const content = gateAttributionAnswer({ question: legacyFocus.searchText, answer: checkedContent, sources: webSources, searchEnabled: usedWeb }).content
+    const attribution = gateAttributionAnswer({ question: legacyFocus.searchText, answer: checkedContent, sources: webSources, searchEnabled: usedWeb })
+    const verifiedText = attribution.content
+    const content = verifiedText + (format || body?.attachments?.length || attribution.withheld ? "" : functionVisualSuffix(requestPrompt, verifiedText))
     answer = {
       content,
       provider: result.provider,
@@ -1655,7 +1661,7 @@ export async function malikGodAnswer(
       usedWeb: usedEvidence,
       sources,
       accuracy: verified.report,
-      factAudit: auditGroundedAnswer(answerCardsToText(content, { sources, userText: requestPrompt }), sources, prompt, verified.report, freshness.needsSearch ? freshnessCheckLine(freshness) : undefined),
+      factAudit: auditGroundedAnswer(answerCardsToText(verifiedText, { sources, userText: requestPrompt }), sources, prompt, verified.report, freshness.needsSearch ? freshnessCheckLine(freshness) : undefined),
       attempts: result.attempts,
     }
   } else {

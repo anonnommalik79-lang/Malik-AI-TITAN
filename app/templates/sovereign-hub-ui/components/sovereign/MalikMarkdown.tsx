@@ -1668,7 +1668,7 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
         if (block.kind === "ui") return <MalikGenerativeUi key={key} raw={block.raw} closed={block.closed} streaming={streaming} sources={citations} userText={visualContext?.question || undefined} allowReferencePhotos={photosOn} stateKey={visualContext?.messageId ? `${visualContext.messageId}:${key}` : undefined} renderMarkdown={(markdown) => <MalikMarkdown text={markdown} citations={citations} allowImages={false} referencePhotos={false} />} />
         if (block.kind === "cards") {
           if (plainVisual) return block.block ? <p className="malik-md-p whitespace-pre-line" key={key}>{inline(answerCardBlockToText(block.block), key)}</p> : null
-          if (block.block) return <MalikAnswerCards key={key} block={block.block} sources={citations} question={question} previousQuestion={previousQuestion} hasAttachment={hasAttachment} autoPhotos={allowsAnswerPhotoHints(question, hasAttachment, previousQuestion)} />
+          if (block.block) return <MalikAnswerCards key={key} block={block.block} sources={citations} question={question} previousQuestion={previousQuestion} hasAttachment={hasAttachment} allowReferencePhotos={photosOn} autoPhotos={photosOn && allowsAnswerPhotoHints(question, hasAttachment, previousQuestion)} />
           return streaming ? <p key={key} className="malik-md-p" role="status">Собираю карточки…</p> : null
         }
         if (block.kind === "visual" && (block.engine || block.pendingEngine)) {
