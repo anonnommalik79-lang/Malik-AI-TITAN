@@ -103,6 +103,7 @@ try {
         // iOS can pan and resize only the visual viewport while 100dvh stays tall.
         await editor.blur()
         await editor.tap()
+        await page.locator("html[data-malik-home-poster-locked]").waitFor({ state: "attached" })
         const visible = { top: 300, height: 566 }
         await page.evaluate(({ top, height }) => {
           const viewport = window.visualViewport
@@ -125,7 +126,10 @@ try {
         assert.ok(keyboardHome.header.top >= visible.top, "the header must follow the panned viewport")
         assert.ok(keyboardHome.poster.top >= keyboardHome.header.bottom && keyboardHome.poster.height > 0)
         assert.ok(keyboardHome.cards.top >= keyboardHome.poster.top && keyboardHome.cards.height >= 44)
-        assert.ok(keyboardHome.poster.bottom <= keyboardHome.composer.top, "the full artwork must fit above the composer")
+        assert.ok(Math.abs(keyboardHome.poster.width - bounds.poster.width) < 1, "keyboard must not shrink poster width")
+        assert.ok(Math.abs(keyboardHome.poster.height - bounds.poster.height) < 1, "keyboard must not shrink poster height")
+        assert.ok(Math.abs(keyboardHome.poster.top - visible.top - bounds.poster.top) < 1, "poster must stay at its original screen position")
+        assert.ok(Math.abs(keyboardHome.cards.width - bounds.cards.width) < 1, "cards must not shrink")
         assert.ok(keyboardHome.composer.bottom <= visible.top + visible.height - 6, "the composer must stay above the keyboard")
         assert.equal(await editor.evaluate(field => field === document.activeElement), true)
         await editor.fill("Ввожу запрос с открытой клавиатурой")
@@ -147,6 +151,7 @@ try {
       }
 
       if (width === 390) {
+        await page.locator("html[data-malik-home-poster-locked]").waitFor({ state: "attached" })
         await page.setViewportSize({ width, height: height - 310 })
         await page.locator('html[data-malik-keyboard="open"]').waitFor({ state: "attached" })
         await page.waitForFunction(() => {
@@ -154,7 +159,10 @@ try {
           const field = document.querySelector(".thome-welcome > .thome-composer")
           return viewport.height <= 535 && field.getBoundingClientRect().bottom <= viewport.offsetTop + viewport.height - 6
         }, undefined, { timeout: 5000 })
-        assert.equal(await hero.getByRole("button", { name: /Malik Motion/ }).isVisible(), true)
+        const openPoster = await hero.locator(".thome-mobile-poster").boundingBox()
+        assert.ok(Math.abs(openPoster.width - bounds.poster.width) < 1 && Math.abs(openPoster.height - bounds.poster.height) < 1, "keyboard resize must preserve poster dimensions")
+        assert.ok(Math.abs(openPoster.y - bounds.poster.y) < 1, "keyboard resize must preserve poster position")
+        await editor.blur()
         await page.setViewportSize({ width, height })
         await page.locator('html[data-malik-keyboard="closed"]').waitFor({ state: "attached" })
         assert.equal(await hero.getByRole("button", { name: /Malik Motion/ }).isVisible(), true)
