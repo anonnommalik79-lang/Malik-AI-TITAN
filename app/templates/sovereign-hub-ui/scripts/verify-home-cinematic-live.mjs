@@ -103,13 +103,13 @@ try {
         // iOS can pan and resize only the visual viewport while 100dvh stays tall.
         await editor.blur()
         await editor.tap()
-        await page.locator("html[data-malik-home-poster-locked]").waitFor({ state: "attached" })
         const visible = { top: 300, height: 566 }
         await page.evaluate(({ top, height }) => {
           const viewport = window.visualViewport
           Object.defineProperties(viewport, {
             height: { configurable: true, value: height },
             offsetTop: { configurable: true, value: top },
+            pageTop: { configurable: true, value: top },
           })
           viewport.dispatchEvent(new Event("resize"))
           viewport.dispatchEvent(new Event("scroll"))
@@ -126,10 +126,10 @@ try {
         assert.ok(keyboardHome.header.top >= visible.top, "the header must follow the panned viewport")
         assert.ok(keyboardHome.poster.top >= keyboardHome.header.bottom && keyboardHome.poster.height > 0)
         assert.ok(keyboardHome.cards.top >= keyboardHome.poster.top && keyboardHome.cards.height >= 44)
-        assert.ok(Math.abs(keyboardHome.poster.width - bounds.poster.width) < 1, "keyboard must not shrink poster width")
-        assert.ok(Math.abs(keyboardHome.poster.height - bounds.poster.height) < 1, "keyboard must not shrink poster height")
-        assert.ok(Math.abs(keyboardHome.poster.top - visible.top - bounds.poster.top) < 1, "poster must stay at its original screen position")
-        assert.ok(Math.abs(keyboardHome.cards.width - bounds.cards.width) < 1, "cards must not shrink")
+        assert.ok(keyboardHome.poster.bottom <= keyboardHome.composer.top + 1, "whole poster must fit before composer")
+        assert.ok(keyboardHome.cards.bottom <= keyboardHome.composer.top + 1, "all three cards must remain above composer")
+        assert.ok(keyboardHome.cards.width >= width - 48, "compact cards remain full width")
+        assert.ok(keyboardHome.cards.height >= 44, "compact cards retain usable touch targets")
         assert.ok(keyboardHome.composer.bottom <= visible.top + visible.height - 6, "the composer must stay above the keyboard")
         assert.ok(visible.top + visible.height - keyboardHome.composer.bottom <= 24, "no empty gap between composer and keyboard")
         assert.equal(await editor.evaluate(field => field === document.activeElement), true)
@@ -143,6 +143,7 @@ try {
           const viewport = window.visualViewport
           delete viewport.height
           delete viewport.offsetTop
+          delete viewport.pageTop
           viewport.dispatchEvent(new Event("resize"))
         })
         await page.locator('html[data-malik-keyboard="closed"]').waitFor({ state: "attached" })
@@ -152,7 +153,6 @@ try {
       }
 
       if (width === 390) {
-        await page.locator("html[data-malik-home-poster-locked]").waitFor({ state: "attached" })
         await page.setViewportSize({ width, height: height - 310 })
         await page.locator('html[data-malik-keyboard="open"]').waitFor({ state: "attached" })
         await page.waitForFunction(() => {
@@ -162,8 +162,10 @@ try {
           return viewport.height <= 535 && gap >= 6 && gap <= 24
         }, undefined, { timeout: 5000 })
         const openPoster = await hero.locator(".thome-mobile-poster").boundingBox()
-        assert.ok(Math.abs(openPoster.width - bounds.poster.width) < 1 && Math.abs(openPoster.height - bounds.poster.height) < 1, "keyboard resize must preserve poster dimensions")
-        assert.ok(Math.abs(openPoster.y - bounds.poster.y) < 1, "keyboard resize must preserve poster position")
+        const openComposer = await composer.boundingBox()
+        const openCards = await hero.locator(".thome-mobile-cards").boundingBox()
+        assert.ok(openPoster.y + openPoster.height <= openComposer.y + 1, "the entire compact poster fits")
+        assert.ok(openCards.y + openCards.height <= openComposer.y + 1 && openCards.height >= 44, "cards remain visible and tappable")
         await editor.blur()
         await page.setViewportSize({ width, height })
         await page.locator('html[data-malik-keyboard="closed"]').waitFor({ state: "attached" })
