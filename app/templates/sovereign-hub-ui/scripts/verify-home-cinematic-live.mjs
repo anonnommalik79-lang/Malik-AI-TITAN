@@ -131,6 +131,7 @@ try {
         assert.ok(Math.abs(keyboardHome.poster.top - visible.top - bounds.poster.top) < 1, "poster must stay at its original screen position")
         assert.ok(Math.abs(keyboardHome.cards.width - bounds.cards.width) < 1, "cards must not shrink")
         assert.ok(keyboardHome.composer.bottom <= visible.top + visible.height - 6, "the composer must stay above the keyboard")
+        assert.ok(visible.top + visible.height - keyboardHome.composer.bottom <= 24, "no empty gap between composer and keyboard")
         assert.equal(await editor.evaluate(field => field === document.activeElement), true)
         await editor.fill("Ввожу запрос с открытой клавиатурой")
         if (output) await page.screenshot({
@@ -157,7 +158,8 @@ try {
         await page.waitForFunction(() => {
           const viewport = window.visualViewport
           const field = document.querySelector(".thome-welcome > .thome-composer")
-          return viewport.height <= 535 && field.getBoundingClientRect().bottom <= viewport.offsetTop + viewport.height - 6
+          const gap = viewport.offsetTop + viewport.height - field.getBoundingClientRect().bottom
+          return viewport.height <= 535 && gap >= 6 && gap <= 24
         }, undefined, { timeout: 5000 })
         const openPoster = await hero.locator(".thome-mobile-poster").boundingBox()
         assert.ok(Math.abs(openPoster.width - bounds.poster.width) < 1 && Math.abs(openPoster.height - bounds.poster.height) < 1, "keyboard resize must preserve poster dimensions")
