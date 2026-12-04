@@ -235,6 +235,12 @@ try {
             return composer && poster && header && header.height > 0 && poster.height > 0 &&
               poster.top >= header.bottom - 1 && poster.bottom <= composer.top + 1 &&
               cards.length === 3 && cards.every(c => c.width >= 44 && c.height >= 44 && c.top >= header.bottom - 1 && c.bottom <= composer.top + 1) &&
+              [...document.querySelectorAll(".thome-mobile-card-detail")].filter(detail => {
+                const box = detail.getBoundingClientRect()
+                const card = detail.parentElement.getBoundingClientRect()
+                return box.height >= parseFloat(getComputedStyle(detail).lineHeight) - 1 &&
+                  box.top >= card.top + 1 && box.bottom <= card.bottom - 1
+              }).length === 3 &&
               composer.height > 0 && composer.bottom <= bottom && bottom - composer.bottom <= 24
           }, undefined, { timeout: 5000 })
           await editor.fill(`Keyboard cycle ${cycle}`)
