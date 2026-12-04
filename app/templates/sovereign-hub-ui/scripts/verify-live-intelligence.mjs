@@ -440,6 +440,15 @@ for (const question of [
 for (const question of ["Спасибо", "спасибо большое", "Продолжай", "Проверь ещё раз", "Сделай лучше", "JSON", "Реши 2 + 2", "Напиши стих об Абае", "Переведи имя Jenna Ortega", "Кто такой Димаш без интернета?", "Какая последняя версия Next.js?", "Когда пройдёт следующий форум Digital Bridge?", "Какой у мамы телефон?", "Who is the president of Kazakhstan?", "Погода Алматы", "Димаш жив?"]) {
   await check(`lookup does not override the intended route: ${question}`, () => assert.equal(classifyFreshness(question, NOW).publicLookup, undefined))
 }
+await check("short research and analysis commands are not public entities", () => {
+  for (const question of ["Research market trends", "Analyze trial results", "Summarise the report",
+    "Исследуй эти данные", "Проанализируй доходы", "Деректерді талда", "Нәтижені қорытындыла"]) {
+    assert.equal(classifyFreshness(question, NOW).publicLookup, undefined, question)
+  }
+  for (const name of ["Research Triangle Park", "Tell me about Research Triangle Park", "Димаш Құдайберген"]) {
+    assert.ok(classifyFreshness(name, NOW).publicLookup, name)
+  }
+})
 await check("a name in a follow-up replaces the person from the previous lookup", () => {
   const focus = conversationFocus("А Ерке Есмахан?", [{ role: "user", content: "Кто такой Димаш Құдайберген?" }])
   assert.equal(focus.searchText, "Ерке Есмахан")

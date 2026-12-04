@@ -1,4 +1,7 @@
 import { inflateRawSync } from "node:zlib"
+import { chatXlsxContext } from "./chat-xlsx-context"
+import { readChatDocxXml } from "@/lib/server/chat-docx-context"
+import { chatPptxSlideOrder } from "@/lib/server/chat-pptx-order"
 import { fitDocumentContext, type DocumentPart } from "@/lib/ai/document-context"
 import { providerFetch } from "@/lib/ai/providers/base"
 import { runHiddenGeminiMultimodal } from "@/lib/server/hidden-gemini-multimodal"
@@ -29,6 +32,16 @@ export type MalikAttachmentRoute =
       estimatedTokens: number
       files: string[]
     }
+
+export class MalikPdfAttachmentMissingError extends Error {
+  readonly code = "PDF_ATTACHMENT_MISSING"
+  readonly status = 400
+  readonly retryable = false
+
+  constructor(files: string[]) {
+    super(`Загрузите PDF повторно: ${files.join(", ")}. Содержимое вложения недоступно.`)
+  }
+}
 
 const MAX_FILE_CONTEXT_CHARS = 180_000
 /** Text read from one file before fitting; the request body itself is capped earlier. */
@@ -161,7 +174,7 @@ function unzipSelected(buffer: Buffer) {
 
     const wanted =
       /^word\/(document|header\d*|footer\d*)\.xml$/i.test(name)
-      || /^ppt\/slides\/slide\d+\.xml$/i.test(name)
+      || /^ppt\/(?:slides\/slide\d+\.xml|presentation\.xml|_rels\/presentation\.xml\.rels)$/i.test(name)
       || /^xl\/(sharedStrings|worksheets\/sheet\d+)\.xml$/i.test(name)
 
     if (
@@ -198,20 +211,49 @@ function officeText(attachment: MalikMultimodalAttachment) {
   if (!entries.size) return ""
 
   const ext = extension(attachment.name)
+  if (ext === "xlsx") return chatXlsxContext(entries, MAX_FILE_READ_CHARS)
+  if (ext === "pptx") {
+    const presentation = entries.get("ppt/presentation.xml")
+    const relationships = entries.get("ppt/_rels/presentation.xml.rels")
+    const order = presentation && relationships
+      ? chatPptxSlideOrder(presentation.toString("utf8"), relationships.toString("utf8"))
+      : null
+    if (order) {
+      const parts: string[] = []
+      let used = 0
+      for (const [index, name] of order.entries()) {
+        const value = name ? entries.get(name) : null
+        const body = value ? xmlToText(value.toString("utf8")) : ""
+        const section = `[Slide ${index + 1}]\n${body || (value ? "[No extractable slide text]" : "[Slide content unavailable]")}`
+        const omission = "[Remaining slide text omitted due to size]"
+        const room = MAX_FILE_READ_CHARS - used - omission.length - 4
+        if (section.length > room) {
+          if (room > 0) parts.push(section.slice(0, room))
+          parts.push(omission)
+          break
+        }
+        parts.push(section)
+        used += section.length + 2
+      }
+      return parts.join("\n\n")
+    }
+  }
+
   const selected = [...entries.entries()]
     .filter(([name]) => {
       if (ext === "docx") return name.startsWith("word/")
       if (ext === "pptx") return name.startsWith("ppt/slides/")
-      if (ext === "xlsx") return name.startsWith("xl/")
       return false
     })
     .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
 
   return selected
-    .map(([name, value], index) => {
-      const body = xmlToText(value.toString("utf8"))
+    .map(([name, value]) => {
+      const xml = value.toString("utf8")
+      const body = ext === "docx" ? readChatDocxXml(xml, MAX_FILE_READ_CHARS) : xmlToText(xml)
       if (!body) return ""
-      const label = ext === "pptx" ? `Slide ${index + 1}` : name.split("/").pop() || name
+      const filename = name.split("/").pop() || name
+      const label = ext === "pptx" ? `${filename} (presentation order unverified)` : filename
       return `[${label}]\n${body}`
     })
     .filter(Boolean)
@@ -419,6 +461,7 @@ export async function routeMalikAttachments(input: {
   const textSections: DocumentPart[] = []
   const binary: MalikMultimodalAttachment[] = []
   const unreadable: string[] = []
+  const missingPdfs: string[] = []
 
   for (const [index, attachment] of attachments.entries()) {
     const kind = binaryKind(attachment)
@@ -433,6 +476,17 @@ export async function routeMalikAttachments(input: {
       && attachment.text.includes("[MALIK_VIDEO_TIMELINE_METADATA]")
     ) {
       textSections.push({ label: attachmentLabel(attachment, index), text: attachment.text })
+      continue
+    }
+
+    if (kind === "document") {
+      const inline = typeof attachment.url === "string"
+        ? /^data:application\/pdf;base64,(.+)$/i.exec(attachment.url)?.[1]
+        : undefined
+      const bytes = typeof attachment.base64 === "string" ? attachment.base64.trim() : ""
+      const base64 = bytes || inline?.trim()
+      if (!base64) missingPdfs.push(attachmentLabel(attachment, index))
+      else binary.push({ ...attachment, mime: "application/pdf", kind, base64 })
       continue
     }
 
@@ -451,6 +505,10 @@ export async function routeMalikAttachments(input: {
     }
   }
 
+  if (missingPdfs.length) {
+    throw new MalikPdfAttachmentMissingError(missingPdfs)
+  }
+
   // Big files are fitted, not cut: beginning, end and the parts the question
   // is about, with every gap marked (lib/ai/document-context.ts).
   const localContext = fitDocumentContext(textSections, input.prompt, MAX_FILE_CONTEXT_CHARS - 2_000).text
@@ -458,7 +516,12 @@ export async function routeMalikAttachments(input: {
 
   if (binary.length) {
     const screenshot = screenshotSource(input.prompt, attachments)
-    const instruction = screenshot ? screenshotInstruction() : ""
+    const instruction = [
+      screenshot ? screenshotInstruction() : "",
+      binary.some(attachment => attachment.kind === "document")
+        ? "Use only legible content from each supplied PDF. Never reconstruct unreadable PDF text. State when a page or scan cannot be read reliably; do not claim OCR, complete extraction, or exact transcription without evidence."
+        : "",
+    ].filter(Boolean).join("\n")
     try {
       const result = await runHiddenGeminiMultimodal({
         prompt: enrichedPrompt,

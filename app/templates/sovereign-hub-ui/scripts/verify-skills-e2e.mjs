@@ -162,9 +162,12 @@ test("quota rejection happens before the skill executes", async () => {
 })
 test("persistent upstream failure returns saved task and sanitized failure, never a rescue model answer", async () => {
   mode = "search-fail"; const before = legacyCalls
-  const result = await turn("/research Research fixture observations")
+  // Use the same unambiguous research brief as the normal success test so only
+  // the provider outage and saved-run recovery differ.
+  const result = await turn("/research Research the test fixture observations")
   assert.equal(result.done.skillRun.status, "failed"); assert.equal(legacyCalls, before); assert.doesNotMatch(result.text, /private provider diagnostic/)
   const id = result.done.skillRun.id; mode = "normal"
   const resumed = await turn(`Resume task ${id}`)
   assert.equal(resumed.done.skillRun.id, id); assert.equal(resumed.done.skillRun.status, "completed")
+  assert.ok(resumed.done.sources.length); assert.equal(legacyCalls, before)
 })
