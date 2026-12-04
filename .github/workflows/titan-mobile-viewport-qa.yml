@@ -1,0 +1,65 @@
+name: TITAN mobile viewport browser QA
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'app/templates/sovereign-hub-ui/**'
+      - '.github/workflows/titan-mobile-viewport-qa.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/templates/sovereign-hub-ui/**'
+      - '.github/workflows/titan-mobile-viewport-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [webkit, chromium]
+    defaults:
+      run:
+        working-directory: app/templates/sovereign-hub-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/templates/sovereign-hub-ui/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: node scripts/verify-mobile-viewport.mjs && node scripts/verify-chat-home.mjs
+      - run: npm install --no-save --legacy-peer-deps playwright@1.55.0
+      - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Start local dashboard
+        env:
+          # Public, synthetic identifier for SDK construction only. Do not
+          # configure an API key: these checks exercise the local guest route.
+          WORKOS_CLIENT_ID: client_01J00000000000000000000000
+        run: |
+          export WORKOS_COOKIE_PASSWORD="$(openssl rand -hex 32)"
+          npm run dev -- --hostname 127.0.0.1 > /tmp/titan-next.log 2>&1 &
+          for i in {1..90}; do
+            status="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -b 'malik-guest=1' http://127.0.0.1:3000/dashboard)" || status=000
+            if [ "$status" = "200" ]; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/titan-next.log
+          exit 1
+      - name: Run browser geometry and keyboard regression
+        env:
+          MALIK_QA_BROWSER_ENGINE: ${{ matrix.engine }}
+          MALIK_TEST_SCREENSHOT_DIR: /tmp/titan-mobile-screenshots
+        run: node scripts/verify-home-cinematic-live.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: titan-mobile-${{ matrix.engine }}
+          path: |
+            /tmp/titan-mobile-screenshots
+            /tmp/titan-next.log
+          if-no-files-found: warn

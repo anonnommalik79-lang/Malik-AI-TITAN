@@ -21,7 +21,7 @@ const examples = [
   [/FORGE IDE/, /^Создай веб-приложение для списка задач/],
 ]
 
-const viewports = [[320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [1440, 900]]
+const viewports = [[320, 568], [375, 667], [390, 844], [412, 915], [440, 956], [667, 375], [1440, 900]]
 try {
   for (const [width, height] of viewports) {
     const mobile = width < 768
@@ -99,6 +99,26 @@ try {
       await editor.fill("Пользователь может изменить готовый промпт")
       assert.equal(await editor.inputValue(), "Пользователь может изменить готовый промпт")
 
+
+      const measureKeyboard = () => {
+        const viewport = window.visualViewport
+        const posterArt = getComputedStyle(document.querySelector(".thome-mobile-poster"), "::before")
+        const select = sel => {
+          const el = document.querySelector(sel)
+          if (!el) return null
+          const { top, bottom, width, height } = el.getBoundingClientRect()
+          const { display, position, overflow, gridTemplateRows } = getComputedStyle(el)
+          return { top, bottom, width, height, display, position, overflow, gridTemplateRows, scrollTop: el.scrollTop }
+        }
+        return {
+          viewport: { height: viewport.height, offsetTop: viewport.offsetTop, pageTop: viewport.pageTop, scrollY },
+          art: { width: parseFloat(posterArt.width), height: parseFloat(posterArt.height), background: posterArt.backgroundImage },
+          root: select("#malik-root"), header: select(".titan-topbar"),
+          row: select(".malik-main-column > div:has(> main .thome-mobile-hero)"), main: select("main"),
+          hero: select(".thome-mobile-hero"), poster: select(".thome-mobile-poster"),
+          cards: select(".thome-mobile-cards"), composer: select(".thome-welcome > .thome-composer"),
+        }
+      }
       if (width === 440) {
         // iOS can pan and resize only the visual viewport while 100dvh stays tall.
         await editor.blur()
@@ -116,16 +136,13 @@ try {
         }, visible)
         await page.locator('html[data-malik-keyboard="open"]').waitFor({ state: "attached" })
         assert.equal(await page.evaluate(() => window.innerHeight), height)
-        const keyboardHome = await page.evaluate(() => {
-          const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON()
-          return {
-            header: rect(".titan-topbar"), poster: rect(".thome-mobile-poster"),
-            cards: rect(".thome-mobile-cards"), composer: rect(".thome-welcome > .thome-composer"),
-          }
-        })
+        const keyboardHome = await page.evaluate(measureKeyboard)
+        console.log("panned keyboard geometry", JSON.stringify(keyboardHome))
+        assert.ok(keyboardHome.art.width > 0 && keyboardHome.art.height > 0, "the lunar artwork must remain visible")
+        assert.match(keyboardHome.art.background, /malik-mobile-home-lunar-reference\.jpg/)
         assert.ok(keyboardHome.header.top >= visible.top, "the header must follow the panned viewport")
         assert.ok(keyboardHome.poster.top >= keyboardHome.header.bottom && keyboardHome.poster.height > 0)
-        assert.ok(keyboardHome.cards.top >= keyboardHome.poster.top && keyboardHome.cards.height >= 44)
+        assert.ok(keyboardHome.cards.top >= keyboardHome.poster.top - 1 && keyboardHome.cards.height >= 44, "all compact cards must have usable height inside the poster")
         assert.ok(keyboardHome.poster.bottom <= keyboardHome.composer.top + 1, "whole poster must fit before composer")
         assert.ok(keyboardHome.cards.bottom <= keyboardHome.composer.top + 1, "all three cards must remain above composer")
         assert.ok(keyboardHome.cards.width >= width - 48, "compact cards remain full width")
@@ -160,7 +177,10 @@ try {
           const field = document.querySelector(".thome-welcome > .thome-composer")
           const gap = viewport.offsetTop + viewport.height - field.getBoundingClientRect().bottom
           return viewport.height <= 535 && gap >= 6 && gap <= 24
-        }, undefined, { timeout: 5000 })
+        }, undefined, { timeout: 5000 }).catch(async error => {
+          console.error("resized keyboard geometry", JSON.stringify(await page.evaluate(measureKeyboard)))
+          throw error
+        })
         const openPoster = await hero.locator(".thome-mobile-poster").boundingBox()
         const openComposer = await composer.boundingBox()
         const openCards = await hero.locator(".thome-mobile-cards").boundingBox()
@@ -199,6 +219,43 @@ try {
         await page.reload({ waitUntil: "domcontentloaded" })
         await hero.waitFor()
         assert.ok(await composer.getByRole("button", { name: "Открыть голосовой режим" }).isVisible())
+      }
+      if ([390, 412, 440].includes(width)) {
+        const shortHeight = height - 310
+        for (let cycle = 1; cycle <= 20; cycle++) {
+          await editor.tap()
+          await page.setViewportSize({ width, height: shortHeight })
+          await page.locator('html[data-malik-keyboard="open"]').waitFor({ state: "attached" })
+          await page.waitForFunction(() => {
+            const composer = document.querySelector(".thome-welcome > .thome-composer")?.getBoundingClientRect()
+            const poster = document.querySelector(".thome-mobile-poster")?.getBoundingClientRect()
+            const header = document.querySelector(".titan-topbar")?.getBoundingClientRect()
+            const cards = [...document.querySelectorAll(".thome-mobile-card")].map(el => el.getBoundingClientRect())
+            const bottom = window.visualViewport?.height ?? window.innerHeight
+            return composer && poster && header && header.height > 0 && poster.height > 0 &&
+              poster.top >= header.bottom - 1 && poster.bottom <= composer.top + 1 &&
+              cards.length === 3 && cards.every(c => c.width >= 44 && c.height >= 44 && c.top >= header.bottom - 1 && c.bottom <= composer.top + 1) &&
+              [...document.querySelectorAll(".thome-mobile-card-detail")].filter(detail => {
+                const box = detail.getBoundingClientRect()
+                const card = detail.parentElement.getBoundingClientRect()
+                return box.height >= parseFloat(getComputedStyle(detail).lineHeight) - 1 &&
+                  box.top >= card.top + 1 && box.bottom <= card.bottom - 1
+              }).length === 3 &&
+              composer.height > 0 && composer.bottom <= bottom && bottom - composer.bottom <= 24
+          }, undefined, { timeout: 5000 })
+          await editor.fill(`Keyboard cycle ${cycle}`)
+          assert.equal(await editor.inputValue(), `Keyboard cycle ${cycle}`)
+          if (output && cycle === 20) await page.screenshot({ path: path.join(output, `Malik-AI-${width}-cycle20-open.png`) })
+          await editor.blur()
+          await page.setViewportSize({ width, height })
+          await page.locator('html[data-malik-keyboard="closed"]').waitFor({ state: "attached" })
+          await page.waitForFunction(({ y, h }) => {
+            const poster = document.querySelector(".thome-mobile-poster")?.getBoundingClientRect()
+            return poster && Math.abs(poster.y - y) < 2 && Math.abs(poster.height - h) < 2
+          }, { y: bounds.poster.y, h: bounds.poster.height }, { timeout: 5000 })
+        }
+        if (output) await page.screenshot({ path: path.join(output, `Malik-AI-${width}-cycle20-restored.png`) })
+        console.log(`PASS ${width}x${height}: 20 keyboard viewport cycles`)
       }
       assert.deepEqual(unexpectedPosts, [], "card taps prepare a draft without sending or starting a render")
       console.log(`PASS ${width}x${height}: mobile layout, touch targets and editable presets`)
