@@ -13,7 +13,7 @@ type Turn = { role?: unknown; content?: unknown }
 import { isBareContextTurn, isContextEdit, shortFollowUp } from "./short-follow-up"
 export { shortFollowUp, type ShortFollowUp } from "./short-follow-up"
 import { NO_WEB } from "./freshness-intent"
-import { isNumberReaction, isUnderstandingCheck, normalizeColloquial } from "./colloquial"
+import { isCasualConversationTurn, isConversationalReaction, isNumberReaction, isUnderstandingCheck, normalizeColloquial } from "./colloquial"
 import { publicLookupRequest } from "./public-lookup"
 export { isNumberReaction } from "./colloquial"
 
@@ -68,7 +68,7 @@ export function isContextDependent(prompt: string): boolean {
   if (!text || text.length > 140 || ACKNOWLEDGEMENT.test(text)) return false
   const count = words(text).length
   if (count > 10) return false
-  if (isUnderstandingCheck(text) || shortFollowUp(text) || isContextEdit(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) return true
+  if (isConversationalReaction(text) || isUnderstandingCheck(text) || shortFollowUp(text) || isContextEdit(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) return true
   if (TIME_ONLY.test(strip(text))) return true
   if (isBareContextTurn(text) || isNumberReaction(text) || RANK_FOLLOW_UP.test(normalizeColloquial(text))) return true
   if (CORRECTION.test(text)) {
@@ -150,14 +150,14 @@ function refineSubject(text: string, subject: string, rest: string): string | un
 export function conversationFocus(prompt: string, history: unknown): ConversationFocus {
   const text = String(prompt || "").trim()
   const plain: ConversationFocus = { followUp: false, anchor: "", searchText: text, shapeText: text }
-  if (!isContextDependent(text)) return plain
+  if (!isConversationalReaction(text) && !isContextDependent(text)) return plain
   const earlier = previousUserQuestions(text, history)
   // In a chain («про второго президента» → «а третий?» → «а четвёртый?») the
   // subject comes from the last question that made sense on its own.
-  const index = earlier.findIndex(question => !ACKNOWLEDGEMENT.test(question) && !isContextDependent(question))
-  const anchor = (index >= 0 ? earlier[index] : earlier.find(question => !ACKNOWLEDGEMENT.test(question))) || ""
+  const index = earlier.findIndex(question => !isCasualConversationTurn(question) && !ACKNOWLEDGEMENT.test(question) && !isContextDependent(question))
+  const anchor = (index >= 0 ? earlier[index] : earlier.find(question => !isCasualConversationTurn(question) && !ACKNOWLEDGEMENT.test(question))) || ""
   if (!anchor) return plain
-  if (isUnderstandingCheck(text)) return { ...plain, followUp: true, anchor }
+  if (isConversationalReaction(text) || isUnderstandingCheck(text)) return { ...plain, followUp: true, anchor }
   const rest = strip(text)
   let subject = anchor.replace(/[?!.]+$/u, "")
   if (index > 0) {
@@ -188,6 +188,7 @@ export function conversationFocusInstruction(prompt: string, focus: Conversation
     "CONVERSATION FOCUS:",
     `- The latest message «${clip(prompt)}» continues the conversation. The question it builds on was «${clip(focus.anchor)}».`,
     focus.searchText !== prompt ? `- Resolved topic for this turn: «${clip(focus.searchText)}».` : "",
+    isConversationalReaction(prompt) ? "- Conversation reaction: respond briefly and naturally. Do not look up the phrase, restart work, create an artifact, or repeat the previous answer." : "",
     isUnderstandingCheck(prompt) ? "- Check of understanding: briefly say what you understood from the latest exchange. Do not translate the phrase, restart an earlier task or treat this as a request for a lookup or a visual." : "",
     "- Resolve what it refers to (a person, an item, an ordinal such as «третий», «они», «он») from the conversation, then answer only the latest message about that subject.",
     isNumberReaction(prompt) ? "- This is a question about why the previous number seems small or large. Explain it with a meaningful comparison and show the scale. A standalone repetition of the number does not answer the question." : "",
@@ -196,3 +197,4 @@ export function conversationFocusInstruction(prompt: string, focus: Conversation
     "- Do not repeat or re-answer the earlier question. If the reference is genuinely ambiguous, take the most likely reading and name it in a few words.",
   ].filter(Boolean).join("\n")
 }
+

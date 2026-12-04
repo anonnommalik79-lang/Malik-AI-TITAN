@@ -1,6 +1,6 @@
 import { instructionText, resolveConversationIntent, type ConversationIntent } from "./conversation-intent"
 import { conversationFocus } from "./conversation-focus"
-import { isUnderstandingCheck } from "./colloquial"
+import { isCasualConversationTurn, isUnderstandingCheck } from "./colloquial"
 import { NO_WEB } from "./freshness-intent"
 import { isReferenceImageRequest } from "./image-intent"
 import { websiteIntent } from "../website/engine/intent"
@@ -77,7 +77,7 @@ export function resolveDomainPlan(input: { prompt: string; messages?: unknown; a
   const anchor = followUp ? (focus.anchor || previous) : ""
   const taskText = followUp ? `${anchor}\n${text}` : text
   const domains = DOMAIN_FEATURES.filter(([, pattern]) => pattern.test(taskText)).map(([name]) => name)
-  const quiet = GREETING.test(text) || isUnderstandingCheck(text) || intent.action === "stop"
+  const quiet = GREETING.test(text) || isCasualConversationTurn(text) || isUnderstandingCheck(text) || intent.action === "stop"
   const referenceRequest = isReferenceImageRequest(text)
   const transform = !referenceRequest && (TRANSFORM.test(text) || Boolean(intent.followUpAction) || ["transform", "export"].includes(intent.action))
   const explanation = /^(?:(?:пожалуйста|please)\s+)?(?:объясни|расскажи|почему|как\s+(?:работает|создать)|explain|tell\s+me|why|how\s+to|түсіндір)(?!\p{L})/iu.test(text)
@@ -158,3 +158,4 @@ export function domainPlanInstruction(plan: DomainPlan): string {
 export function domainRequiresPlainChat(plan: DomainPlan): boolean {
   return plan.delivery === "text" && !(plan.goal === "modify" && plan.context.followUp)
 }
+
