@@ -5,6 +5,7 @@ import {
   ArrowUp,
   ArrowRight,
   Layers3,
+  Zap,
   LayoutGrid,
   BookOpen,
   Brain,
@@ -1328,9 +1329,12 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
               <h1 className="sr-only" id="malik-mobile-home-heading">Malik AI</h1>
               <div className="thome-mobile-poster">
                 <div className="thome-mobile-cards" role="group" aria-label="Возможности Malik AI">
-                  {MOBILE_HOME_ACTIONS.map(({ title, description, prompt: example }) => (
+                  {MOBILE_HOME_ACTIONS.map(({ title, description, prompt: example }, index) => (
                     <button type="button" className="thome-mobile-card" key={title} aria-label={`${title} — ${description}`} onClick={(event) => fillMobileHomePrompt(example, event.currentTarget)}>
+                      <span className="thome-mobile-card-icon" aria-hidden="true">{index === 0 ? <Zap /> : index === 1 ? <Layers3 /> : <Code2 />}</span>
                       <span aria-hidden="true">{title}</span>
+                      <span className="thome-mobile-card-detail" aria-hidden="true">{description}</span>
+                      <span className="thome-mobile-card-arrow" aria-hidden="true"><ArrowRight /></span>
                     </button>
                   ))}
                 </div>
