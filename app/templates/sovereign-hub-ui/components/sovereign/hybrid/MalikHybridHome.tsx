@@ -109,11 +109,26 @@ const MOBILE_SOURCE_ACTION_LABELS: Record<string, string> = {
   arxiv: "Больше",
 }
 
-const MOBILE_POSTER_PROMPTS = {
-  chat: "Объясни, как работает искусственный интеллект, простыми словами. Приведи три примера из повседневной жизни.",
-  motion: "Создай 8-секундное видео кодом в Malik Motion: полёт камеры над Луной, восход Земли и плавный переход между сценами. Верни готовый MP4 в чате.",
-  code: "Создай веб-приложение для списка задач: добавление, отметка выполнения, удаление и сохранение после перезагрузки. Сделай удобный мобильный интерфейс.",
-} as const
+const MOBILE_HOME_ACTIONS = [
+  {
+    title: "MalikLLM",
+    description: "Диалог и знания",
+    Icon: Layers3,
+    prompt: "Объясни, как работает искусственный интеллект, простыми словами. Приведи три примера из повседневной жизни.",
+  },
+  {
+    title: "Malik Motion",
+    description: "Видео кодом",
+    Icon: Film,
+    prompt: "Создай 8-секундное видео кодом в Malik Motion: полёт камеры над Луной, восход Земли и плавный переход между сценами. Верни готовый MP4 в чате.",
+  },
+  {
+    title: "FORGE IDE",
+    description: "Код и проекты",
+    Icon: Code2,
+    prompt: "Создай веб-приложение для списка задач: добавление, отметка выполнения, удаление и сохранение после перезагрузки. Сделай удобный мобильный интерфейс.",
+  },
+]
 
 const MOBILE_EXACT_ACTIONS = [
   { id: "create", label: "Создать", prompt: "Создай изображение уровня мирового продукта" },
@@ -494,15 +509,6 @@ function HomeComposer({
   const closeTools = useCallback(() => setToolsOpen(false), [])
   const [moreOpen, setMoreOpen] = useState(false)
   const moreRef = useRef<HTMLDivElement>(null)
-  // The desktop design asks for a fuller prompt line than the phone one.
-  const [wide, setWide] = useState(false)
-  useEffect(() => {
-    const query = window.matchMedia("(min-width: 768px)")
-    const sync = () => setWide(query.matches)
-    sync()
-    query.addEventListener?.("change", sync)
-    return () => query.removeEventListener?.("change", sync)
-  }, [])
   const [dragActive, setDragActive] = useState(false)
   const [libraryOpen, setLibraryOpen] = useState(false)
   const [drawingOpen, setDrawingOpen] = useState(false)
@@ -542,7 +548,7 @@ function HomeComposer({
     if (!field) return
     const mobile = window.matchMedia("(max-width: 767px)").matches
     if (mobile && field.closest(".thome-welcome")) {
-      // The mobile home editor scrolls internally so presets cannot push the poster.
+      // Presets and long drafts scroll inside the mobile editor.
       field.style.removeProperty("height")
       return
     }
@@ -742,7 +748,7 @@ function HomeComposer({
           }}
           rows={1}
           aria-label="Спросите Malik AI"
-          placeholder={codeOn ? "Опишите задачу, вставьте код или прикрепите файлы…" : (wide && research === "web" && !connector ? "Спроси что угодно…" : composerPlaceholder(wide ? "Спроси что угодно…" : "Чем я могу помочь сегодня?", research, connector))}
+          placeholder={codeOn ? "Опишите задачу, вставьте код или прикрепите файлы…" : composerPlaceholder("Спроси что угодно…", research === "web" ? "off" : research, connector)}
         />
 
         <div className="thome-composer-right">
@@ -1091,11 +1097,10 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
     }, 0)
   }
 
-  const fillMobilePosterPrompt = (card: keyof typeof MOBILE_POSTER_PROMPTS, button: HTMLButtonElement) => {
-    setPrompt(MOBILE_POSTER_PROMPTS[card])
-    // Focus within the same gesture so iOS can open the keyboard. Scope it to
-    // the real composer here, not the separate, hidden desktop composer.
-    button.closest(".thome-welcome")?.querySelector<HTMLTextAreaElement>(".thome-composer textarea")?.focus()
+  const fillMobileHomePrompt = (value: string, button: HTMLButtonElement) => {
+    setPrompt(value)
+    // iOS opens the keyboard when focus is set during the tap.
+    button.closest(".thome-welcome")?.querySelector<HTMLTextAreaElement>(".thome-composer textarea")?.focus({ preventScroll: true })
   }
 
   const openSourcePlugin = (pluginPrompt: string) => {
@@ -1320,13 +1325,22 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
             </p>
             <p className="thome-welcome-motto"><span>More than AI</span><span>A brighter tomorrow</span></p>
 
-            <div className="thome-mobile-poster-slot">
-              <div role="region" className="thome-mobile-poster" aria-label="Malik AI: универсальный искусственный интеллект нового поколения">
-                <button type="button" className="thome-mobile-poster-action" data-card="chat" aria-label="MalikLLM: вставить промпт для диалога" onClick={(event) => fillMobilePosterPrompt("chat", event.currentTarget)} />
-                <button type="button" className="thome-mobile-poster-action" data-card="motion" aria-label="Malik Motion: вставить промпт для видео" onClick={(event) => fillMobilePosterPrompt("motion", event.currentTarget)} />
-                <button type="button" className="thome-mobile-poster-action" data-card="code" aria-label="FORGE IDE: вставить промпт для кода" onClick={(event) => fillMobilePosterPrompt("code", event.currentTarget)} />
+            <section className="thome-mobile-hero" aria-labelledby="malik-mobile-home-heading">
+              <div className="thome-mobile-brand">
+                <img src="/brand/malik-mark.svg" width={48} height={28} alt="" />
+                <h1 id="malik-mobile-home-heading">Malik AI</h1>
+                <p>Твой ИИ-ассистент</p>
               </div>
-            </div>
+              <div className="thome-mobile-cards" role="group" aria-label="Возможности Malik AI">
+                {MOBILE_HOME_ACTIONS.map(({ title, description, Icon, prompt: example }) => (
+                  <button type="button" className="thome-mobile-card" key={title} onClick={(event) => fillMobileHomePrompt(example, event.currentTarget)}>
+                    <Icon aria-hidden="true" size={19} strokeWidth={1.6} />
+                    <strong>{title}</strong>
+                    <span>{description}</span>
+                  </button>
+                ))}
+              </div>
+            </section>
 
             <HomeComposer
               prompt={prompt}

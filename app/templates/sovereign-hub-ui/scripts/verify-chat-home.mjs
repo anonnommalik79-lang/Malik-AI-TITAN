@@ -2,8 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 
 /**
- * The chat home keeps its desktop artwork and real mode chips. The supplied
- * mobile poster is decorative and scoped to its mobile home container.
+ * Both layouts use decorative artwork with live text and actions.
  * The browser walkthrough checks the rendered layout and card actions.
  */
 
@@ -31,16 +30,15 @@ check("the desktop and mobile artwork ship within the asset budget", () => {
   const desktop = fs.readFileSync("public/backgrounds/malik-chat-desktop.webp")
   assert.equal(desktop.subarray(8, 12).toString("ascii"), "WEBP")
   assert.ok(desktop.length < 400_000)
-  const mobile = fs.readFileSync("public/images/malik-mobile-home-lunar-reference.jpg")
-  assert.equal(mobile.subarray(0, 3).toString("hex"), "ffd8ff")
+  const mobile = fs.readFileSync("public/backgrounds/malik-chat-mobile.webp")
+  assert.equal(mobile.subarray(8, 12).toString("ascii"), "WEBP")
   assert.ok(mobile.length < 400_000)
 })
 
-check("desktop copy is real text and the mobile poster has real controls", () => {
-  assert.match(home, /className="thome-mobile-poster-slot"/)
-  for (const card of ["chat", "motion", "code"]) {
-    assert.ok(home.includes(`data-card="${card}"`), `Missing mobile card: ${card}`)
-  }
+check("both layouts render their headings and mobile shortcuts as HTML", () => {
+  assert.match(home, /<h1 id="malik-mobile-home-heading">Malik AI<\/h1>/)
+  assert.match(home, /<button type="button" className="thome-mobile-card"[^>]*>/)
+  assert.match(home, /<strong>\{title\}<\/strong>\s*<span>\{description\}<\/span>/)
   assert.match(home, /<h1 aria-label="Malik AI">/)
   assert.match(home, /Ваш универсальный ИИ-ассистент/)
   assert.match(home, /Задавайте любые вопросы, получайте идеи, тексты, изображения, анализ, решения и многое другое\./)
@@ -79,13 +77,13 @@ check("the artwork is shown only while the home is on screen", () => {
     const selector = rule.split("{")[0].trim()
     if (!selector || selector.startsWith("@media")) continue
     for (const part of splitSelectors(selector)) {
-      assert.match(part.trim(), /^html(?:\[data-malik-chat-home="1"\]|:has\(#malik-root \.thome-mobile-poster-slot\)) body:has\(#malik-root\) #malik-root/, `unscoped: ${part.trim().slice(0, 80)}`)
+      assert.match(part.trim(), /^html(?:\[data-malik-chat-home="1"\]|(?:\[data-malik-keyboard="open"\])?:has\(#malik-root \.thome-mobile-hero\)) body:has\(#malik-root\) #malik-root/, `unscoped: ${part.trim().slice(0, 80)}`)
     }
   }
   assert.match(css, /malik-chat-desktop\.webp/)
-  assert.match(css, /\.thome-mobile-poster-slot\s*\{\s*display:\s*none\s*;\s*\}/)
-  assert.match(css, /@media \(max-width: 767px\) \{[^@]*\.thome-mobile-poster::before\s*\{[^}]*url\("\/images\/malik-mobile-home-lunar-reference\.jpg"\)/s)
-  assert.doesNotMatch(css, /url\("[^"]*malik-chat-mobile\.webp"\)/)
+  assert.match(css, /\.thome-mobile-hero\s*\{\s*display:\s*none\s*;\s*\}/)
+  assert.match(css, /@media \(max-width: 767px\) \{[^@]*\.thome-mobile-hero::before\s*\{[^}]*url\("\/backgrounds\/malik-chat-mobile\.webp"\)/s)
+  assert.doesNotMatch(css, /malik-mobile-home-lunar-reference\.jpg/)
 })
 
 check("the stylesheet loads after the other home sheets and before the monochrome pass", () => {
