@@ -57,6 +57,39 @@ check("a conversational understanding check keeps the subject, not the earlier t
   assert.notEqual(intentional.domain.goal, "converse")
 })
 
+check("short reactions are read in context without web, photos or a repeated task", () => {
+  const complimentHistory = history("Сделай To-Do на HTML", "Переведи описание и сохрани в PDF")
+  for (const prompt of ["Аа маладец", "А-а, молодец! 🔥", "Спасиба!", "О, классно", "Иә, жарайсың!", "Рақмет!", "Ой, керемет!", "Oh, well done!", "Thanks a lot", "Nice work 👍", "Хорошо", "Sounds good", "👍"]) {
+    for (const flash of [false, true]) {
+      const plan = planIntelligenceTurn({ prompt, messages: complimentHistory, flash })
+      const { freshness, focus } = planIntelligenceEvidence({ prompt, messages: complimentHistory, domain: plan.domain })
+      assert.equal(plan.intent.action, "reply", prompt)
+      assert.equal(plan.intent.target, "text", prompt)
+      assert.equal(plan.domain.goal, "converse", prompt)
+      assert.equal(plan.domain.evidence.web, "off", prompt)
+      assert.equal(plan.domain.visuals.mode, "off", prompt)
+      assert.deepEqual(plan.domain.tools, [], prompt)
+      assert.equal(focus.anchor, complimentHistory[2].content, prompt)
+      assert.equal(focus.searchText, prompt, prompt)
+      assert.equal(freshness.publicLookup, undefined, prompt)
+      assert.equal(freshness.needsSearch, false, prompt)
+      assert.equal(shouldUseWeb(prompt, { history: complimentHistory, research: true, forceResearch: true }), false, prompt)
+      assert.equal(planReferenceVisuals(prompt, "Как устроен замок Нойшванштайн?", false, "Описание замка"), null, prompt)
+      assert.match(conversationFocusInstruction(prompt, focus), /Conversation reaction/)
+    }
+    assert.equal(shouldUseWeb(prompt, { research: true }), false, prompt)
+  }
+  for (const prompt of ["Превет!", "Сәлем!", "Hello"]) {
+    assert.equal(shouldUseWeb(prompt, { history: complimentHistory, forceResearch: true }), false, prompt)
+    assert.equal(conversationFocus(prompt, complimentHistory).followUp, false, prompt)
+  }
+  for (const prompt of ["Молодец, найди последние новости NASA", "Nice work! Now search the web for current NASA news",
+    "Қазір президент кім?", "Кто такой Димаш?", "Ерке Есмахан"]) {
+    assert.equal(shouldUseWeb(prompt, { history: complimentHistory }), true, prompt)
+  }
+  assert.notEqual(planIntelligenceTurn({ prompt: "Молодец, теперь исправь код", messages: complimentHistory }).domain.goal, "converse")
+})
+
 console.log("\nquestions about someone else are not about Malik AI")
 
 check("«кто создал Tesla?» and «что за компания Kaspi» go to the model", () => {
@@ -298,3 +331,4 @@ check("the chat router uses the follow-up, the user's context and the resolved q
 
 console.log(failures ? `\n${failures} failing\n` : "\nall on-topic checks passed\n")
 process.exit(failures ? 1 : 0)
+

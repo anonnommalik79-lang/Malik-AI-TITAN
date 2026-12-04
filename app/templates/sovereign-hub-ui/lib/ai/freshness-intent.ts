@@ -1,4 +1,4 @@
-import { isUnderstandingCheck, normalizeColloquial } from "./colloquial"
+import { isCasualConversationTurn, isUnderstandingCheck, normalizeColloquial } from "./colloquial"
 import { lastOccurrenceRequest, type LastOccurrence } from "./last-occurrence"
 import { asksUpcomingEvent } from "../live-intelligence/upcoming-events"
 import { asksLatestMatch } from "../live-intelligence/match-evidence"
@@ -146,6 +146,7 @@ export function classifyFreshness(prompt: string, now = new Date(), requestedZon
   }
   if (!text) return result("STATIC", false, "empty")
   if (NO_WEB.test(text)) return result("UNCERTAIN", false, "user-opt-out")
+  if (isCasualConversationTurn(prompt)) return result("STATIC", false, "conversation-reaction")
   if (isUnderstandingCheck(text)) return result("STATIC", false, "conversation-check")
   const lastOccurrence = lastOccurrenceRequest(text)
   if (lastOccurrence) return { ...base, category: "CURRENT", needsSearch: true, reason: "last-completed-occurrence", ttlMs: 300_000, lastOccurrence }
@@ -205,3 +206,4 @@ export function publicSearchText(prompt: string): string {
     try { const url = new URL(link); return url.origin + url.pathname } catch { return "" }
   }).replace(/\s+/gu, " ").trim().slice(0, 400)
 }
+

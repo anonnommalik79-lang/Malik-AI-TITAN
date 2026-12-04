@@ -1,4 +1,4 @@
-import { isNumberReaction, isUnderstandingCheck, normalizeColloquial } from "./colloquial"
+import { isCasualConversationTurn, isNumberReaction, isUnderstandingCheck, normalizeColloquial } from "./colloquial"
 import { isBareContextTurn, isContextEdit, shortFollowUp } from "./short-follow-up"
 
 export type PublicLookup = { term: string; kind: "person" | "term" | "subject"; detail?: "birthplace" }
@@ -21,7 +21,7 @@ const specializedTopic = /^(?:(?:the|a|an)\s+)?(?:президент\p{L}*|пр�
 
 /** A short lookup needs no model classification or maintained list of celebrities. */
 export function publicLookupRequest(prompt: string): PublicLookup | undefined {
-  if (prompt.length > 220 || /[\r\n]/u.test(prompt) || isNumberReaction(prompt) || isUnderstandingCheck(prompt)) return
+  if (prompt.length > 220 || /[\r\n]/u.test(prompt) || isNumberReaction(prompt) || isUnderstandingCheck(prompt) || isCasualConversationTurn(prompt)) return
   if (shortFollowUp(prompt) || isContextEdit(prompt.trim()) || isBareContextTurn(normalizeColloquial(prompt))) return
   const text = normalizeColloquial(prompt).replace(openers, "").replace(lookupTail, "").replace(/[\s.?!]+$/u, "").trim()
   const birth = birthplaceQuestion.exec(text)
@@ -56,3 +56,4 @@ export function publicLookupLatin(value: string): string {
   return value.toLowerCase().replace(/дж/gu, "j").replace(/\p{Script=Cyrillic}/gu, char => latin[char] ?? char)
     .normalize("NFKD").replace(/\p{M}/gu, "")
 }
+
