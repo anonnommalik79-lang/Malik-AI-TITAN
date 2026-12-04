@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 
 /**
- * Both layouts use decorative artwork with live text and actions.
+ * The mobile layout uses the approved artwork with live actions.
  * The browser walkthrough checks the rendered layout and card actions.
  */
 
@@ -30,15 +30,15 @@ check("the desktop and mobile artwork ship within the asset budget", () => {
   const desktop = fs.readFileSync("public/backgrounds/malik-chat-desktop.webp")
   assert.equal(desktop.subarray(8, 12).toString("ascii"), "WEBP")
   assert.ok(desktop.length < 400_000)
-  const mobile = fs.readFileSync("public/backgrounds/malik-chat-mobile.webp")
-  assert.equal(mobile.subarray(8, 12).toString("ascii"), "WEBP")
+  const mobile = fs.readFileSync("public/images/malik-mobile-home-lunar-reference.jpg")
+  assert.equal(mobile.subarray(0, 3).toString("hex"), "ffd8ff")
   assert.ok(mobile.length < 400_000)
 })
 
 check("both layouts render their headings and mobile shortcuts as HTML", () => {
-  assert.match(home, /<h1 id="malik-mobile-home-heading">Malik AI<\/h1>/)
+  assert.match(home, /<h1 className="sr-only" id="malik-mobile-home-heading">Malik AI<\/h1>/)
   assert.match(home, /<button type="button" className="thome-mobile-card"[^>]*>/)
-  assert.match(home, /<strong>\{title\}<\/strong>\s*<span>\{description\}<\/span>/)
+  assert.match(home, /aria-label=\{\x60\$\{title\} — \$\{description\}\x60\}/)
   assert.match(home, /<h1 aria-label="Malik AI">/)
   assert.match(home, /Ваш универсальный ИИ-ассистент/)
   assert.match(home, /Задавайте любые вопросы, получайте идеи, тексты, изображения, анализ, решения и многое другое\./)
@@ -82,8 +82,8 @@ check("the artwork is shown only while the home is on screen", () => {
   }
   assert.match(css, /malik-chat-desktop\.webp/)
   assert.match(css, /\.thome-mobile-hero\s*\{\s*display:\s*none\s*;\s*\}/)
-  assert.match(css, /@media \(max-width: 767px\) \{[^@]*\.thome-mobile-hero::before\s*\{[^}]*url\("\/backgrounds\/malik-chat-mobile\.webp"\)/s)
-  assert.doesNotMatch(css, /malik-mobile-home-lunar-reference\.jpg/)
+  assert.match(css, /@media \(max-width: 767px\) \{[^@]*\.thome-mobile-poster::before\s*\{[^}]*url\("\/images\/malik-mobile-home-lunar-reference\.jpg"\)/s)
+  assert.doesNotMatch(css, /url\("\/backgrounds\/malik-chat-mobile\.webp"\)/)
 })
 
 check("the stylesheet loads after the other home sheets and before the monochrome pass", () => {

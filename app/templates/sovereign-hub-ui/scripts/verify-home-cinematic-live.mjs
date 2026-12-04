@@ -21,7 +21,7 @@ const examples = [
   [/FORGE IDE/, /^Создай веб-приложение для списка задач/],
 ]
 
-const viewports = [[320, 568], [375, 667], [390, 844], [430, 932], [667, 375], [1440, 900]]
+const viewports = [[320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [1440, 900]]
 try {
   for (const [width, height] of viewports) {
     const mobile = width < 768
@@ -52,27 +52,32 @@ try {
 
       await page.locator("html[data-malik-mobile-viewport]").waitFor({ state: "attached" })
       assert.ok(await hero.getByRole("heading", { name: "Malik AI", exact: true }).isVisible())
-      assert.equal(await editor.getAttribute("placeholder"), "Спроси что угодно…")
+      await composer.locator('textarea[placeholder="Что найти в интернете?"]').waitFor()
       const bounds = await page.evaluate(() => {
         const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON()
         const composer = document.querySelector(".thome-welcome > .thome-composer")
         return {
-          hero: rect(".thome-mobile-hero"), brand: rect(".thome-mobile-brand"), cards: rect(".thome-mobile-cards"),
+          hero: rect(".thome-mobile-hero"), poster: rect(".thome-mobile-poster"), cards: rect(".thome-mobile-cards"),
           header: rect(".titan-topbar"), composer: composer.getBoundingClientRect().toJSON(),
-          image: getComputedStyle(document.querySelector(".thome-mobile-hero"), "::before").backgroundImage,
+          image: getComputedStyle(document.querySelector(".thome-mobile-poster"), "::before").backgroundImage,
           animation: getComputedStyle(composer).animationName, opacity: getComputedStyle(composer).opacity,
           editorFont: parseFloat(getComputedStyle(composer.querySelector("textarea")).fontSize),
           documentWidth: document.documentElement.scrollWidth,
         }
       })
       if (output) await page.screenshot({ path: path.join(output, `Malik-AI-${width}.png`) })
-      assert.match(bounds.image, /malik-chat-mobile\.webp/)
-      assert.equal((await context.request.get(base + "/backgrounds/malik-chat-mobile.webp")).status(), 200)
+      assert.match(bounds.image, /malik-mobile-home-lunar-reference\.jpg/)
+      assert.equal((await context.request.get(base + "/images/malik-mobile-home-lunar-reference.jpg")).status(), 200)
       assert.equal(bounds.animation, "none")
       assert.equal(bounds.opacity, "1")
       assert.ok(bounds.hero.y >= bounds.header.bottom - 1 && bounds.hero.bottom <= bounds.composer.top + 1)
-      assert.ok(bounds.brand.bottom <= bounds.cards.top + 1)
-      assert.ok(Math.abs(bounds.cards.x - bounds.composer.x) < 1 && Math.abs(bounds.cards.width - bounds.composer.width) < 1)
+      assert.ok(bounds.poster.y >= bounds.hero.y && bounds.poster.bottom <= bounds.composer.top + 1)
+      assert.ok(bounds.cards.y >= bounds.poster.y && bounds.cards.bottom <= bounds.poster.bottom + 1)
+      assert.ok(Math.abs(bounds.poster.x + bounds.poster.width / 2 - width / 2) < 1, "center the artwork")
+      if (width < height) {
+        assert.ok(Math.abs(bounds.poster.width / bounds.poster.height - 707 / 1042) < .005, "preserve the reference proportions")
+        assert.ok(Math.abs(bounds.poster.y + bounds.poster.height / 2 - bounds.hero.y - bounds.hero.height / 2) < 1, "balance the artwork between the header and composer")
+      }
       assert.ok(bounds.composer.bottom <= height - 6 && bounds.editorFont >= 16)
       assert.ok(bounds.documentWidth <= width + 1)
       for (const selector of [".thome-plus-button", ".malik-model-selector__trigger", ".thome-voice-entry"]) {

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
 import { access, readFile, stat } from "node:fs/promises"
 import path from "node:path"
+import { createHash } from "node:crypto"
 import sharp from "sharp"
 
 const root = process.cwd()
-const asset = path.join(root, "public/backgrounds/malik-chat-mobile.webp")
+const asset = path.join(root, "public/images/malik-mobile-home-lunar-reference.jpg")
 const css = await readFile(path.join(root, "app/mobile-unicorn-home-final.css"), "utf8")
 const cosmos = await readFile(path.join(root, "app/malik-cosmos-home.css"), "utf8")
 const layout = await readFile(path.join(root, "app/layout.tsx"), "utf8")
@@ -15,11 +16,14 @@ const home = await readFile(path.join(root, "components/sovereign/hybrid/MalikHy
 await access(asset)
 const metadata = await sharp(asset).metadata()
 
-assert.equal(metadata.format, "webp")
-assert.ok(metadata.height > metadata.width, "mobile artwork must be portrait")
-assert.ok((await stat(asset)).size < 250_000, "mobile art should stay within budget")
-assert.match(cosmos, /malik-chat-mobile\.webp/)
-assert.match(layout, /malik-chat-mobile\.webp" type="image\/webp" media="\(max-width: 767px\)"/)
+assert.equal(metadata.format, "jpeg")
+assert.equal(metadata.width, 707)
+assert.equal(metadata.height, 1536)
+assert.ok((await stat(asset)).size < 200_000, "mobile art should stay within budget")
+assert.equal(createHash("sha256").update(await readFile(asset)).digest("hex"), "8a168df6feb773b80c61418ab9f1068270844321b06dde489a36c7efdb593b8e")
+assert.match(cosmos, /aspect-ratio:\s*707 \/ 1042/)
+assert.match(cosmos, /malik-mobile-home-lunar-reference\.jpg/)
+assert.match(layout, /malik-mobile-home-lunar-reference\.jpg" type="image\/jpeg" media="\(max-width: 767px\)"/)
 assert.match(css, /\.titan-mobile-signin/)
 assert.match(css, /\.thome-mobile-exact-layer/)
 assert.match(topBar, /data-testid="mobile-guest-signin"/)
@@ -28,4 +32,4 @@ assert.match(home, /data-testid="mobile-exact-interactive-layer"/)
 assert.match(home, /Создай изображение уровня мирового продукта/)
 assert.match(home, /Проведи глубокое исследование/)
 
-console.log("PASS mobile guest home: portrait artwork, mobile-only preload and live navigation")
+console.log("PASS mobile guest home: approved reference artwork, mobile-only preload and live navigation")

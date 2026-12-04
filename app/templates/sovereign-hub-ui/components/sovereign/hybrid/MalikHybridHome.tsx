@@ -113,19 +113,16 @@ const MOBILE_HOME_ACTIONS = [
   {
     title: "MalikLLM",
     description: "Диалог и знания",
-    Icon: Layers3,
     prompt: "Объясни, как работает искусственный интеллект, простыми словами. Приведи три примера из повседневной жизни.",
   },
   {
     title: "Malik Motion",
     description: "Видео кодом",
-    Icon: Film,
     prompt: "Создай 8-секундное видео кодом в Malik Motion: полёт камеры над Луной, восход Земли и плавный переход между сценами. Верни готовый MP4 в чате.",
   },
   {
     title: "FORGE IDE",
     description: "Код и проекты",
-    Icon: Code2,
     prompt: "Создай веб-приложение для списка задач: добавление, отметка выполнения, удаление и сохранение после перезагрузки. Сделай удобный мобильный интерфейс.",
   },
 ]
@@ -434,6 +431,7 @@ const isChipSeed = (value: string) => (Object.values(CHIP_SEEDS) as string[]).in
 
 function HomeComposer({
   prompt,
+  mobileLayout = false,
   isLoading,
   webOn,
   memoryOn,
@@ -467,6 +465,7 @@ function HomeComposer({
   imageCredits,
 }: {
   prompt: string
+  mobileLayout?: boolean
   isLoading?: boolean
   webOn: boolean
   memoryOn: boolean
@@ -748,7 +747,7 @@ function HomeComposer({
           }}
           rows={1}
           aria-label="Спросите Malik AI"
-          placeholder={codeOn ? "Опишите задачу, вставьте код или прикрепите файлы…" : composerPlaceholder("Спроси что угодно…", research === "web" ? "off" : research, connector)}
+          placeholder={codeOn ? "Опишите задачу, вставьте код или прикрепите файлы…" : composerPlaceholder("Спроси что угодно…", research === "web" && !mobileLayout ? "off" : research, connector)}
         />
 
         <div className="thome-composer-right">
@@ -1326,24 +1325,21 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
             <p className="thome-welcome-motto"><span>More than AI</span><span>A brighter tomorrow</span></p>
 
             <section className="thome-mobile-hero" aria-labelledby="malik-mobile-home-heading">
-              <div className="thome-mobile-brand">
-                <img src="/brand/malik-mark.svg" width={48} height={28} alt="" />
-                <h1 id="malik-mobile-home-heading">Malik AI</h1>
-                <p>Твой ИИ-ассистент</p>
-              </div>
-              <div className="thome-mobile-cards" role="group" aria-label="Возможности Malik AI">
-                {MOBILE_HOME_ACTIONS.map(({ title, description, Icon, prompt: example }) => (
-                  <button type="button" className="thome-mobile-card" key={title} onClick={(event) => fillMobileHomePrompt(example, event.currentTarget)}>
-                    <Icon aria-hidden="true" size={19} strokeWidth={1.6} />
-                    <strong>{title}</strong>
-                    <span>{description}</span>
-                  </button>
-                ))}
+              <h1 className="sr-only" id="malik-mobile-home-heading">Malik AI</h1>
+              <div className="thome-mobile-poster">
+                <div className="thome-mobile-cards" role="group" aria-label="Возможности Malik AI">
+                  {MOBILE_HOME_ACTIONS.map(({ title, description, prompt: example }) => (
+                    <button type="button" className="thome-mobile-card" key={title} aria-label={`${title} — ${description}`} onClick={(event) => fillMobileHomePrompt(example, event.currentTarget)}>
+                      <span aria-hidden="true">{title}</span>
+                    </button>
+                  ))}
+                </div>
               </div>
             </section>
 
             <HomeComposer
               prompt={prompt}
+              mobileLayout={mobileLayout}
               isLoading={props.isLoading}
               webOn={webOn}
               memoryOn={memoryOn}
