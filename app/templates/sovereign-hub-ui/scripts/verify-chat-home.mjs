@@ -23,6 +23,17 @@ function splitSelectors(list) {
   }
   return [...parts, current].filter((part) => part.trim())
 }
+function artworkScopeIsSafe(part, declarations) {
+  const selector = part.trim()
+  const rooted = /^html(?:\[data-malik-chat-home="1"\]|(?:\[data-malik-mobile-viewport\]|\[data-malik-keyboard="open"\])?:has\(#malik-root \.thome-mobile-hero\)) body:has\(#malik-root\) #malik-root(?=\s|$|[.:#>+~]|\[)/u
+  if (rooted.test(selector)) return true
+  // iOS needs a document/body reset while the home keyboard is open. It
+  // must still require the mobile hero, and must not put artwork on body.
+  if (!/^html\[data-malik-keyboard="open"\]:has\(#malik-root \.thome-mobile-hero\)(?: body)?$/u.test(selector)) return false
+  const normalized = declarations.split(";").map(line => line.trim()).filter(Boolean)
+  return normalized.length > 0 && normalized.every(line =>
+    /^(?:position:\s*static|inset:\s*auto|transform:\s*none|background:\s*#000|overscroll-behavior:\s*none)\s*!important$/u.test(line))
+}
 const home = read("components/sovereign/hybrid/MalikHybridHome.tsx")
 const css = read("app/malik-cosmos-home.css")
 
@@ -77,9 +88,13 @@ check("the artwork is shown only while the home is on screen", () => {
     const selector = rule.split("{")[0].trim()
     if (!selector || selector.startsWith("@media")) continue
     for (const part of splitSelectors(selector)) {
-      assert.match(part.trim(), /^html(?:\[data-malik-chat-home="1"\]|(?:\[data-malik-mobile-viewport\])?:has\(#malik-root \.thome-mobile-hero\)) body:has\(#malik-root\) #malik-root/, `unscoped: ${part.trim().slice(0, 80)}`)
+      assert.ok(artworkScopeIsSafe(part, rule.slice(rule.indexOf("{") + 1)), `unscoped: ${part.trim().slice(0, 80)}`)
     }
   }
+  const keyboardReset = 'html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body'
+  assert.ok(artworkScopeIsSafe(keyboardReset, "position: static !important; background: #000 !important;"))
+  assert.equal(artworkScopeIsSafe(keyboardReset, "background: url(/image.webp) !important;"), false)
+  assert.equal(artworkScopeIsSafe('html[data-malik-keyboard="open"] body', "position: static !important;"), false)
   assert.match(css, /malik-chat-desktop\.webp/)
   assert.match(css, /\.thome-mobile-hero\s*\{\s*display:\s*none\s*;\s*\}/)
   assert.match(css, /@media \(max-width: 767px\) \{[^@]*\.thome-mobile-poster::before\s*\{[^}]*url\("\/images\/malik-mobile-home-lunar-reference\.jpg"\)/s)
