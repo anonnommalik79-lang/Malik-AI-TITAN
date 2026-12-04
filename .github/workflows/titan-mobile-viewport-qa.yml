@@ -1,7 +1,7 @@
 name: TITAN mobile viewport browser QA
 on:
   push:
-    branches: [main, titan-mobile-viewport-qa]
+    branches: [main]
     paths:
       - 'app/templates/sovereign-hub-ui/**'
       - '.github/workflows/titan-mobile-viewport-qa.yml'
@@ -37,11 +37,15 @@ jobs:
       - run: npx playwright install --with-deps ${{ matrix.engine }}
       - name: Start local dashboard
         env:
-          WORKOS_COOKIE_PASSWORD: 'titan-local-browser-fixture-cookie-password-only'
+          # Public, synthetic identifier for SDK construction only. Do not
+          # configure an API key: these checks exercise the local guest route.
+          WORKOS_CLIENT_ID: client_01J00000000000000000000000
         run: |
-          npm run dev > /tmp/titan-next.log 2>&1 &
+          export WORKOS_COOKIE_PASSWORD="$(openssl rand -hex 32)"
+          npm run dev -- --hostname 127.0.0.1 > /tmp/titan-next.log 2>&1 &
           for i in {1..90}; do
-            if curl -fsS --max-time 10 http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
+            status="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' -b 'malik-guest=1' http://127.0.0.1:3000/dashboard)" || status=000
+            if [ "$status" = "200" ]; then exit 0; fi
             sleep 2
           done
           cat /tmp/titan-next.log
