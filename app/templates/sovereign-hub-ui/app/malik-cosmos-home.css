@@ -501,8 +501,9 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
     overflow: clip !important;
   }
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell main:has(.thome-mobile-hero) {
-    flex: 1 1 0% !important;
-    height: 0 !important;
+    /* A definite flex basis allocates the remaining height without collapsing main. */
+    flex: 1 1 0px !important;
+    height: auto !important;
     min-height: 0 !important;
     max-height: 100% !important;
     padding-bottom: 0 !important;

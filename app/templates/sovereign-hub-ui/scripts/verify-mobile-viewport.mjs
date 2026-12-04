@@ -72,6 +72,27 @@ assert.equal(phone.attributes.get("data-malik-keyboard"), "closed")
 assert.equal(phone.properties.get("--malik-viewport-height"), "932px")
 assert.equal(phone.properties.get("--malik-viewport-top"), "0px")
 
+// Twenty transitions, including invalid intermediate WebKit measurements.
+for (let cycle = 0; cycle < 20; cycle += 1) {
+  phone.doc.activeElement = { matches: () => true }
+  phone.event(phone.doc, "focusin")
+  phone.viewport.height = 510
+  phone.event(phone.viewport, "resize")
+  assert.equal(phone.attributes.get("data-malik-keyboard"), "open")
+  for (const badHeight of [0, NaN, Infinity]) {
+    phone.viewport.height = badHeight
+    phone.event(phone.viewport, "resize")
+    assert.equal(phone.properties.get("--malik-viewport-height"), "510px")
+    assert.equal(phone.attributes.get("data-malik-keyboard"), "open")
+  }
+  phone.doc.activeElement = null
+  phone.event(phone.doc, "focusout")
+  phone.viewport.height = 932
+  phone.event(phone.viewport, "resize")
+  assert.equal(phone.attributes.get("data-malik-keyboard"), "closed")
+  assert.equal(phone.properties.get("--malik-viewport-height"), "932px")
+}
+
 // Deliberate zoom must not reflow the UI or be treated as the keyboard.
 phone.viewport.scale = 2
 phone.viewport.height = 466
