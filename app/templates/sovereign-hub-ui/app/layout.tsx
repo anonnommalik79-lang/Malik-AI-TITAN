@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next"
+import Script from "next/script"
 import { AuthKitProvider } from "@workos-inc/authkit-nextjs/components"
 import { NoBlueUiGuard } from "@/components/sovereign/NoBlueUiGuard"
 import { MalikSearchMotion } from "@/components/sovereign/MalikSearchMotion"
@@ -115,7 +116,7 @@ import "./request-motion-final.css"
 import "./chat-monochrome-final.css"
 
 // Let Next emit one viewport tag. Read the visible area separately on iOS,
-// where the keyboard does not resize dvh. Keep deliberate pinch zoom available.
+// where the keyboard does not resize dvh. Home gestures are locked separately; other pages retain browser zoom.
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
@@ -205,6 +206,22 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
   return (
     <html lang="ru" translate="no" suppressHydrationWarning className="bg-black notranslate">
       <head>
+        <Script id="malik-home-gesture-lock" strategy="beforeInteractive">{`(() => {
+  const mobile = window.matchMedia("(max-width: 767px) and (pointer: coarse)");
+  const home = () => mobile.matches && !!document.querySelector("#malik-root .thome-mobile-hero");
+  const stopGesture = (event) => {
+    if (home() && event.cancelable) event.preventDefault();
+  };
+  const stopMultiTouch = (event) => {
+    if (event.touches.length > 1) stopGesture(event);
+  };
+  const options = { capture: true, passive: false };
+  document.addEventListener("touchstart", stopMultiTouch, options);
+  document.addEventListener("touchmove", stopMultiTouch, options);
+  document.addEventListener("gesturestart", stopGesture, options);
+  document.addEventListener("gesturechange", stopGesture, options);
+  document.addEventListener("gestureend", stopGesture, options);
+})();`}</Script>
         <meta name="google" content="notranslate" />
         <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1" />
         <link rel="preload" as="image" href="/images/malik-mobile-home-lunar-reference.jpg" type="image/jpeg" media="(max-width: 767px)" fetchPriority="high" />
@@ -220,6 +237,24 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
         <style
           dangerouslySetInnerHTML={{
             __html: `
+
+              /* Lock the approved mobile home against browser pinch zoom and
+                 rubber-band scrolling; leave other pages and desktop alone. */
+              @media (max-width: 767px) and (pointer: coarse) {
+                html:has(#malik-root .thome-mobile-hero),
+                html:has(#malik-root .thome-mobile-hero) body,
+                html:has(#malik-root .thome-mobile-hero) #malik-root,
+                html:has(#malik-root .thome-mobile-hero) #malik-root .malik-dashboard-shell {
+                  overscroll-behavior: none !important;
+                  touch-action: pan-x pan-y !important;
+                }
+                html:has(#malik-root .thome-mobile-hero) #malik-root .thome-mobile-hero,
+                html:has(#malik-root .thome-mobile-hero) #malik-root .thome-mobile-poster,
+                html:has(#malik-root .thome-mobile-hero) #malik-root .thome-mobile-card {
+                  touch-action: none !important;
+                  overscroll-behavior: none !important;
+                }
+              }
               #malik-root .mv__header h1 {
                 border-right: 0 !important;
                 caret-color: transparent !important;
