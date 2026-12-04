@@ -32,6 +32,28 @@ export function isUnderstandingCheck(prompt: string): boolean {
   return /^(?:(?:теперь\s+)?(?:ты\s+)?(?:понял(?:а|и)?|понимаешь)(?:\s+теперь)?|(?:енді\s+)?(?:түсіндің|түсіндіңіз)(?:\s+(?:бе|ба))?|(?:now[,\s]+)?(?:do|did)\s+you\s+(?:understand|(?:get|got)\s+it)(?:\s+now)?)[?!.…\s]*$/iu.test(text)
 }
 
+const REACTION_RU = /^(?:(?:а{1,4}|а-а+|ну|да|о{1,4}|вау|ага)[,\s]+){0,2}(?:м[оа]л[оа]дец|м[оа]л[оа]дцы|классно|класс|круто|хорошо|ч[её]тко|отлично|супер|(?:большое\s+)?спасиб[оа](?:\s+большое)?|благодарю|понятно|ясно|ага|ладно|о[кk](?:ей)?)(?:[,\s]+(?:бро|брат|малик))?$/iu
+const REACTION_KK = /^(?:(?:иә|ой|о)[,\s]+)?(?:жарайсың|жарайсыз|керемет|тамаша|ра[хқ]мет|к[өо]п\s+ра[хқ]мет|түсінікті|жарайды)(?:[,\s]+бауырым)?$/iu
+const REACTION_EN = /^(?:(?:ah|oh|wow|yeah)[,\s]+)?(?:great\s+job|good\s+job|nice\s+work|well\s+done|thanks(?:\s+a\s+lot)?|thank\s+you(?:\s+very\s+much)?|got\s+it|sounds\s+good|great|awesome|nice|cool|okay|ok)(?:[,\s]+(?:bro|malik))?$/iu
+const CASUAL_GREETING = /^(?:пр[ие]вет(?:ик)?|доброе\s+утро|с[аә]лем|salam|hi|hello|hey)(?:[,\s]+(?:бро|брат|малик|bro|malik|бауырым))?$/iu
+const REACTION_DECORATION = /(?:[.!,?…]+|(?:👍|👏|🙏|🔥|❤|✅|🙂|😄|😂|🎉)\uFE0F?)[\s]*$/u
+
+/** Whole casual turns, not prefixes of tasks or standalone subject names. */
+function casualTurnKind(prompt: string): "greeting" | "reaction" | undefined {
+  const raw = String(prompt || "").trim()
+  if (!raw || raw.length > 100 || /[\r\n]/u.test(raw)) return
+  let text = raw.normalize("NFKC")
+  for (let i = 0; i < 5 && REACTION_DECORATION.test(text); i++) {
+    text = text.replace(REACTION_DECORATION, "").trimEnd()
+  }
+  if (!text) return /^(?:(?:👍|👏|🙏|🔥|❤|✅|🙂|😄|😂|🎉)\uFE0F?\s*){1,5}$/u.test(raw) ? "reaction" : undefined
+  if (CASUAL_GREETING.test(text)) return "greeting"
+  if (REACTION_RU.test(text) || REACTION_KK.test(text) || REACTION_EN.test(text)) return "reaction"
+}
+
+export const isCasualConversationTurn = (prompt: string) => casualTurnKind(prompt) !== undefined
+export const isConversationalReaction = (prompt: string) => casualTurnKind(prompt) === "reaction"
+
 export function isNumberReaction(prompt: string): boolean {
   return /^(?:по[чя]|почему)\s+(?:(?:так|очень)\s+)?(?:мало|много)[\s?!.]*$/iu.test(prompt.trim())
 }
@@ -60,3 +82,4 @@ export function withLatinBrand(text: string): string {
   const brand = latinBrandName(text)
   return brand && !String(text).toLowerCase().includes(brand.toLowerCase()) ? `${text} ${brand}` : text
 }
+
