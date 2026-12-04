@@ -466,3 +466,67 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
     display: none !important;
   }
 }
+
+
+/* Keyboard-only iOS home geometry. One document-coordinate shell, not two
+   nested fixed boxes which Safari may independently pan when focusing input.
+   Keep the locked poster at its original size; clip its bottom as necessary. */
+@media (max-width: 767px) {
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero),
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body {
+    position: static !important;
+    inset: auto !important;
+    transform: none !important;
+    background: #000 !important;
+    overscroll-behavior: none !important;
+  }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root {
+    position: absolute !important;
+    top: var(--malik-viewport-page-top, var(--malik-viewport-top, 0px)) !important;
+    left: 0 !important;
+    right: 0 !important;
+    bottom: auto !important;
+    height: var(--malik-viewport-height, 100dvh) !important;
+    min-height: 0 !important;
+    max-height: var(--malik-viewport-height, 100dvh) !important;
+    overflow: clip !important;
+    background: #000 !important;
+  }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .malik-main-column {
+    display: flex !important;
+    flex-direction: column !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+    overflow: clip !important;
+  }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell main:has(.thome-mobile-hero) {
+    flex: 1 1 0% !important;
+    height: 0 !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+    padding-bottom: 0 !important;
+    overflow: clip !important;
+  }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell :is(.malik-mobile-home, .malik-main-scroll-host, .titan-content, .thome, .thome-inner, .thome-launcher, .thome-welcome):has(.thome-mobile-hero) {
+    height: 100% !important;
+    min-height: 0 !important;
+    max-height: 100% !important;
+    overflow: clip !important;
+    padding-bottom: 0 !important;
+  }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome {
+    padding-bottom: 10px !important;
+    justify-content: flex-start !important;
+  }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-hero {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow: clip !important;
+  }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer {
+    flex: 0 0 auto !important;
+    margin-top: auto !important;
+    scroll-margin: 0 !important;
+  }
+}
