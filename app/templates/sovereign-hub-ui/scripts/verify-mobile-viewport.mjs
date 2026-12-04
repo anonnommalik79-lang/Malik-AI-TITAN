@@ -46,6 +46,19 @@ phone.event(phone.viewport, "resize")
 assert.equal(phone.attributes.get("data-malik-keyboard"), "open")
 assert.equal(phone.properties.get("--malik-viewport-height"), "510px")
 assert.equal(phone.properties.get("--malik-viewport-top"), "86px")
+assert.equal(phone.properties.get("--malik-viewport-page-top"), "86px")
+
+// Native iOS can pan the document without changing visualViewport.offsetTop.
+phone.viewport.offsetTop = 0
+phone.win.scrollY = 320
+phone.event(phone.win, "scroll")
+assert.equal(phone.properties.get("--malik-viewport-top"), "0px")
+assert.equal(phone.properties.get("--malik-viewport-page-top"), "320px")
+phone.viewport.pageTop = 350
+phone.event(phone.viewport, "scroll")
+assert.equal(phone.properties.get("--malik-viewport-page-top"), "350px")
+delete phone.viewport.pageTop
+phone.win.scrollY = 0
 
 // Sending/unmounting the home input must not move the dock below a keyboard
 // that is still animating out. Restore the full canvas on the resize event.
