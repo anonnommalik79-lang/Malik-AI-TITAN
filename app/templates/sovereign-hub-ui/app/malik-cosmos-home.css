@@ -522,7 +522,9 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
     overflow: clip !important;
     padding-bottom: 0 !important;
   }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome {
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome:has(.thome-mobile-hero) {
+    /* Match the sizing rule's specificity so its padding reset cannot flush
+       the focused composer against the system keyboard. */
     padding-bottom: 10px !important;
     justify-content: flex-start !important;
   }

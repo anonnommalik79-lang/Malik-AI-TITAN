@@ -102,6 +102,7 @@ try {
 
       const measureKeyboard = () => {
         const viewport = window.visualViewport
+        const posterArt = getComputedStyle(document.querySelector(".thome-mobile-poster"), "::before")
         const select = sel => {
           const el = document.querySelector(sel)
           if (!el) return null
@@ -111,6 +112,7 @@ try {
         }
         return {
           viewport: { height: viewport.height, offsetTop: viewport.offsetTop, pageTop: viewport.pageTop, scrollY },
+          art: { width: parseFloat(posterArt.width), height: parseFloat(posterArt.height), background: posterArt.backgroundImage },
           root: select("#malik-root"), header: select(".titan-topbar"),
           row: select(".malik-main-column > div:has(> main .thome-mobile-hero)"), main: select("main"),
           hero: select(".thome-mobile-hero"), poster: select(".thome-mobile-poster"),
@@ -136,6 +138,8 @@ try {
         assert.equal(await page.evaluate(() => window.innerHeight), height)
         const keyboardHome = await page.evaluate(measureKeyboard)
         console.log("panned keyboard geometry", JSON.stringify(keyboardHome))
+        assert.ok(keyboardHome.art.width > 0 && keyboardHome.art.height > 0, "the lunar artwork must remain visible")
+        assert.match(keyboardHome.art.background, /malik-mobile-home-lunar-reference\.jpg/)
         assert.ok(keyboardHome.header.top >= visible.top, "the header must follow the panned viewport")
         assert.ok(keyboardHome.poster.top >= keyboardHome.header.bottom && keyboardHome.poster.height > 0)
         assert.ok(keyboardHome.cards.top >= keyboardHome.poster.top - 1 && keyboardHome.cards.height >= 44, "all compact cards must have usable height inside the poster")
