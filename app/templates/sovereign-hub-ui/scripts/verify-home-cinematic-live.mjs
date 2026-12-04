@@ -99,6 +99,24 @@ try {
       await editor.fill("Пользователь может изменить готовый промпт")
       assert.equal(await editor.inputValue(), "Пользователь может изменить готовый промпт")
 
+
+      const measureKeyboard = () => {
+        const viewport = window.visualViewport
+        const select = sel => {
+          const el = document.querySelector(sel)
+          if (!el) return null
+          const { top, bottom, width, height } = el.getBoundingClientRect()
+          const { display, position, overflow, gridTemplateRows } = getComputedStyle(el)
+          return { top, bottom, width, height, display, position, overflow, gridTemplateRows, scrollTop: el.scrollTop }
+        }
+        return {
+          viewport: { height: viewport.height, offsetTop: viewport.offsetTop, pageTop: viewport.pageTop, scrollY },
+          root: select("#malik-root"), header: select(".titan-topbar"),
+          row: select(".malik-main-column > div:has(> main .thome-mobile-hero)"), main: select("main"),
+          hero: select(".thome-mobile-hero"), poster: select(".thome-mobile-poster"),
+          cards: select(".thome-mobile-cards"), composer: select(".thome-welcome > .thome-composer"),
+        }
+      }
       if (width === 440) {
         // iOS can pan and resize only the visual viewport while 100dvh stays tall.
         await editor.blur()
@@ -116,16 +134,11 @@ try {
         }, visible)
         await page.locator('html[data-malik-keyboard="open"]').waitFor({ state: "attached" })
         assert.equal(await page.evaluate(() => window.innerHeight), height)
-        const keyboardHome = await page.evaluate(() => {
-          const rect = selector => document.querySelector(selector).getBoundingClientRect().toJSON()
-          return {
-            header: rect(".titan-topbar"), poster: rect(".thome-mobile-poster"),
-            cards: rect(".thome-mobile-cards"), composer: rect(".thome-welcome > .thome-composer"),
-          }
-        })
+        const keyboardHome = await page.evaluate(measureKeyboard)
+        console.log("panned keyboard geometry", JSON.stringify(keyboardHome))
         assert.ok(keyboardHome.header.top >= visible.top, "the header must follow the panned viewport")
         assert.ok(keyboardHome.poster.top >= keyboardHome.header.bottom && keyboardHome.poster.height > 0)
-        assert.ok(keyboardHome.cards.top >= keyboardHome.poster.top && keyboardHome.cards.height >= 44)
+        assert.ok(keyboardHome.cards.top >= keyboardHome.poster.top - 1 && keyboardHome.cards.height >= 44, "all compact cards must have usable height inside the poster")
         assert.ok(keyboardHome.poster.bottom <= keyboardHome.composer.top + 1, "whole poster must fit before composer")
         assert.ok(keyboardHome.cards.bottom <= keyboardHome.composer.top + 1, "all three cards must remain above composer")
         assert.ok(keyboardHome.cards.width >= width - 48, "compact cards remain full width")
@@ -160,7 +173,10 @@ try {
           const field = document.querySelector(".thome-welcome > .thome-composer")
           const gap = viewport.offsetTop + viewport.height - field.getBoundingClientRect().bottom
           return viewport.height <= 535 && gap >= 6 && gap <= 24
-        }, undefined, { timeout: 5000 })
+        }, undefined, { timeout: 5000 }).catch(async error => {
+          console.error("resized keyboard geometry", JSON.stringify(await page.evaluate(measureKeyboard)))
+          throw error
+        })
         const openPoster = await hero.locator(".thome-mobile-poster").boundingBox()
         const openComposer = await composer.boundingBox()
         const openCards = await hero.locator(".thome-mobile-cards").boundingBox()

@@ -499,11 +499,17 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
     max-height: 100% !important;
     overflow: clip !important;
   }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .malik-main-column > div:has(> main .thome-mobile-hero) {
+    /* This row is the vertical flex item under the header. Give its only
+       grid track the remaining space so main's percentage height is definite. */
+    display: grid !important;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+    flex: 1 1 0px !important;
+    min-height: 0 !important;
+    overflow: clip !important;
+  }
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell main:has(.thome-mobile-hero) {
-    /* Flex owns the remaining height; a zero specified height can collapse
-       percentage-sized descendants during a WebKit viewport transition. */
-    flex: 1 1 0% !important;
-    height: auto !important;
+    height: 100% !important;
     min-height: 0 !important;
     max-height: 100% !important;
     padding-bottom: 0 !important;
