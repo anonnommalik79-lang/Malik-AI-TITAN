@@ -8,7 +8,6 @@ import {
   CarFront,
   CreditCard,
   FolderKanban,
-  Languages,
   Layers,
   LibraryBig,
   LogIn,
@@ -51,7 +50,6 @@ const TABS: Tab[] = [
   { id: "features", label: "Плагины", icon: Plug },
   { id: "projects", label: "Проекты", icon: FolderKanban },
   { id: "templates", label: "Библиотека", icon: LibraryBig },
-  { id: "translator", label: "Переводчик", icon: Languages, href: "/translator" },
 ]
 
 const QUICK_MODE_IDS: AiModeId[] = ["auto", "chat", "code", "website", "research", "deep"]
@@ -246,7 +244,7 @@ html body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data
           </button>
           {toolsOpen ? <div className="titan-tools-menu" role="menu" aria-label="Инструменты">
             <button type="button" role="menuitem" aria-pressed={workspaceMode === "work"} onClick={() => { closeAll(); onWorkspaceModeChange("work") }}><BriefcaseBusiness size={16} aria-hidden="true" /><span>Работа</span><small>Код и проекты</small></button>
-            {TABS.filter((tab) => tab.id === "projects" || tab.id === "features" || tab.id === "translator").map((tab) => {
+            {TABS.filter((tab) => tab.id === "projects" || tab.id === "features").map((tab) => {
               const Icon = tab.icon
               return <button key={tab.id} type="button" role="menuitem" onClick={() => go(tab)}><Icon size={16} aria-hidden="true" /><span>{tab.label}</span></button>
             })}

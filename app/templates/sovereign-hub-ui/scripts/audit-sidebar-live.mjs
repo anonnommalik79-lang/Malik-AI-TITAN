@@ -10,7 +10,7 @@ const origin = new URL(process.env.MALIK_AUDIT_URL || "http://127.0.0.1:3000").o
 const output = path.resolve(process.env.MALIK_AUDIT_OUTPUT || ".data/sidebar-audit")
 const width = Number(process.env.MALIK_AUDIT_WIDTH || 1440)
 assert.ok(Number.isInteger(width) && width >= 320 && width <= 1920)
-const names = ["Новый чат", "Голосовой режим", "Библиотека", "Проекты PRO", "Задачи", "Бизнес под ключ PRO", "Malik Work NEW", "Malik Shorts BETA", "Сайты", "Генерация видео", "Создать трек PRO", "Презентации", "Генерация изображений", "Плагины", "Compute", "Переводчик", "Анализ данных"]
+const names = ["Новый чат", "Голосовой режим", "Библиотека", "Проекты PRO", "Задачи", "Бизнес под ключ PRO", "Malik Work NEW", "Сайты", "Генерация видео", "Создать трек PRO", "Презентации", "Генерация изображений", "Плагины"]
 const selected = process.argv.includes("--only") ? Number(process.argv[process.argv.indexOf("--only") + 1]) : null
 const safeError = error => String(error.message || error).replace(/https?:\/\/[^\s"<>]+/g, raw => {try {const url=new URL(raw);return url.origin+url.pathname}catch{return '[URL]'}}).slice(0,2000)
 await fs.mkdir(output, { recursive: true })
@@ -75,17 +75,6 @@ try {
         await search.fill('malik-audit-no-matches');await search.fill('')
         entry.checks.push({check:'plugin search input accepts and clears a harmless query; no OAuth or grant submitted',status:'VERIFIED PASS'})
       }
-      if(name === "Compute") await page.locator('[data-malik-compute]').waitFor({state:'visible'})
-      if (name === "Malik Shorts BETA") {
-        await page.waitForURL(/\/shorts|\/sign-in|authkit\.app/)
-        entry.uiStatus='BLOCKED';entry.url='/shorts'
-        entry.blocker='Guest requests to Shorts identity/following return 401 and the page may redirect to sign-in; real account is required. No login automated.'
-        await page.screenshot({path:path.join(output,`${index+1}-${width}-auth-gate.png`)})
-        await page.goto(`${origin}/guest`,{waitUntil:'domcontentloaded'})
-        console.log(JSON.stringify({section,uiStatus:entry.uiStatus,workflowStatus:entry.workflowStatus,path:entry.url}))
-        continue
-      }
-      if (name === "Переводчик") await page.waitForURL(/\/translator/)
       await page.locator("body").waitFor({ state: "visible" })
       const visibleText = await page.locator("body").innerText()
       assert.doesNotMatch(visibleText, /Application error:|client-side exception|Internal Server Error|500: Internal Server Error/i)

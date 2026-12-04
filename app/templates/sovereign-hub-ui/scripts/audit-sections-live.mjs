@@ -19,8 +19,8 @@ const OUT = path.resolve(process.env.MALIK_AUDIT_OUT || "audit-results")
 const SHOTS = path.join(OUT, "shots")
 fs.mkdirSync(SHOTS, { recursive: true })
 
-const SIDEBAR = ["Новый чат", "Голосовой режим", "Библиотека", "Проекты", "Задачи", "Бизнес под ключ", "Malik Work", "Malik Shorts", "Сайты", "Генерация видео", "Создать трек", "Презентации", "Генерация изображений"]
-const PAGES = ["/taxi", "/translator", "/shorts", "/shorts/library", "/shorts/history", "/business", "/business/dashboard", "/media", "/status", "/capabilities", "/security", "/investors", "/contact", "/press-kit", "/benchmarks", "/research-lab", "/compute", "/demo", "/clone", "/auth"]
+const SIDEBAR = ["Новый чат", "Голосовой режим", "Библиотека", "Проекты", "Задачи", "Бизнес под ключ", "Malik Work", "Сайты", "Генерация видео", "Создать трек", "Презентации", "Генерация изображений"]
+const PAGES = ["/taxi", "/shorts", "/shorts/library", "/shorts/history", "/business", "/business/dashboard", "/media", "/status", "/capabilities", "/security", "/investors", "/contact", "/press-kit", "/benchmarks", "/research-lab", "/compute", "/demo", "/clone", "/auth"]
 
 const browser = await playwright.chromium.launch({ headless: true, ...(process.env.MALIK_QA_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MALIK_QA_CHROMIUM_EXECUTABLE } : {}) })
 const report = []

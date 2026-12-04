@@ -4,16 +4,13 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState, type Component
 import {
   Archive,
   ArchiveRestore,
-  BarChart3,
   Briefcase,
   CircleHelp,
-  Clapperboard,
   Crown,
   Database,
   Eye,
   FolderKanban,
   Image as ImageIcon,
-  Languages,
   LayoutTemplate,
   History,
   LifeBuoy,
@@ -41,7 +38,6 @@ import {
 } from "lucide-react"
 import { buildFallbackAvatar, getStoredAuthSnapshot, signOutMalik } from "@/lib/auth/client-session"
 import { founderAccess } from "@/lib/auth/founder-access-client"
-import { prefillPrompt } from "@/lib/malik-context"
 import { openOs } from "./os/os-client"
 import type { AIPlan } from "@/lib/ai/types"
 import { publicPlanTitle } from "@/lib/billing/plans"
@@ -92,7 +88,7 @@ type SidebarAction = {
   label: string
   icon: ComponentType<{ className?: string }>
   view?: string
-  action?: "new" | "voice" | "translate" | "data" | "tasks" | "work"
+  action?: "new" | "voice" | "tasks" | "work"
   href?: string
   badge?: string
 }
@@ -127,7 +123,6 @@ const MAIN_ACTIONS: SidebarAction[] = [
 const CREATE_ACTIONS: SidebarAction[] = [
   { id: "business-autonomous", label: "Бизнес под ключ", icon: Briefcase, view: "business-command-center", badge: "PRO" },
   { id: "work", label: "Malik Work", icon: MalikWorkIcon, action: "work", badge: "NEW" },
-  { id: "shorts", label: "Malik Shorts", icon: Clapperboard, href: "/shorts", badge: "BETA" },
   { id: "websites", label: "Сайты", icon: LayoutTemplate, view: "website-generation" },
   { id: "video-generation", label: "Генерация видео", icon: Video, view: "video-generation" },
   { id: "music-generation", label: "Создать трек", icon: Music2, view: "music-generation", badge: "PRO" },
@@ -137,8 +132,6 @@ const CREATE_ACTIONS: SidebarAction[] = [
 
 const TOOL_ACTIONS: SidebarAction[] = [
   { id: "plugins", label: "Плагины", icon: Plug, view: "features" },
-  { id: "translate", label: "Переводчик", icon: Languages, action: "translate" },
-  { id: "data", label: "Анализ данных", icon: BarChart3, action: "data" },
 ]
 
 const ALL_ACTIONS = [...MAIN_ACTIONS, ...CREATE_ACTIONS, ...TOOL_ACTIONS]
@@ -362,15 +355,6 @@ function SidebarInner({
     }
     if (action.href) {
       window.location.assign(action.href)
-      return
-    }
-    if (action.action === "translate") {
-      window.location.assign("/translator")
-      return
-    }
-    if (action.action === "data") {
-      onViewChange?.("home")
-      window.setTimeout(() => prefillPrompt("Проанализируй данные ниже: найди тренды, аномалии и дай выводы с цифрами.\n\n"), 0)
       return
     }
     if (action.view) openView(action.view)
