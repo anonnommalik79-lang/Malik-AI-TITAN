@@ -1,22 +1,13 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
-import ts from "typescript"
-
-const source = fs.readFileSync("lib/ai/action-os.ts", "utf8")
-const js = ts.transpileModule(source, {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 },
-}).outputText
-const box = { exports: {} }
-new Function("require", "module", "exports", js)(
-  (name) => { throw new Error(`unexpected require(${name})`) }, box, box.exports,
-)
+import { workTestLoader } from "./work-test-loader.mjs"
 
 const {
   buildMalikActionInstruction,
   createMalikActionPlan,
   detectMalikMemoryIntent,
   settleMalikActionPlan,
-} = box.exports
+} = workTestLoader()("lib/ai/action-os.ts")
 
 let failures = 0
 function check(name, fn) {
@@ -121,6 +112,18 @@ check("understands explicit, user-controlled memory commands", () => {
   assert.deepEqual(detectMalikMemoryIntent("/memory"), { kind: "list" })
   assert.deepEqual(detectMalikMemoryIntent("Забудь всё"), { kind: "clear" })
   assert.equal(detectMalikMemoryIntent("Почему люди забывают имена?"), null)
+})
+
+check("chat-only reminders are ordinary turns, not long-term writes", () => {
+  for (const prompt of [
+    "Запомни только для этого диалога: проект называется «Берёза-27». Скажи одним предложением, что понял.",
+    "Запомни: маяк называется Орион. Только в этом чате.",
+    "Remember only for this conversation: nickname Quartz.",
+    "Remember: target Bluebird. Don't save it to memory.",
+    "Есте сақта: бұл тек осы чатта керек.",
+    `Помни: ${"abc ".repeat(160)}Только для этой беседы.`,
+  ]) assert.equal(detectMalikMemoryIntent(prompt), null, prompt)
+  assert.deepEqual(detectMalikMemoryIntent("Remember: I only drink tea."), { kind: "save", text: "I only drink tea." })
 })
 
 console.log("\nwiring")
