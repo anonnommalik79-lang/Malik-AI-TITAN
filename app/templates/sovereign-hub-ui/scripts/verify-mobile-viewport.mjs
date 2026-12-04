@@ -48,6 +48,15 @@ assert.equal(phone.properties.get("--malik-viewport-height"), "510px")
 assert.equal(phone.properties.get("--malik-viewport-top"), "86px")
 assert.equal(phone.properties.get("--malik-viewport-page-top"), "86px")
 
+// A transient zero or invalid viewport must not collapse the last valid shell.
+for (const invalid of [0, -1, NaN, Infinity]) {
+  phone.viewport.height = invalid
+  phone.event(phone.viewport, "resize")
+  assert.equal(phone.properties.get("--malik-viewport-height"), "510px")
+  assert.equal(phone.attributes.get("data-malik-keyboard"), "open")
+}
+phone.viewport.height = 510
+
 // Native iOS can pan the document without changing visualViewport.offsetTop.
 phone.viewport.offsetTop = 0
 phone.win.scrollY = 320

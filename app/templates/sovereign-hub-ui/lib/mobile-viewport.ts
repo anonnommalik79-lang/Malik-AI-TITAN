@@ -33,7 +33,10 @@ export function observeMobileViewport(win: Window = window, doc: Document = docu
       fullHeight = win.innerHeight
       keyboardOpen = false
     }
-    const height = Math.round(viewport?.height || win.innerHeight)
+    // Ignore invalid transitional geometry rather than publishing a collapsed shell.
+    const rawHeight = viewport?.height ?? win.innerHeight
+    if (!Number.isFinite(rawHeight) || rawHeight < 1) return
+    const height = Math.round(rawHeight)
     const focused = doc.activeElement
     const editing = Boolean(focused?.matches("textarea, input:not([type=button]):not([type=submit]), [contenteditable=true]"))
     fullHeight = Math.max(fullHeight, win.innerHeight, height)

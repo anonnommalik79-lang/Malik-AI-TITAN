@@ -21,7 +21,7 @@ const examples = [
   [/FORGE IDE/, /^Создай веб-приложение для списка задач/],
 ]
 
-const viewports = [[320, 568], [375, 667], [390, 844], [440, 956], [667, 375], [1440, 900]]
+const viewports = [[320, 568], [375, 667], [390, 844], [412, 915], [440, 956], [667, 375], [1440, 900]]
 try {
   for (const [width, height] of viewports) {
     const mobile = width < 768
@@ -199,6 +199,37 @@ try {
         await page.reload({ waitUntil: "domcontentloaded" })
         await hero.waitFor()
         assert.ok(await composer.getByRole("button", { name: "Открыть голосовой режим" }).isVisible())
+      }
+      if ([390, 412, 440].includes(width)) {
+        const shortHeight = height - 310
+        for (let cycle = 1; cycle <= 20; cycle++) {
+          await editor.tap()
+          await page.setViewportSize({ width, height: shortHeight })
+          await page.locator('html[data-malik-keyboard="open"]').waitFor({ state: "attached" })
+          await page.waitForFunction(() => {
+            const composer = document.querySelector(".thome-welcome > .thome-composer")?.getBoundingClientRect()
+            const poster = document.querySelector(".thome-mobile-poster")?.getBoundingClientRect()
+            const header = document.querySelector(".titan-topbar")?.getBoundingClientRect()
+            const cards = [...document.querySelectorAll(".thome-mobile-card")].map(el => el.getBoundingClientRect())
+            const bottom = window.visualViewport?.height ?? window.innerHeight
+            return composer && poster && header && header.height > 0 && poster.height > 0 &&
+              poster.top >= header.bottom - 1 && poster.bottom <= composer.top + 1 &&
+              cards.length === 3 && cards.every(c => c.width >= 44 && c.height >= 44 && c.top >= header.bottom - 1 && c.bottom <= composer.top + 1) &&
+              composer.height > 0 && composer.bottom <= bottom && bottom - composer.bottom <= 24
+          }, undefined, { timeout: 5000 })
+          await editor.fill(`Keyboard cycle ${cycle}`)
+          assert.equal(await editor.inputValue(), `Keyboard cycle ${cycle}`)
+          if (output && cycle === 20) await page.screenshot({ path: path.join(output, `Malik-AI-${width}-cycle20-open.png`) })
+          await editor.blur()
+          await page.setViewportSize({ width, height })
+          await page.locator('html[data-malik-keyboard="closed"]').waitFor({ state: "attached" })
+          await page.waitForFunction(({ y, h }) => {
+            const poster = document.querySelector(".thome-mobile-poster")?.getBoundingClientRect()
+            return poster && Math.abs(poster.y - y) < 2 && Math.abs(poster.height - h) < 2
+          }, { y: bounds.poster.y, h: bounds.poster.height }, { timeout: 5000 })
+        }
+        if (output) await page.screenshot({ path: path.join(output, `Malik-AI-${width}-cycle20-restored.png`) })
+        console.log(`PASS ${width}x${height}: 20 keyboard viewport cycles`)
       }
       assert.deepEqual(unexpectedPosts, [], "card taps prepare a draft without sending or starting a render")
       console.log(`PASS ${width}x${height}: mobile layout, touch targets and editable presets`)
