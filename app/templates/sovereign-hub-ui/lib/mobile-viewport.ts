@@ -10,36 +10,7 @@ export function observeMobileViewport(win: Window = window, doc: Document = docu
   let fullHeight = win.innerHeight
   let layoutWidth = win.innerWidth
   let keyboardOpen = false
-  let posterLocked = false
-
-  const unlockPoster = () => {
-    posterLocked = false
-    root.removeAttribute("data-malik-home-poster-locked")
-    root.style.removeProperty("--malik-home-poster-width")
-    root.style.removeProperty("--malik-home-poster-height")
-    root.style.removeProperty("--malik-home-poster-top")
-    root.style.removeProperty("--malik-home-poster-position")
-  }
-
-  const lockPoster = () => {
-    if (posterLocked) return
-    const hero = doc.querySelector?.(".thome-mobile-hero")
-    const poster = hero?.querySelector(".thome-mobile-poster")
-    if (!hero || !poster) return
-    const h = hero.getBoundingClientRect()
-    const p = poster.getBoundingClientRect()
-    // Preserve the normal portrait artwork, not the compact landscape layout.
-    if (h.height <= 225 || p.width <= 0 || p.height <= 0) return
-    root.style.setProperty("--malik-home-poster-width", `${p.width}px`)
-    root.style.setProperty("--malik-home-poster-height", `${p.height}px`)
-    root.style.setProperty("--malik-home-poster-top", `${p.top - h.top}px`)
-    root.style.setProperty("--malik-home-poster-position", "absolute")
-    root.setAttribute("data-malik-home-poster-locked", "true")
-    posterLocked = true
-  }
-
   const clear = () => {
-    unlockPoster()
     root.removeAttribute("data-malik-mobile-viewport")
     root.removeAttribute("data-malik-keyboard")
     root.style.removeProperty("--malik-viewport-height")
@@ -58,7 +29,6 @@ export function observeMobileViewport(win: Window = window, doc: Document = docu
     if (viewport && Math.abs(viewport.scale - 1) > 0.01) return
 
     if (layoutWidth !== win.innerWidth) {
-      unlockPoster()
       layoutWidth = win.innerWidth
       fullHeight = win.innerHeight
       keyboardOpen = false
@@ -68,9 +38,6 @@ export function observeMobileViewport(win: Window = window, doc: Document = docu
     const editing = Boolean(focused?.matches("textarea, input:not([type=button]):not([type=submit]), [contenteditable=true]"))
     fullHeight = Math.max(fullHeight, win.innerHeight, height)
     keyboardOpen = (editing || keyboardOpen) && fullHeight - height > 120
-    const homeEditing = editing && Boolean(focused?.closest?.(".thome-welcome > .thome-composer"))
-    if (homeEditing || (keyboardOpen && posterLocked)) lockPoster()
-    else unlockPoster()
     if (!keyboardOpen && !editing) fullHeight = win.innerHeight
 
     root.setAttribute("data-malik-mobile-viewport", "true")
