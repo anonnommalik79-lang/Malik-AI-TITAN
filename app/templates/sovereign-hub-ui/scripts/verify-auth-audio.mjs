@@ -84,7 +84,11 @@ assert.equal(/AudioContext|createOscillator|webkitAudioContext/.test(source), fa
   "the sign-in screen is silent - add real tests here before adding sound back")
 assert.match(source, /<source src="\/videos\/malik-auth-water-mobile\.mp4" type="video\/mp4" \/>/)
 assert.ok(fs.existsSync(new URL("../public/videos/malik-auth-water-mobile.mp4", import.meta.url)), "the phone video ships with the app")
-assert.match(source, /<video[\s\S]*?autoPlay[\s\S]*?muted[\s\S]*?loop[\s\S]*?playsInline/)
+assert.match(source, /<video[\s\S]*?muted[\s\S]*?loop[\s\S]*?playsInline/)
+assert.match(source, /video\.play\(\)\.catch/)
+assert.match(source, /const WATER_STILL = "\/images\/malik-auth-water-mobile-still\.jpg"/)
+assert.match(source, /<img className="mmr-still" src=\{WATER_STILL\}/)
+assert.match(source, /poster=\{WATER_STILL\}/)
 
 function buttons(node) {
   if (Array.isArray(node)) return node.flatMap(buttons)

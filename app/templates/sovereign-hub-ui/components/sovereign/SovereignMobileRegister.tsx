@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { Mail } from "lucide-react";
+import { Mail, Play } from "lucide-react";
 
 /**
  * Phone sign-in: the Malik AI mark rises from dark water behind the screen;
@@ -9,6 +9,9 @@ import { Mail } from "lucide-react";
  * button opens the existing WorkOS AuthKit flow. Classes are mmr-* so the
  * older sma-* sheets (pure-black, zero-blue, mobile-polish) cannot reach it.
  */
+
+const WATER_STILL = "/images/malik-auth-water-mobile-still.jpg";
+const VIDEO_REVEAL_TIME = 2; // The original clip fades in from black over its first two seconds.
 
 function AppleIcon() {
   return (
@@ -43,7 +46,19 @@ function MalikMark() {
 
 export function SovereignMobileRegister() {
   const [navigating, setNavigating] = useState(false);
+  const [showVideo, setShowVideo] = useState(false);
+  const [autoplayBlocked, setAutoplayBlocked] = useState(false);
   const videoRef = useRef<HTMLVideoElement>(null);
+
+  const playVideo = useCallback(() => {
+    const video = videoRef.current;
+    if (!video) return;
+    setAutoplayBlocked(false);
+    video.muted = true;
+    void video.play().catch((error: DOMException) => {
+      if (error.name === "NotAllowedError") setAutoplayBlocked(true);
+    });
+  }, []);
 
   useEffect(() => {
     // Safari can restore this exact page from its back/forward cache.
@@ -53,18 +68,29 @@ export function SovereignMobileRegister() {
   }, []);
 
   useEffect(() => {
-    // Reduced motion: the still frame with the mark already risen, no playback.
     const video = videoRef.current;
     if (!video || typeof window.matchMedia !== "function") return;
-    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const desktop = window.matchMedia("(min-width: 981px)");
     const apply = () => {
-      if (query.matches) video.pause();
-      else void video.play()?.catch?.(() => { /* autoplay refused: the poster stays */ });
+      if (reduceMotion.matches || desktop.matches) {
+        video.pause();
+        setShowVideo(false);
+        setAutoplayBlocked(false);
+      } else {
+        playVideo();
+      }
     };
     apply();
-    query.addEventListener?.("change", apply);
-    return () => query.removeEventListener?.("change", apply);
-  }, []);
+    reduceMotion.addEventListener("change", apply);
+    desktop.addEventListener("change", apply);
+    window.addEventListener("pageshow", apply);
+    return () => {
+      reduceMotion.removeEventListener("change", apply);
+      desktop.removeEventListener("change", apply);
+      window.removeEventListener("pageshow", apply);
+    };
+  }, [playVideo]);
 
   const go = useCallback((path: string) => {
     if (navigating) return;
@@ -73,22 +99,25 @@ export function SovereignMobileRegister() {
   }, [navigating]);
 
   return (
-    <main className="mmr-root" data-preserve-brand-color="true" aria-label="Вход в Malik AI">
+    <main className="mmr-root" data-preserve-brand-color="true" data-video-visible={showVideo} aria-label="Вход в Malik AI">
       <video
         ref={videoRef}
         className="mmr-video"
-        autoPlay
         muted
         loop
         playsInline
-        preload="auto"
-        poster="/images/malik-auth-water-mobile-poster.jpg"
+        preload="metadata"
+        poster={WATER_STILL}
         aria-hidden="true"
         tabIndex={-1}
         disablePictureInPicture
+        onTimeUpdate={({ currentTarget: video }) => setShowVideo(!video.paused && video.currentTime >= VIDEO_REVEAL_TIME)}
+        onPause={() => setShowVideo(false)}
+        onError={() => setShowVideo(false)}
       >
         <source src="/videos/malik-auth-water-mobile.mp4" type="video/mp4" />
       </video>
+      <img className="mmr-still" src={WATER_STILL} fetchPriority="high" alt="" />
       <div className="mmr-shade" aria-hidden="true" />
 
       {/* A div, not <header>: the global phone sheets paint every header as a 54px top bar. */}
@@ -96,6 +125,14 @@ export function SovereignMobileRegister() {
         <MalikMark />
         <span>MALIK AI</span>
       </div>
+
+      {autoplayBlocked && (
+        <div className="mmr-play-slot">
+          <button className="mmr-play" type="button" onClick={playVideo} aria-label="Воспроизвести видео">
+            <Play aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       <section className="mmr-panel" aria-labelledby="mmr-title" aria-busy={navigating}>
         <h1 id="mmr-title">Добро пожаловать</h1>
@@ -143,7 +180,7 @@ const styles = `
   -webkit-font-smoothing: antialiased;
 }
 .mmr-root *, .mmr-root *::before, .mmr-root *::after { box-sizing: border-box; }
-.mmr-root .mmr-video {
+.mmr-root :is(.mmr-video, .mmr-still) {
   position: absolute;
   /* Lifted a little: the water meets black above the greeting, as on the design. */
   top: -7%;
@@ -154,6 +191,8 @@ const styles = `
   object-position: 50% 42%;
   pointer-events: none;
 }
+.mmr-root .mmr-still { opacity: 1; }
+.mmr-root[data-video-visible="true"] .mmr-still { opacity: 0; transition: opacity .24s ease; }
 .mmr-root .mmr-shade {
   position: absolute;
   inset: 0;
@@ -172,6 +211,28 @@ const styles = `
 }
 .mmr-root .mmr-brand svg { width: 28px; height: auto; }
 .mmr-root .mmr-brand span { font-size: 15px; font-weight: 600; letter-spacing: .24em; }
+
+.mmr-root .mmr-play-slot {
+  position: relative;
+  z-index: 2;
+  flex: 1 1 0;
+  min-height: 0;
+  display: grid;
+  place-items: end center;
+  padding-bottom: 12px;
+}
+.mmr-root .mmr-play {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid #575757;
+  border-radius: 50%;
+  background: #111;
+  color: #fff;
+  cursor: pointer;
+}
+.mmr-root .mmr-play svg { width: 18px; height: 18px; }
 
 .mmr-root .mmr-panel {
   position: relative;
@@ -213,7 +274,7 @@ const styles = `
 .mmr-root .mmr-button:active:not(:disabled) { transform: scale(.985); }
 .mmr-root .mmr-button:not(.is-primary):active:not(:disabled) { background: #161618; border-color: #48484c; }
 .mmr-root .mmr-button:disabled { opacity: .7; }
-.mmr-root .mmr-button:focus-visible, .mmr-root .mmr-guest:focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
+.mmr-root :is(.mmr-button, .mmr-guest, .mmr-play):focus-visible { outline: 2px solid #fff; outline-offset: 3px; }
 .mmr-root .mmr-icon {
   position: absolute;
   left: 20px;
@@ -248,8 +309,8 @@ const styles = `
   .mmr-root .mmr-button { height: 46px; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .mmr-root .mmr-video { display: none; }
-  .mmr-root { background: #000 url("/images/malik-auth-water-mobile-still.jpg") 50% 42% / cover no-repeat; }
+  .mmr-root :is(.mmr-video, .mmr-play-slot) { display: none; }
+  .mmr-root[data-video-visible="true"] .mmr-still { opacity: 1; transition: none; }
   .mmr-root .mmr-button { transition: none; }
 }
 `;
