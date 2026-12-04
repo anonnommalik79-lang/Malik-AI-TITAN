@@ -1,8 +1,7 @@
 // Runs the existing memory module with a browser-storage fixture. No auth
 // bypass, cloud writes, model calls, or claim of production account validation.
 import assert from "node:assert/strict"
-import fs from "node:fs"
-import ts from "typescript"
+import { workTestLoader } from "./work-test-loader.mjs"
 
 const data = new Map()
 const legacy = [{ id: "old-private", text: "Legacy private preference", createdAt: "2026-10-01", updatedAt: "2026-10-01" }]
@@ -14,22 +13,29 @@ browser.localStorage = { getItem: key => data.get(key) ?? null, setItem: (key, v
 globalThis.window = browser
 globalThis.CustomEvent = FixtureCustomEvent
 try {
-  const js = ts.transpileModule(fs.readFileSync("lib/malik-context.ts", "utf8"), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-  }).outputText
-  const mod = { exports: {} }
-  new Function("require", "module", "exports", js)(name => {
-    if (name === "react") return {}
-    if (name.endsWith("plugin-registry")) return { getMalikPlugin: () => null }
-    throw new Error(`Unexpected dependency ${name}`)
-  }, mod, mod.exports)
-  const memory = mod.exports
+  const memory = workTestLoader({
+    react: {},
+    "@/components/sovereign/features/plugin-registry": { getMalikPlugin: () => null },
+  })("lib/malik-context.ts")
   assert.deepEqual(memory.readMalikMemories(), [], "legacy ownerless memory must never be read before the account is known")
   assert.equal(memory.addMalikMemory("Not yet scoped"), null, "do not acknowledge a save without account scope")
   memory.setMalikMemoryAccountScope("account-a")
   const alice = memory.addMalikMemory("Alice's private project")
   assert.ok(alice)
   assert.equal(memory.readMalikMemories()[0].text, "Alice's private project")
+  const chatOnly = "только для этого диалога: проект называется «Берёза-27»"
+  assert.equal(memory.addMalikMemory(chatOnly), null, "chat-only text may never be written to global memory")
+  assert.equal(memory.updateMalikMemory(alice.id, chatOnly), false)
+  const scopedEntry = [...data].find(([, value]) => value.includes(alice.id))
+  assert.ok(scopedEntry)
+  const [scopedKey, rawScoped] = scopedEntry
+  const incorrectLegacyRecord = { ...alice, id: "legacy-chat-only", text: chatOnly }
+  const incoming = JSON.stringify([incorrectLegacyRecord, ...JSON.parse(rawScoped)])
+  data.set(scopedKey, incoming)
+  assert.match(memory.buildMalikMemoryContext(), /Alice's private project/)
+  assert.doesNotMatch(memory.buildMalikMemoryContext(), /Берёза-27/)
+  assert.equal(data.get(scopedKey), incoming, "prevent re-injection without deleting or modifying old records")
+  data.set(scopedKey, rawScoped)
   memory.setMalikMemoryAccountScope("account-b")
   assert.deepEqual(memory.readMalikMemories(), [], "second account cannot see first account's memories")
   assert.equal(memory.updateMalikMemory(alice.id, "Changed by Bob"), false)
