@@ -36,6 +36,8 @@ jobs:
       - run: npm install --no-save --legacy-peer-deps playwright@1.55.0
       - run: npx playwright install --with-deps ${{ matrix.engine }}
       - name: Start local dashboard
+        env:
+          WORKOS_COOKIE_PASSWORD: 'titan-local-browser-fixture-cookie-password-only'
         run: |
           npm run dev > /tmp/titan-next.log 2>&1 &
           for i in {1..90}; do
