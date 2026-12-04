@@ -44,6 +44,7 @@ export function observeMobileViewport(win: Window = window, doc: Document = docu
     root.removeAttribute("data-malik-keyboard")
     root.style.removeProperty("--malik-viewport-height")
     root.style.removeProperty("--malik-viewport-top")
+    root.style.removeProperty("--malik-viewport-page-top")
   }
 
   const update = () => {
@@ -76,6 +77,10 @@ export function observeMobileViewport(win: Window = window, doc: Document = docu
     root.setAttribute("data-malik-keyboard", keyboardOpen ? "open" : "closed")
     root.style.setProperty("--malik-viewport-height", `${height}px`)
     root.style.setProperty("--malik-viewport-top", `${Math.max(0, viewport?.offsetTop || 0)}px`)
+    // iOS may scroll the document itself while visualViewport.offsetTop stays
+    // zero. An absolute home shell needs document coordinates, not just offsetTop.
+    const pageTop = viewport?.pageTop ?? ((win.scrollY || 0) + (viewport?.offsetTop || 0))
+    root.style.setProperty("--malik-viewport-page-top", `${Math.max(0, pageTop)}px`)
   }
   const schedule = () => {
     if (!frame) frame = win.requestAnimationFrame(update)
@@ -85,6 +90,7 @@ export function observeMobileViewport(win: Window = window, doc: Document = docu
   viewport?.addEventListener("resize", schedule)
   viewport?.addEventListener("scroll", schedule)
   win.addEventListener("resize", schedule)
+  win.addEventListener("scroll", schedule, { passive: true })
   win.addEventListener("pageshow", schedule)
   doc.addEventListener("focusin", schedule)
   doc.addEventListener("focusout", schedule)
@@ -95,6 +101,7 @@ export function observeMobileViewport(win: Window = window, doc: Document = docu
     viewport?.removeEventListener("resize", schedule)
     viewport?.removeEventListener("scroll", schedule)
     win.removeEventListener("resize", schedule)
+    win.removeEventListener("scroll", schedule)
     win.removeEventListener("pageshow", schedule)
     doc.removeEventListener("focusin", schedule)
     doc.removeEventListener("focusout", schedule)
