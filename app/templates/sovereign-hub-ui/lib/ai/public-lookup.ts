@@ -35,6 +35,13 @@ export function publicLookupRequest(prompt: string): PublicLookup | undefined {
   if (chatOrFormat.test(term) || personalOrAction.test(term) || otherQuestion.test(term) || !word && specializedTopic.test(term) || /^(?:себя|себе|you|yourself|myself|мен|сен)$/iu.test(term)) return
   if (!word && /(?:^|\s)(?:жив[аы]?|қайтыс\s+болды|тірі|passed\s+away|still\s+alive)$/iu.test(term)) return
   if (!person && !word && /^(?:проверь|перефразируй|повтори|уточни|посмотри|помоги|оцени|расскажи|поболтаем|review|check|help|tell|try)(?:\s|$)/iu.test(term)) return
+  // Keep explicit lookup shapes and title-cased names such as Research Triangle Park.
+  const englishTask = /^(?:research|analy[sz]e|summari[sz]e)\s+(\p{L})/iu.exec(term)
+  if (!person && !word && !topic && !handle && (
+    englishTask && /^\p{Ll}$/u.test(englishTask[1]) ||
+    /^(?:исследуй|проанализируй|суммируй)\s/iu.test(term) ||
+    /\s(?:талда|зертте|қорытындыла)$/iu.test(term)
+  )) return
   // Bare request placeholders (including after "look up") are not named entities.
   if (!person && !word && !topic && /^(?:факт(?:ы)?|информаци[яю]|facts?|information|ақпарат)$/iu.test(term)) return
   if (!person && !word && !topic && !handle && (term.split(" ").length > 3 || /\b(?:is|are|was|were|am)\b/iu.test(term))) return

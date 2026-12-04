@@ -1575,12 +1575,14 @@ function liveSseResponse(
       }).catch((error) => {
         stopHeartbeat()
         if (workReceipt) failedWorkRefund = refundWorkQuota(entitlement.userId, workReceipt).catch((reason) => console.error("[MALIK_WORK_QUOTA_REFUND]", reason))
-        const payload = error instanceof FlashBrowserError ? { error: error.code, message: error.message }
+        const missingPdf = error instanceof Error && "code" in error && error.code === "PDF_ATTACHMENT_MISSING"
+        const payload = error instanceof FlashBrowserError || missingPdf ? { error: error.code, message: error.message }
           : error instanceof SkillError ? { error: error.code, message: error.code } : malikModelErrorPayload(error)
         activity.finish(responseCall, undefined, "failed", payload.message || payload.error)
         send("error", {
           type: "error",
           ...(error instanceof SkillError ? { code: error.code, retryable: error.retryable } : {}),
+          ...(missingPdf ? { code: error.code, retryable: false } : {}),
           ...(error instanceof FlashBrowserError ? { code: error.code, retryable: error.status >= 500 || error.status === 429 } : {}),
           message: payload.message || payload.error || "Malik AI temporarily unavailable.",
           execution: activity.settle("failed"),
@@ -1832,6 +1834,7 @@ async function handlePOST(request: Request, json = false) {
     if (error instanceof SkillError) return Response.json({ ok: false, error: error.code, retryable: error.retryable }, { status: error.status, headers: { "cache-control": "private, no-store" } })
     if (error instanceof WorkQuotaError) return Response.json({ ok: false, error: error.code, message: error.message }, { status: error.status, headers: { "cache-control": "private, no-store" } })
     if (error instanceof FlashBrowserError) return Response.json({ ok: false, error: error.code, message: error.message, retryable: error.status >= 500 || error.status === 429 }, { status: error.status, headers: { "cache-control": "private, no-store" } })
+    if (error instanceof Error && "code" in error && error.code === "PDF_ATTACHMENT_MISSING") return Response.json({ ok: false, error: error.code, message: error.message, retryable: false }, { status: 400, headers: { "cache-control": "private, no-store" } })
     const payload = malikModelErrorPayload(error)
     const status = error instanceof MalikModelRouteError ? error.status : 503
     return Response.json(payload, {

@@ -35,3 +35,11 @@ browser rendering and deployment each need their own evidence.
 First OMEGA runtime batch: PR #227 merged to main as `9ea3c9d58b0ff228e3aa291db228d8fb95d98316` after six pull-request checks. No Render deployment.
 
 Original Flash photo intake: PR #228 landed as `ad954432f972b686a305fe7ccc2013e41321bf4f`, seven pull-request checks, no Render deployment.
+
+Long text attachment excerpts: PR #229 landed as `8d3b80eb54ce852236149f8f1134720b7764030d` after seven pull-request workflows. No Render deployment was started.
+
+Release candidate: integrates XLSX cell addresses (#230), DOCX table structure
+(#231), PPTX presentation order (#232), strict PDF attachment availability
+(#233), and multilingual short research intent routing (#234). All five source
+changes are tested together as one release unit. Target: the existing Render
+service on the main branch. A green CI build alone is not a live release.

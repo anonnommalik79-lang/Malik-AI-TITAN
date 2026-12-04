@@ -36,9 +36,9 @@
     "20": "BLOCKED"
   },
   "nextActions": [
-    "Verify CI and guarded merge for the long text attachment excerpt candidate.",
-    "Audit file formats. Review deterministic DOCX/XLSX/PDF extraction with real fixture files; document missing OCR without claiming support.",
-    "Keep production gates blocked until an isolated Flash/MAX test identity and deployment are permitted."
+    "Verify the combined Office, PDF and intent release candidate on its exact GitHub revision before merging.",
+    "Deploy the verified main revision to Render and check the public health endpoint.",
+    "Keep live Flash/MAX and scanned-document OCR separate from offline workflow evidence."
   ],
   "publication": {
     "mergeVerified": true,
@@ -69,7 +69,8 @@
     "textExcerptUnit": {
       "passed": 28,
       "total": 28
-    }
+    },
+    "docxExtraction": "Actual offline attachment route: tabular regression reproduced, verified with ordinary DOCX fixtures"
   },
   "integratedBatches": [
     {
@@ -81,6 +82,18 @@
       "pr": 228,
       "commit": "ad954432f972b686a305fe7ccc2013e41321bf4f",
       "prChecksPassed": 7
+    },
+    {
+      "pr": 229,
+      "commit": "8d3b80eb54ce852236149f8f1134720b7764030d",
+      "prChecksPassed": 7
     }
+  ],
+  "releaseCandidateSourcePRs": [
+    230,
+    231,
+    232,
+    233,
+    234
   ]
 }
