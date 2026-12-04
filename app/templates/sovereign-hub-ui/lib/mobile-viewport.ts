@@ -33,7 +33,11 @@ export function observeMobileViewport(win: Window = window, doc: Document = docu
       fullHeight = win.innerHeight
       keyboardOpen = false
     }
-    const height = Math.round(viewport?.height || win.innerHeight)
+    // WebKit may emit a zero/non-finite visual height during an OSK transition.
+    // Preserve the last valid geometry instead of briefly expanding or collapsing.
+    const measuredHeight = viewport ? viewport.height : win.innerHeight
+    if (!Number.isFinite(measuredHeight) || measuredHeight < 1) return
+    const height = Math.round(measuredHeight)
     const focused = doc.activeElement
     const editing = Boolean(focused?.matches("textarea, input:not([type=button]):not([type=submit]), [contenteditable=true]"))
     fullHeight = Math.max(fullHeight, win.innerHeight, height)

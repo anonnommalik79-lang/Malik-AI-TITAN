@@ -1,0 +1,47 @@
+name: Mobile home viewport browser acceptance
+on:
+  pull_request:
+    paths:
+      - "app/templates/sovereign-hub-ui/lib/mobile-viewport.ts"
+      - "app/templates/sovereign-hub-ui/app/malik-cosmos-home.css"
+      - "app/templates/sovereign-hub-ui/scripts/verify-mobile-viewport*"
+      - ".github/workflows/mobile-home-viewport-acceptance.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app/templates/sovereign-hub-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/templates/sovereign-hub-ui/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: node scripts/verify-mobile-viewport.mjs
+      - run: npm i --no-save --package-lock=false --legacy-peer-deps playwright@1.55.0
+      - run: npx playwright install --with-deps webkit chromium
+      - name: Start local app
+        env:
+          GITHUB_ACTIONS: "true"
+        run: |
+          npm run dev > /tmp/malik-viewport.log 2>&1 &
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:3000/guest >/dev/null; then exit 0; fi
+            sleep 2
+          done
+          cat /tmp/malik-viewport.log
+          exit 1
+      - run: node scripts/verify-mobile-viewport-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-home-viewport-evidence
+          path: app/templates/sovereign-hub-ui/mobile-viewport-evidence/
+          if-no-files-found: warn
