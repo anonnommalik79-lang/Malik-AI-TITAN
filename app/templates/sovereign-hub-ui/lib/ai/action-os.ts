@@ -1,3 +1,5 @@
+import { isChatOnlyMemoryText } from "./chat-only-memory"
+
 export type MalikActionKind =
   | "analyze"
   | "research"
@@ -327,7 +329,8 @@ export function detectMalikMemoryIntent(promptValue: string): MalikMemoryIntent 
   if (/^(?:\/memory|что ты (?:обо мне )?помнишь|покажи память|show memory)\s*$/iu.test(prompt)) return { kind: "list" }
   if (/^(?:\/forget(?:\s+all)?|забудь всё|очисти память|clear memory)\s*$/iu.test(prompt)) return { kind: "clear" }
   const save = prompt.match(/^(?:\/remember|запомни|помни|есте сақта|remember)\s*:?[\s]+(.+)$/iu)
-  const text = save?.[1]?.replace(/\s+/g, " ").trim().slice(0, 600) || ""
+  if (!save?.[1] || isChatOnlyMemoryText(save[1])) return null
+  const text = save[1].replace(/\s+/g, " ").trim().slice(0, 600)
   return text ? { kind: "save", text } : null
 }
 
