@@ -275,10 +275,15 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
   }
 
   html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-poster {
-    position: relative;
+    /* Lock the already-rendered poster while editing; the hero clips it as
+       the composer rises. Never scale the artwork to the keyboard height. */
+    position: var(--malik-home-poster-position, relative);
+    top: var(--malik-home-poster-top, auto);
     isolation: isolate;
+    justify-self: center;
     width: min(calc(100% - 24px), 448px);
-    width: min(calc(100% - 24px), 448px, calc((100cqh - 12px) * .678503));
+    width: var(--malik-home-poster-width, min(calc(100% - 24px), 448px, calc((100cqh - 12px) * .678503)));
+    height: var(--malik-home-poster-height, auto);
     aspect-ratio: 707 / 1042;
     transition: none !important;
   }
@@ -416,26 +421,26 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
 
   /* In a short viewport, use readable shortcuts below the cropped artwork. */
   @container malik-home (max-height: 225px) {
-    html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-poster {
+    html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root:not(html[data-malik-home-poster-locked] #malik-root) .thome-mobile-poster {
       width: min(calc(100% - 28px), 448px);
       height: 100%;
       aspect-ratio: auto;
     }
 
-    html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-poster::before {
+    html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root:not(html[data-malik-home-poster-locked] #malik-root) .thome-mobile-poster::before {
       bottom: 49px;
       background-position: center 27%;
       background-size: cover;
     }
 
-    html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-cards {
+    html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root:not(html[data-malik-home-poster-locked] #malik-root) .thome-mobile-cards {
       inset: auto 0 4px;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px;
       height: 44px;
     }
 
-    html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card {
+    html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root:not(html[data-malik-home-poster-locked] #malik-root) .thome-mobile-card {
       padding: 0 4px;
       border: 1px solid #ffffff36;
       border-radius: 12px;
@@ -445,7 +450,7 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
       font-weight: 600;
     }
 
-    html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card > span { visibility: visible; }
+    html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root:not(html[data-malik-home-poster-locked] #malik-root) .thome-mobile-card > span { visibility: visible; }
   }
 }
 
