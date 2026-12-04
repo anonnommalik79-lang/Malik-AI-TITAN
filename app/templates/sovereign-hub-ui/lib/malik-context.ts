@@ -1,6 +1,7 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import { isChatOnlyMemoryText } from "@/lib/ai/chat-only-memory"
 import { getMalikPlugin } from "@/components/sovereign/features/plugin-registry"
 
 /**
@@ -153,6 +154,7 @@ function writeMalikMemories(items: MalikMemoryItem[]) {
 }
 
 export function addMalikMemory(text: string): MalikMemoryItem | null {
+  if (isChatOnlyMemoryText(text)) return null
   const clean = normaliseMemoryText(text)
   if (!clean) return null
   const now = new Date().toISOString()
@@ -161,6 +163,7 @@ export function addMalikMemory(text: string): MalikMemoryItem | null {
 }
 
 export function updateMalikMemory(id: string, text: string): boolean {
+  if (isChatOnlyMemoryText(text)) return false
   const clean = normaliseMemoryText(text)
   if (!clean) return false
   const items = readMalikMemories()
@@ -183,7 +186,8 @@ export function clearMalikMemories(): void {
 
 export function buildMalikMemoryContext(): string {
   if (!readContextEnabled()) return ""
-  const items = readMalikMemories()
+  // Older builds could save chat-only phrases. Do not inject them into other chats.
+  const items = readMalikMemories().filter((item) => !isChatOnlyMemoryText(item.text))
   if (!items.length) return ""
   const lines = items.map((item) => `- ${item.text}`)
   return [
