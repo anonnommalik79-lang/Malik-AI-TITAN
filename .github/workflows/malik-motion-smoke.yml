@@ -46,7 +46,12 @@ jobs:
       - name: Verify narration routing
         working-directory: app/templates/sovereign-hub-ui
         run: node --experimental-strip-types --no-warnings --import ./scripts/ts-resolve.mjs scripts/verify-motion-voice.mjs
-      - run: sudo apt-get update
+      - name: Install FFmpeg and FFprobe for end-to-end verification
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          command -v ffmpeg
+          command -v ffprobe
       - name: Install production-compatible Skia runtime
         working-directory: app/templates/sovereign-hub-ui
         env:
