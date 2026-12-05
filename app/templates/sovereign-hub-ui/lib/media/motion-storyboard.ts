@@ -322,7 +322,7 @@ async function planMotion(prompt: string, duration: number, userId: string, plan
           return checked
         }
         let checked = inspect(result)
-        if (!checked.program && repairs < 1 && !attempt.aborted && !winner && result.success && typeof result.output === "string" && result.output.trim()) {
+        if (!checked.program && repairs < 1 && !attempt.aborted && !winner && result.success && typeof result.output === "string" && result.output.includes("{")) {
           repairs++
           console.warn("[Malik Motion] planner repair", { trace, provider: provider.id, reason: checked.reason, attempts: repairs })
           const correction = query + "\nPrevious plan rejected: " + checked.reason + ". Return a complete corrected JSON program. Preserve the original subject, aspect, audio and shot requirements."
