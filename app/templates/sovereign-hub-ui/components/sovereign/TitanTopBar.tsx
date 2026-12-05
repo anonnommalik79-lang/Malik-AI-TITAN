@@ -239,7 +239,7 @@ html body:has(#malik-root) #malik-root .malik-dashboard-shell .titan-topbar[data
         <button type="button" className={cn("titan-home-nav-extra", activeView === "photo-generation" && "is-active")} aria-pressed={activeView === "photo-generation"} onClick={() => goView("photo-generation")}><Zap size={15} aria-hidden="true"/>Студия</button>
         <button type="button" className={cn("titan-home-nav-extra", activeView === "command-center" && "is-active")} aria-pressed={activeView === "command-center"} onClick={() => goView("command-center")}><Layers size={15} aria-hidden="true"/>Агенты</button>
         {/* Wide screens: five tabs on every page - Чат, Работа, Студия, Агенты, Инструменты (Проекты, Плагины). */}
-        <div ref={toolsRef} className="titan-home-nav-extra titan-tools">
+        <div ref={toolsRef} className={cn("titan-home-nav-extra titan-tools", (activeTab === "projects" || activeTab === "features") && "is-active")}>
           <button type="button" className="titan-tools-trigger" aria-haspopup="menu" aria-expanded={toolsOpen} onClick={() => setToolsOpen((open) => !open)}>
             <Sparkles size={15} aria-hidden="true" />Инструменты<ChevronDown size={15} aria-hidden="true" className={cn("titan-tools-chevron", toolsOpen && "is-open")} />
           </button>
