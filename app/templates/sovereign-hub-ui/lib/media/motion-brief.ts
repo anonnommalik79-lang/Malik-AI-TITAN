@@ -13,6 +13,7 @@ export type MotionBrief = {
   titles: boolean
   music: boolean
   scoreRequested: boolean
+  realism?: true
   narration?: MotionNarration
 }
 
@@ -45,6 +46,8 @@ export function motionBrief(prompt: string, aspect?: MotionAspect): MotionBrief 
   const titles = !noText.test(prompt)
   const music = !quiet && !noMusic.test(prompt)
   const brief: MotionBrief = { aspect: aspect ?? motionAspect(prompt), titles, music, scoreRequested: music && requestsScore.test(prompt) }
+  if (/(?:фотореал\p{L}*|реалистич\p{L}*|photorealis\p{L}*|photo-real\p{L}*|realistic CGI|шынайы\s+(?:көрініс|бейне))/iu.test(prompt)
+    && !/(?:без\s+фотореализма|without\s+photorealism)/iu.test(prompt)) brief.realism = true
   if (quiet || noNarration.test(prompt) || !narrationWords.test(prompt)) return brief
   const voice = /(?:женск\p{L}*\s+(?:голос|диктор)|диктор[- ]женщин\p{L}*|\bfemale\b|әйел\s+дауысы)/iu.test(prompt) ? "female"
     : /(?:мужск\p{L}*\s+(?:голос|диктор)|диктор[- ]мужчин\p{L}*|\bmale\b|ер\s+адамның\s+дауысы)/iu.test(prompt) ? "male" : "auto"

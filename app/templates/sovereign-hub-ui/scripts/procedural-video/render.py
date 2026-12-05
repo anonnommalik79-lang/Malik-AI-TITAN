@@ -16,6 +16,7 @@ from motion_fx import EFFECTS, ton_frame
 from motion_timeline import draw_in_caption, draw_short_headline, motion_path, timeline_frames
 from motion_shots import SHOTS
 from motion_audio import STYLES, mix_track, write_captions
+from motion_world import FRAMINGS, LIGHTS, MATERIALS, WORLDS, dial, draw_world, material_paint
 
 W,H=720,1280
 # Free Render has 0.15 vCPU; budget the number and size of drawn frames.
@@ -152,8 +153,11 @@ def scale_around(c, zoom, x, y):
     c.translate(-x, -y)
 
 
-def storyboard(c, scene, u, t, seed, art_only, W, H):
-    c.clear(rgb(scene["background"]))
+def storyboard(c, scene, u, t, seed, art_only, W, H, pixels):
+    if scene.get("world"):
+        draw_world(c, scene["world"], W, H, pixels, u, seed)
+    else:
+        c.clear(rgb(scene["background"]))
     ease = u * u * (3 - 2 * u)
     camera = scene.get("camera")
     if camera:
@@ -187,15 +191,33 @@ def storyboard(c, scene, u, t, seed, art_only, W, H):
         c.translate(x, y)
         c.rotate(obj.get("rotation", 0) + obj.get("spin", 0) * u)
         typ = obj["type"]
+        material = obj.get("material")
+        shaded = material_paint(material, col, alpha, w, h) if material and typ in ("circle", "ellipse", "rect", "polygon") else None
         if typ == "text" and art_only:
             c.restore()
             continue
         if typ == "circle":
-            disc(c, 0, 0, w / 2, col, alpha)
+            if shaded:
+                c.drawCircle(0, 0, w / 2, shaded)
+            else:
+                disc(c, 0, 0, w / 2, col, alpha)
         elif typ == "ellipse":
-            ellipse(c, 0, 0, w / 2, h / 2, col, alpha)
+            if shaded:
+                c.drawOval(skia.Rect.MakeLTRB(-w / 2, -h / 2, w / 2, h / 2), shaded)
+            else:
+                ellipse(c, 0, 0, w / 2, h / 2, col, alpha)
         elif typ == "rect":
-            rect(c, -w / 2, -h / 2, w, h, col, alpha)
+            if shaded:
+                radius = min(w, h) * .12
+                c.drawRoundRect(skia.Rect.MakeXYWH(-w / 2, -h / 2, w, h), radius, radius, shaded)
+            else:
+                rect(c, -w / 2, -h / 2, w, h, col, alpha)
+        elif typ == "dial":
+            dial(c, w, h, col, alpha, u)
+        elif typ == "shadow":
+            shade = paint(col, alpha)
+            shade.setMaskFilter(skia.MaskFilter.MakeBlur(skia.BlurStyle.kNormal_BlurStyle, max(1, min(w, h) * .18)))
+            c.drawOval(skia.Rect.MakeLTRB(-w / 2, -h / 2, w / 2, h / 2), shade)
         elif typ == "ring":
             ellipse(c, 0, 0, w / 2, h / 2, col, alpha, max(2, min(12, w * .035)))
         elif typ == "line":
@@ -222,7 +244,7 @@ def storyboard(c, scene, u, t, seed, art_only, W, H):
                 (path.moveTo if i == 0 else path.lineTo)((px - .5) * w, (py - .5) * h)
             if typ == "polygon":
                 path.close()
-                c.drawPath(path, paint(col, alpha))
+                c.drawPath(path, shaded or paint(col, alpha))
             else:
                 p = paint(col, alpha, max(2, min(8, h * .06)))
                 p.setStrokeJoin(skia.Paint.kRound_Join)
@@ -263,7 +285,7 @@ def draw_scene(surface, scene, idx, t, u, art_only=False):
         width, height = surface.width() / scale, surface.height() / scale
         c.scale(scale, scale)
         c.save()
-        storyboard(c, scene, u, t, idx + 11, art_only, width, height)
+        storyboard(c, scene, u, t, idx + 11, art_only, width, height, max(surface.width(), surface.height()))
         c.restore()
         if not art_only and scene.get("headline"):
             draw_short_headline(c, scene["headline"], width, height)
@@ -313,7 +335,7 @@ def event(stage, **fields):
     print(json.dumps({"stage": stage, **fields}), flush=True)
 
 
-def inspect_frames(surface, scenes, times, preview):
+def inspect_frames(surface, scenes, times, preview, realism=False, inspection_dir=None):
     event("executing")
     previous_art = []
     assessed_duration = 0.0
@@ -322,13 +344,24 @@ def inspect_frames(surface, scenes, times, preview):
     for idx, scene in enumerate(scenes):
         start, stop = times[idx:idx + 2]
         try:
-            samples = [frame(surface, scene, idx, start + (stop - start) * u, u, art_only=True)[::4, ::4, :3].copy()
-                       for u in (.2, .5, .8)]
+            samples = []
+            positions = (.12, .50, .88) if realism or inspection_dir is not None else (.20, .50, .80)
+            for n, u in enumerate(positions, 1):
+                samples.append(frame(surface, scene, idx, start + (stop - start) * u, u, art_only=True)[::4, ::4, :3].copy())
+                if inspection_dir is not None:
+                    surface.makeImageSnapshot().save(str(inspection_dir / f"shot-{idx + 1:02d}-{n}.png"), skia.kPNG)
         except (ValueError, KeyError, TypeError, RuntimeError) as error:
             raise ValueError(f"MOTION_SCENE: shot {idx + 1}: {error}") from error
         meaningful = any(np.any(sample.std(axis=(0, 1)) > 2.5) for sample in samples)
         if not meaningful:
             raise ValueError(f"MOTION_SCENE: shot {idx + 1} is visually blank")
+        if realism:
+            midpoint = samples[1].astype(np.float32).mean(axis=2)
+            contrast = np.percentile(midpoint, 92) - np.percentile(midpoint, 12)
+            gradients = np.abs(np.diff(midpoint, axis=0))
+            texture = np.count_nonzero(gradients > 3.0) / gradients.size
+            if contrast < 13 or texture < .030:
+                raise ValueError(f"MOTION_SCENE: shot {idx + 1}: insufficient textured detail or lighting contrast; reframe and light the scene")
         if scene["kind"] == "storyboard" or scene.get("shot") is not None:
             # Sample real artwork with titles removed. Compare every prior shot,
             # including non-adjacent repeats; never accept a text-only change.
@@ -355,7 +388,7 @@ def inspect_frames(surface, scenes, times, preview):
     event("preview")
 
 
-def verify_mp4(ffmpeg, path, expected_frames, width, height, fps, times, expect_audio=True):
+def verify_mp4(ffmpeg, path, expected_frames, width, height, fps, times, expect_audio=True, realism=False):
     # Decode every frame at a reduced inspection size, not just sampled
     # previews or the MP4 stream header. Audio must decode too.
     sample_width, sample_height = 48, 80
@@ -385,6 +418,12 @@ def verify_mp4(ffmpeg, path, expected_frames, width, height, fps, times, expect_
     changed = np.count_nonzero(np.any(pixels[1:] != pixels[:-1], axis=1))
     if changed < max(3, expected_frames * .10):
         raise ValueError("MOTION_SCENE: shot 1: encoded artwork is effectively frozen")
+    if realism:
+        jumps = np.diff(level)
+        spikes = np.flatnonzero((jumps[:-1] * jumps[1:] < 0) & (np.minimum(np.abs(jumps[:-1]), np.abs(jumps[1:])) > 22))
+        if spikes.size:
+            shot = min(len(times) - 1, int(np.searchsorted(times, (int(spikes[0]) + 1) / fps, side="right")))
+            raise ValueError(f"MOTION_SCENE: shot {shot}: isolated encoded brightness spike")
 
 
 def aspect_size(aspect, long_edge):
@@ -409,13 +448,22 @@ def main():
     if not 100_000 <= max_bytes <= 64_000_000 or studio and max_bytes < STUDIO_MIN_BYTES:
         raise ValueError("Export exceeds the delivery budget")
     narration = spec.get("narration")
+    realism = spec.get("realism") is True
     captions = (narration or {}).get("captions", "none")
     has_captions = captions != "none" and spec.get("titles", True)
-    for scene in scenes:
+    for index, scene in enumerate(scenes, 1):
         if scene["kind"] not in {"blackhole", "magnetar", "orbit", "football", "graphic", "storyboard", "wave", "ad", "ton"}:
             raise ValueError("Invalid scene")
         if not 1 <= len(scene["caption"]) <= 100:
             raise ValueError("Invalid caption")
+        world = scene.get("world")
+        if realism and (not world or scene["kind"] != "storyboard" or scene.get("transition") == "flash"):
+            raise ValueError(f"MOTION_SCENE: shot {index}: realistic shots require a detailed world and a neutral transition")
+        if world and (world.get("environment") not in WORLDS or world.get("light") not in LIGHTS
+                or world.get("framing") not in FRAMINGS or type(world.get("seed")) is not int or not 0 <= world["seed"] <= 100000):
+            raise ValueError(f"MOTION_SCENE: shot {index}: invalid world settings")
+        if any(obj.get("material") is not None and obj["material"] not in MATERIALS for obj in scene.get("objects", [])):
+            raise ValueError(f"MOTION_SCENE: shot {index}: unsupported material")
         scene["_hideTitles"] = spec.get("titles") is False
         scene["_speechCaptions"] = has_captions
 
@@ -442,7 +490,13 @@ def main():
     filters = "format=yuv420p" if native else f"scale={width}:{height}:flags=bilinear,format=yuv420p"
     weights = [scene.get("weight", 1) for scene in scenes]
     times = np.concatenate(([0], np.cumsum(weights) * duration / sum(weights)))
-    inspect_frames(skia.Surface(*preview_size), scenes, times, out.with_suffix(".png"))
+    inspection_dir = out.parent / "contact-frames" if "--preview-only" in sys.argv[3:] else None
+    if inspection_dir is not None:
+        inspection_dir.mkdir(exist_ok=True)
+    inspect_size = aspect_size(aspect, 960) if inspection_dir is not None else preview_size
+    inspect_frames(skia.Surface(*inspect_size), scenes, times, out.with_suffix(".png"), realism, inspection_dir)
+    if inspection_dir is not None:
+        return
     surface = skia.Surface(draw_w, draw_h)
     wav = out.with_suffix(".wav")
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
@@ -458,7 +512,7 @@ def main():
            "-pixel_format", "rgba", "-video_size", f"{draw_w}x{draw_h}", "-framerate", str(fps),
            "-i", "pipe:0", *(["-i", str(wav)] if has_audio else []), "-vf", filters,
            "-filter_threads", "1", "-c:v", "libx264", "-threads", "1", "-preset", "veryfast",
-           "-crf", "24", "-maxrate", str(video_rate), "-bufsize", str(max(10000, video_rate // 2)),
+           "-crf", "21" if studio and realism else "24", "-maxrate", str(video_rate), "-bufsize", str(max(10000, video_rate // 2)),
            "-pix_fmt", "yuv420p", *(["-c:a", "aac", "-b:a", str(audio_rate)] if has_audio else []),
            "-movflags", "+faststart", str(out)]
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, cwd=out.parent)
@@ -484,7 +538,7 @@ def main():
     if not out.exists() or not 1024 <= out.stat().st_size <= max_bytes:
         raise RuntimeError("Invalid MP4 size")
     event("verifying")
-    verify_mp4(ffmpeg, out, frame_count, width, height, fps, times, has_audio)
+    verify_mp4(ffmpeg, out, frame_count, width, height, fps, times, has_audio, realism)
     event("verified", quality=quality, width=width, height=height, fps=fps, frames=frame_count, audio=has_audio, captions=has_captions)
 
 

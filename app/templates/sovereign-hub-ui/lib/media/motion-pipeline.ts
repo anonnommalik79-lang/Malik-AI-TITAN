@@ -47,7 +47,7 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
   ensureMotionHeadroom(quality)
   let mode: MotionMode = "manual"
   let program: { scenes: MotionInput["scenes"]; audio?: string } | null = { scenes: input.scenes }
-  const local = () => localMotionProgram(prompt)
+  const local = () => brief.realism ? null : localMotionProgram(prompt)
   const plan = async (budget: number, repair?: string) => {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(budget)])
     try {
@@ -66,12 +66,17 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
       signal.throwIfAborted()
       program = local()
       mode = "local"
-      if (!program) throw new MotionError("ИИ-планировщики недоступны. Для этого сюжета пока нет локального сценария.")
+      if (!program) throw new MotionError(brief.realism
+        ? "Не удалось получить детализированный сценарий для этого сюжета. Повторите запрос позже."
+        : "ИИ-планировщики недоступны. Для этого сюжета пока нет локального сценария.")
       console.info("[Malik Motion] local storyboard", program.scenes[0].kind)
     }
   }
 
-  const deadline = AbortSignal.any([signal, AbortSignal.timeout(134_000)])
+  // Detailed scenes can use the existing chat polling window without
+  // holding a direct HTTP response. Queue admission and cancellation still apply.
+  const detailedJob = previews && program?.scenes.some(scene => "world" in scene)
+  const deadline = AbortSignal.any([signal, AbortSignal.timeout(detailedJob ? 180_000 : 134_000)])
   const dir = await mkdtemp(join(tmpdir(), "malik-motion-"))
   const source = join(dir, "input.json")
   const output = join(dir, "video.mp4")
@@ -95,11 +100,11 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
         speech = preparedSpeech.track
       }
       const score = !brief.music ? "silent" : brief.scoreRequested && (!program?.audio || program.audio === "silent") ? "cinematic" : program?.audio
-      await writeFile(source, JSON.stringify({ ...program, duration, maxBytes, quality, aspect: brief.aspect, titles: brief.titles, audio: score, narration: speech }), { mode: 0o600 })
+      await writeFile(source, JSON.stringify({ ...program, duration, maxBytes, quality, aspect: brief.aspect, titles: brief.titles, realism: brief.realism, audio: score, narration: speech }), { mode: 0o600 })
       ensureMotionHeadroom(quality)
       let preview: Promise<void> | undefined
       try {
-        await runMotion(runtime, [source, output], 120_000, undefined, deadline, {
+        await runMotion(runtime, [source, output], detailedJob ? 169_000 : 120_000, undefined, deadline, {
           cwd: dir,
           onEvent(line) {
             try {

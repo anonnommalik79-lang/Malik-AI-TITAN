@@ -76,6 +76,16 @@ try{
   const tracked = times => JSON.stringify({ scenes: [{ ...plan.scenes[0], objects: [{ ...shape, keyframes: times, interpolation: "spline" }, shape] }] })
   assert.deepEqual(parseMotionStoryboard(tracked(keyframes))[0].objects[0].keyframes, keyframes)
   assert.equal(parseMotionStoryboard(tracked([keyframes[0], keyframes[2], keyframes[1]])), null)
+  const coast = { caption: "Sunset coast", background: "113049", objects: [],
+    world: { environment: "ocean", framing: "wide", light: "dusk", seed: 55 } }
+  assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[coast]}))[0].world.environment, "ocean")
+  assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{...coast, world:{...coast.world, url:"https://example.invalid/map"}}]})), null)
+  assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{...coast, world:{...coast.world, environment:"studio"}}]})), null)
+  globalThis.motionProviders=[provider("cerebras",json),provider("groq",JSON.stringify({scenes:[coast]}))]
+  const realistic = await planMotionStoryboard("Create a photorealistic coastal scene",8,"test","owner",new AbortController().signal)
+  assert.equal(realistic[0].world.environment, "ocean")
+  globalThis.motionProviders=[provider("groq",json)]
+  assert.equal(await planMotionStoryboard("Фотореалистичный космос",8,"test","owner",new AbortController().signal), null)
   globalThis.motionAllowed=false;calls=[]
   assert.equal(await planMotionStoryboard("TON 618",15,"test","owner",new AbortController().signal),null)
   assert.deepEqual(calls,[])
@@ -83,5 +93,5 @@ try{
   const pending=boundedCompletion(new Promise(()=>{}),controller.signal)
   controller.abort()
   await assert.rejects(pending,/deadline/)
-  console.log("PASS: JSON with 35+ commas, safe schema, provider fallback, trusted plan, quota, cancellation")
+  console.log("PASS: safe schema, detailed worlds, strict realism routing, provider fallback, quota, cancellation")
 }finally{await rm(root,{recursive:true,force:true})}

@@ -424,6 +424,24 @@ try {
   assert.deepEqual(silentStreams.map(stream => stream.codec_type), ["video"])
   console.log("PASS 16:9 landscape, exact frame count and absent audio track when requested")
 
+  reply = () => JSON.stringify({ scenes: [
+    shot("Sun on the water", "132C43", [], { world: { environment: "ocean", light: "dusk", framing: "close", seed: 55 } }),
+  ], audio: "cinematic" })
+  const coastal = await (await post("Create a photorealistic ocean sunset in 16:9", 4)).json()
+  const coastResult = await finish(coastal.jobId)
+  assert.equal(coastResult.stage, "ready", coastResult.error)
+  assert.equal(coastResult.mode, "ai")
+  assert.equal(coastResult.format.frames, 72)
+  assert.ok(coastResult.format.width > coastResult.format.height)
+  console.log("PASS realistic world from the real chat endpoint renders a verified MP4")
+  reply = () => JSON.stringify(coffee)
+  const flat = await (await post("Сделай фотореализм про TON 618", 4)).json()
+  const rejected = await finish(flat.jobId)
+  assert.equal(rejected.stage, "failed")
+  assert.match(rejected.error, /детализированный сценарий/u)
+  assert.ok(!rejected.videoUrl)
+  console.log("PASS an explicit photorealism request cannot become a flat fallback MP4")
+
   if (process.env.MALIK_MOTION_PIPER_DIR) {
     const voice = await api.POST(new Request(endpoint, {
       method: "POST", body: JSON.stringify({
