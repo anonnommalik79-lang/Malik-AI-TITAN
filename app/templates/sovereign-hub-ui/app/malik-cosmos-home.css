@@ -467,12 +467,18 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
 }
 
 
-/* Keyboard open on the phone home: the design does not move or resize. The
-   home keeps the height it had before the keyboard and stays exactly where
-   the person sees it (Safari pans the page when an input is focused, so it
-   is pinned to the visible top); the keyboard simply covers its lower part.
-   Only the composer moves: it rises to sit right above the keyboard. */
+/* Keyboard on the phone home: the design does not move or resize - the
+   keyboard simply slides over its lower part, like on the Work tab. The page
+   never pans (lib/focus-without-pan.ts focuses the field while it sits high
+   on the screen), the home keeps the height it had before the keyboard, and
+   only the composer rises, smoothly, to sit right above the keyboard. */
 @media (max-width: 767px) {
+  /* Closed too: the home keeps the full height while the keyboard slides
+     away, so the poster never shrinks for a moment. */
+  html[data-malik-mobile-viewport]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root {
+    height: var(--malik-viewport-full-height, 100dvh) !important;
+    max-height: none !important;
+  }
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero),
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body {
     position: static !important;
@@ -481,6 +487,7 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
     background: #000 !important;
     overscroll-behavior: none !important;
   }
+  /* If a browser pans anyway, the home is pinned to the visible top. */
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root {
     position: absolute !important;
     top: var(--malik-viewport-page-top, var(--malik-viewport-top, 0px)) !important;
@@ -498,12 +505,24 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome {
     padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
   }
-  /* Closed, the composer ends that padding above the screen bottom. Open, it
-     rises by the keyboard height and ends 10px above the keyboard. */
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer {
-    transform: translateY(calc(var(--malik-viewport-height, 100dvh) - var(--malik-viewport-full-height, 100dvh) + max(10px, env(safe-area-inset-bottom, 0px)) - 10px)) !important;
-    transition: none !important;
+  /* The composer glides up with the keyboard and back down with it. */
+  html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer {
+    transition: transform .3s cubic-bezier(.2, .8, .2, 1), border-color .15s ease !important;
     scroll-margin: 0 !important;
+  }
+  /* Tapped: the keyboard is on its way and its height is known from before. */
+  html[data-malik-keyboard-guess]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer:focus-within {
+    transform: translateY(calc(max(10px, env(safe-area-inset-bottom, 0px)) - 10px - var(--malik-keyboard-guess, 0px))) !important;
+  }
+  /* Open: closed, the composer ends that padding above the screen bottom; it
+     rises by the keyboard height and ends 10px above the keyboard. */
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer:focus-within {
+    transform: translateY(calc(var(--malik-viewport-height, 100dvh) - var(--malik-viewport-full-height, 100dvh) + max(10px, env(safe-area-inset-bottom, 0px)) - 10px)) !important;
+  }
+}
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) {
+  html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer {
+    transition: none !important;
   }
 }
 

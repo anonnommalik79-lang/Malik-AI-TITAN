@@ -123,6 +123,14 @@ try {
         // iOS can pan and resize only the visual viewport while 100dvh stays tall.
         await editor.blur()
         await editor.tap()
+        // The tap focuses the field while it sits high on the screen (a still
+        // copy stays in the composer), so the browser has nothing to pan.
+        const lifted = await page.evaluate(() => ({
+          top: document.querySelector(".thome-welcome > .thome-composer textarea").getBoundingClientRect().top,
+          ghost: Boolean(document.querySelector(".thome-composer .malik-field-ghost")),
+        }))
+        assert.ok(lifted.ghost && lifted.top < height / 2, "a tap must not leave the focused field under the keyboard")
+        assert.equal(await editor.evaluate(field => field === document.activeElement), true)
         const visible = { top: 300, height: 566 }
         await page.evaluate(({ top, height }) => {
           const viewport = window.visualViewport
@@ -136,6 +144,18 @@ try {
         }, visible)
         await page.locator('html[data-malik-keyboard="open"]').waitFor({ state: "attached" })
         assert.equal(await page.evaluate(() => window.innerHeight), height)
+        // The composer glides up with the keyboard; wait until it has settled
+        // and the tapped field is back inside it.
+        await page.waitForFunction(({ top, height }) => {
+          const composer = document.querySelector(".thome-welcome > .thome-composer")?.getBoundingClientRect()
+          const field = document.querySelector(".thome-welcome > .thome-composer textarea")?.getBoundingClientRect()
+          const gap = top + height - (composer?.bottom ?? 0)
+          return composer && field && gap >= 6 && gap <= 24 && field.top >= composer.top && field.bottom <= composer.bottom &&
+            !document.querySelector(".malik-field-ghost")
+        }, visible, { timeout: 5000 }).catch(async error => {
+          console.error("panned keyboard geometry", JSON.stringify(await page.evaluate(measureKeyboard)))
+          throw error
+        })
         const keyboardHome = await page.evaluate(measureKeyboard)
         console.log("panned keyboard geometry", JSON.stringify(keyboardHome))
         assert.ok(keyboardHome.art.width > 0 && keyboardHome.art.height > 0, "the lunar artwork must remain visible")
