@@ -14,7 +14,7 @@ try{
     export const checkUsageLimit=async x=>{globalThis.motionQuota=x;return {ok:globalThis.motionAllowed,code:"TEST_LIMIT"}}
     export const recordChatUsage=async (...args)=>{globalThis.motionUsage=args}
   `)
-  const {parseMotionStoryboard,planMotionStoryboard,boundedCompletion}=await import(pathToFileURL(target).href)
+  const {parseMotionStoryboard,planMotionStoryboard,boundedCompletion,composeDetailedMotion}=await import(pathToFileURL(target).href)
   const shape={type:"circle",x:0.4,y:0.4,w:0.2,h:0.2,color:"#FFAABB",toX:0.7}
   const plan={scenes:[{caption:"TON 618",background:"001122",objects:Array.from({length:8},()=>({...shape}))}]}
   const json=JSON.stringify(plan)
@@ -86,6 +86,24 @@ try{
   assert.equal(realistic[0].world.environment, "ocean")
   globalThis.motionProviders=[provider("groq",json)]
   assert.equal(await planMotionStoryboard("Фотореалистичный космос",8,"test","owner",new AbortController().signal), null)
+  const watch = composeDetailedMotion("Фотореалистичный CGI механических наручных часов. 16:9. Три разных плана. Музыка. Без диктора. Без надписей.")
+  assert.ok(watch); assert.equal(watch.scenes.length,3)
+  assert.ok(watch.scenes.every(s=>s.world.environment==="studio"))
+  assert.ok(watch.scenes[0].objects.some(o=>o.type==="dial"))
+  assert.ok(watch.scenes[2].objects.some(o=>o.material==="glass"))
+  assert.equal(watch.audio,"ambient")
+  const titanium=composeDetailedMotion("Фотореалистичная реклама матовых титановых часов 16:9 без музыки")
+  assert.ok(titanium); assert.equal(titanium.audio,"silent")
+  const headphones=composeDetailedMotion("Фотореалистичные керамические наушники 16:9")
+  assert.ok(headphones.scenes[0].objects.some(o=>o.material==="ceramic"))
+  for(const [prompt,environment] of [["Фотореалистичный океан","ocean"],["Фотореалистичный город","city"],["Фотореалистичная спиральная галактика","galaxy"]]){
+    assert.ok(composeDetailedMotion(prompt).scenes.every(s=>s.world.environment===environment))
+  }
+  assert.equal(composeDetailedMotion("Фотореализм про TON 618"),null)
+  assert.equal(composeDetailedMotion("Фотореалистичные часы с озвучкой"),null)
+  assert.equal(composeDetailedMotion("Нарисуй простую схему"),null)
+  const nullableFields = JSON.stringify({scenes:[{...plan.scenes[0],objects:[{...shape,endOpacity:null,orbit:null,count:null},shape]}]})
+  assert.ok(parseMotionStoryboard(nullableFields))
   globalThis.motionAllowed=false;calls=[]
   assert.equal(await planMotionStoryboard("TON 618",15,"test","owner",new AbortController().signal),null)
   assert.deepEqual(calls,[])

@@ -6,7 +6,8 @@ import { renderResponseBudgetBytes } from "@/lib/server/render-bandwidth"
 import { saveMediaAssetAsync } from "./asset-store"
 import { localMotionProgram } from "./motion-fallback"
 import { motionHdMemoryIsLow, motionRuntime, runMotion } from "./motion-runtime"
-import { planMotion } from "./motion-storyboard"
+import { composeDetailedMotion, planMotion } from "./motion-storyboard"
+import { randomUUID } from "node:crypto"
 import { motionBrief, type MotionAspect, type MotionNarration } from "./motion-brief"
 import { MotionVoiceUnavailable, synthesizeMotionVoice, type MotionVoiceTrack } from "./motion-voice"
 import { MOTION_CAPTION_MIME, MOTION_HD_MAX_SECONDS, MOTION_HD_MIN_BUDGET, type MotionCaptionFormat, type MotionCaptionUrls, type MotionFormat, type MotionQuality } from "./motion-quality"
@@ -47,11 +48,12 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
   ensureMotionHeadroom(quality)
   let mode: MotionMode = "manual"
   let program: { scenes: MotionInput["scenes"]; audio?: string } | null = { scenes: input.scenes }
-  const local = () => brief.realism ? null : localMotionProgram(prompt)
+  const trace = randomUUID()
+  const local = () => brief.realism ? composeDetailedMotion(prompt, brief) : localMotionProgram(prompt)
   const plan = async (budget: number, repair?: string) => {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(budget)])
     try {
-      return await planMotion(prompt, duration, owner.userId, owner.plan, deadline, repair, brief)
+      return await planMotion(prompt, duration, owner.userId, owner.plan, deadline, repair, brief, trace)
     } catch {
       signal.throwIfAborted()
       console.warn("[Malik Motion] planner infrastructure failure")
@@ -69,7 +71,7 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
       if (!program) throw new MotionError(brief.realism
         ? "Не удалось получить детализированный сценарий для этого сюжета. Повторите запрос позже."
         : "ИИ-планировщики недоступны. Для этого сюжета пока нет локального сценария.")
-      console.info("[Malik Motion] local storyboard", program.scenes[0].kind)
+      console.info("[Malik Motion] local storyboard", { trace, kind: program.scenes[0].kind, detailed: !!brief.realism })
     }
   }
 
