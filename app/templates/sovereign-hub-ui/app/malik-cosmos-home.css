@@ -541,122 +541,45 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
 }
 
 
-/* Approved keyboard composition: the same poster, fully visible, not cropped.
-   Split the artwork and real card hit targets only in the keyboard state, so
-   cards stay readable at full phone width without distorting the planet. */
+/* Keyboard open: the same poster as without the keyboard - full width, with
+   its own painted cards and the tap targets over them - fitted to the height
+   left above the composer. The owner chose this over a smaller, complete
+   artwork with separate compact cards (it shrank to a small square on iPhone).
+   The art and the targets are both sized in % of the poster, so they stay
+   aligned at any height. */
 @media (max-width: 767px) {
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-hero {
-    container: malik-home / size;
-    place-items: stretch;
+    place-items: center;
   }
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-poster {
-    --keyboard-card-height: clamp(54px, 14vw, 72px);
-    --keyboard-art-height: max(0px, calc(100cqh - var(--keyboard-card-height) - 12px));
-    position: relative !important;
-    inset: auto !important;
-    display: grid !important;
-    grid-template-rows: minmax(0, 1fr) var(--keyboard-card-height);
-    gap: 6px;
-    width: min(calc(100% - 24px), 448px) !important;
-    height: 100% !important;
+    /* --mp-v is the poster's drawn height: the free height, but never below
+       70% of the natural height. On a very short screen the sky above the
+       planet is cut instead of squashing the art further; the bottom - the
+       title, the figure and the painted cards - stays whole. */
+    --mp-w: min(calc(100cqw - 24px), 448px);
+    --mp-h: calc(100cqh - 8px);
+    --mp-v: max(var(--mp-h), calc(var(--mp-w) * 1042 / 707 * .7));
+    width: var(--mp-w) !important;
+    height: var(--mp-h) !important;
     min-height: 0 !important;
     aspect-ratio: auto !important;
-    padding: 0 0 6px;
-    justify-self: center;
-    align-self: stretch;
     overflow: hidden;
   }
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-poster::before {
-    /* Source is 707x1536; the upper 830px of the existing 1042px crop
-       contains the complete lunar scene, title, mode labels and figure. */
-    position: relative !important;
-    inset: auto !important;
-    grid-row: 1;
-    display: block !important;
-    width: min(100%, calc(var(--keyboard-art-height) * .851807)) !important;
-    aspect-ratio: 707 / 830;
-    max-height: 100%;
-    align-self: center;
-    justify-self: center;
-    background: url("/images/malik-mobile-home-lunar-reference.jpg") center 22.0963% / 100% 185.0602% no-repeat !important;
-    pointer-events: none;
-    z-index: 0;
+    /* Same crop of the 707x1536 source as without the keyboard (rows 156-1198),
+       drawn --mp-v tall and anchored to the bottom of the poster. */
+    background-size: 100% calc(var(--mp-v) * 1536 / 1042) !important;
+    background-position: center calc(var(--mp-h) - var(--mp-v) * 1198 / 1042) !important;
   }
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-cards {
-    position: relative !important;
-    inset: auto !important;
-    grid-row: 2;
-    display: grid !important;
-    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-    gap: 8px !important;
-    height: var(--keyboard-card-height) !important;
-    width: 100%;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card {
-    display: flex !important;
-    flex-direction: column;
-    justify-content: center;
-    align-items: flex-start;
-    gap: 2px;
-    min-width: 0;
-    min-height: 44px;
-    padding: 3px 8px !important;
-    border: 1px solid #555 !important;
-    border-radius: 12px !important;
-    background: radial-gradient(ellipse at 100% 0, #393939 0, transparent 58%), linear-gradient(145deg, #1a1a1a, #080808) !important;
-    color: #fff !important;
-    font-size: clamp(10px, 2.9vw, 13px) !important;
-    font-weight: 600;
-    text-align: left;
-    box-shadow: inset 0 0 9px #ffffff15;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card:first-child {
-    border-color: #aaa !important;
-    box-shadow: 0 0 7px #ffffff55, inset 0 0 8px #ffffff25;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card > span {
-    visibility: visible !important;
-    flex: 0 0 auto;
-    line-height: 14px;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card > .thome-mobile-card-detail {
-    font-size: 9px;
-    line-height: 11px;
-    color: #bbb;
-    font-weight: 400;
-    white-space: nowrap;
-    max-width: 100%;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card {
-    position: relative;
-    padding-right: 24px !important;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card-icon svg {
-    display: block;
-    width: 16px;
-    height: 16px;
-    color: #fff;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card-arrow {
-    position: absolute;
-    bottom: 6px;
-    right: 5px;
-    width: 17px;
-    height: 17px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: #ffffff18;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card-arrow svg {
-    width: 12px;
-    height: 12px;
+    /* The tap targets follow the painted cards at the same drawn height. */
+    bottom: calc(var(--mp-v) * .017) !important;
+    height: calc(var(--mp-v) * .175) !important;
   }
 }
 @media (max-width: 767px) {
-  html:not([data-malik-keyboard="open"]) #malik-root .thome-mobile-card :is(.thome-mobile-card-icon, .thome-mobile-card-detail, .thome-mobile-card-arrow) {
+  /* The poster paints the cards; their markup is only the tap target and its label. */
+  html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card :is(.thome-mobile-card-icon, .thome-mobile-card-detail, .thome-mobile-card-arrow) {
     display: none !important;
   }
 }

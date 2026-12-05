@@ -142,11 +142,14 @@ try {
         assert.match(keyboardHome.art.background, /malik-mobile-home-lunar-reference\.jpg/)
         assert.ok(keyboardHome.header.top >= visible.top, "the header must follow the panned viewport")
         assert.ok(keyboardHome.poster.top >= keyboardHome.header.bottom && keyboardHome.poster.height > 0)
-        assert.ok(keyboardHome.cards.top >= keyboardHome.poster.top - 1 && keyboardHome.cards.height >= 44, "all compact cards must have usable height inside the poster")
+        assert.ok(keyboardHome.cards.top >= keyboardHome.poster.top - 1 && keyboardHome.cards.height >= 44, "the painted cards keep usable height inside the poster")
+        // The owner's keyboard design: the same full-width poster, only shorter - never a small centred square.
+        assert.ok(keyboardHome.poster.width >= width - 48, "the poster keeps its full width with the keyboard open")
+        assert.ok(Math.abs(keyboardHome.art.width - keyboardHome.poster.width) <= 1, "the artwork fills the poster width")
         assert.ok(keyboardHome.poster.bottom <= keyboardHome.composer.top + 1, "whole poster must fit before composer")
         assert.ok(keyboardHome.cards.bottom <= keyboardHome.composer.top + 1, "all three cards must remain above composer")
-        assert.ok(keyboardHome.cards.width >= width - 48, "compact cards remain full width")
-        assert.ok(keyboardHome.cards.height >= 44, "compact cards retain usable touch targets")
+        assert.ok(keyboardHome.cards.width >= keyboardHome.poster.width * .85, "the card targets span the painted cards")
+        assert.ok(keyboardHome.cards.height >= 44, "the card targets stay tappable")
         assert.ok(keyboardHome.composer.bottom <= visible.top + visible.height - 6, "the composer must stay above the keyboard")
         assert.ok(visible.top + visible.height - keyboardHome.composer.bottom <= 24, "no empty gap between composer and keyboard")
         assert.equal(await editor.evaluate(field => field === document.activeElement), true)
@@ -184,7 +187,8 @@ try {
         const openPoster = await hero.locator(".thome-mobile-poster").boundingBox()
         const openComposer = await composer.boundingBox()
         const openCards = await hero.locator(".thome-mobile-cards").boundingBox()
-        assert.ok(openPoster.y + openPoster.height <= openComposer.y + 1, "the entire compact poster fits")
+        assert.ok(openPoster.y + openPoster.height <= openComposer.y + 1, "the entire poster fits")
+        assert.ok(openPoster.width >= width - 48, "the poster keeps its full width")
         assert.ok(openCards.y + openCards.height <= openComposer.y + 1 && openCards.height >= 44, "cards remain visible and tappable")
         await editor.blur()
         await page.setViewportSize({ width, height })
@@ -235,12 +239,9 @@ try {
             return composer && poster && header && header.height > 0 && poster.height > 0 &&
               poster.top >= header.bottom - 1 && poster.bottom <= composer.top + 1 &&
               cards.length === 3 && cards.every(c => c.width >= 44 && c.height >= 44 && c.top >= header.bottom - 1 && c.bottom <= composer.top + 1) &&
-              [...document.querySelectorAll(".thome-mobile-card-detail")].filter(detail => {
-                const box = detail.getBoundingClientRect()
-                const card = detail.parentElement.getBoundingClientRect()
-                return box.height >= parseFloat(getComputedStyle(detail).lineHeight) - 1 &&
-                  box.top >= card.top + 1 && box.bottom <= card.bottom - 1
-              }).length === 3 &&
+              // Full-width poster with its painted cards; the markup labels stay hidden.
+              poster.width >= window.innerWidth - 48 &&
+              [...document.querySelectorAll(".thome-mobile-card-detail")].every(detail => getComputedStyle(detail).display === "none") &&
               composer.height > 0 && composer.bottom <= bottom && bottom - composer.bottom <= 24
           }, undefined, { timeout: 5000 })
           await editor.fill(`Keyboard cycle ${cycle}`)
