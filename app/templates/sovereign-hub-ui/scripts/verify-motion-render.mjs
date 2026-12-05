@@ -18,11 +18,13 @@ process.env.TS_RESOLVE_STUBS = JSON.stringify({
 })
 register(new URL("./ts-resolve-hooks.mjs", import.meta.url), import.meta.url)
 const scratch = await mkdtemp(join(tmpdir(), "malik-motion-qa-"))
+const originalCwd = process.cwd()
 const output = process.env.MALIK_MOTION_QA_OUTPUT ? resolve(process.env.MALIK_MOTION_QA_OUTPUT) : scratch
 await mkdir(output, { recursive: true })
 if (process.env.MALIK_MOTION_QA_RUNTIME) {
-  await symlink(resolve(process.env.MALIK_MOTION_QA_RUNTIME), join(scratch, ".malik-motion"), "dir")
-  await symlink(resolve("scripts"), join(scratch, "scripts"), "dir")
+  const directoryLink = process.platform === "win32" ? "junction" : "dir"
+  await symlink(resolve(process.env.MALIK_MOTION_QA_RUNTIME), join(scratch, ".malik-motion"), directoryLink)
+  await symlink(resolve("scripts"), join(scratch, "scripts"), directoryLink)
   process.chdir(scratch)
 }
 process.env.MALIK_MEDIA_DATA_DIR = join(scratch, "assets")
@@ -40,6 +42,7 @@ const assets = await import("../app/api/media/asset/[id]/route.ts")
 const { acquireMotionSlot, motionHdMemoryIsLow } = await import("../lib/media/motion-runtime.ts")
 const endpoint = "http://localhost/api/procedural-video"
 const requestFor = (id, method = "GET") => new Request(endpoint + "?job=" + id, { method })
+const motionPython = resolve(process.platform === "win32" ? ".malik-motion/Scripts/python.exe" : ".malik-motion/bin/python")
 const cases = [
   ["ton-618", "Создай видео кодом про чёрную дыру TON 618 на 30 секунд", 30],
   ["magnetar", "Магнетар туралы 15 секундтық бейне код арқылы жаса", 15],
@@ -184,7 +187,7 @@ try {
     duration: 8,
     scenes: [scene, { ...scene, caption: "Next title", objects: [circle, { ...title, text: "Next title" }] }],
   }))
-  assert.throws(() => execFileSync(resolve(".malik-motion/bin/python"), [
+  assert.throws(() => execFileSync(motionPython, [
     resolve("scripts/procedural-video/render.py"), duplicate, join(scratch, "duplicate.mp4"),
   ], { stdio: ["ignore", "pipe", "pipe"] }),
   error => /shot 2 repeats the previous composition/.test(String(error.stderr)))
@@ -209,7 +212,7 @@ try {
     duration: 4,
     scenes: [{ ...scene, objects: [circle, { ...title, toX: .8 }] }],
   }))
-  assert.throws(() => execFileSync(resolve(".malik-motion/bin/python"), [
+  assert.throws(() => execFileSync(motionPython, [
     resolve("scripts/procedural-video/render.py"), staticArt, join(scratch, "static-art.mp4"),
   ], { stdio: ["ignore", "pipe", "pipe"] }),
   error => /no visible artwork motion/.test(String(error.stderr)))
@@ -223,7 +226,7 @@ try {
       { ...scene, weight: 1, background: "132551", objects: [{ ...circle, x: .2, toX: .8 }, title] },
     ],
   }))
-  assert.throws(() => execFileSync(resolve(".malik-motion/bin/python"), [
+  assert.throws(() => execFileSync(motionPython, [
     resolve("scripts/procedural-video/render.py"), mostlyStill, join(scratch, "mostly-still.mp4"),
   ], { stdio: ["ignore", "pipe", "pipe"] }),
   error => /no visible artwork motion across enough of the timeline/.test(String(error.stderr)))
@@ -337,6 +340,7 @@ try {
     assert.deepEqual(job.format, {
       quality: name === "native-hd" ? "1080p" : "standard",
       width: video.width, height: video.height, fps: Number(video.r_frame_rate.split("/")[0]),
+      frames: Number(video.nb_frames), audio: Boolean(audio),
     })
     assert.ok(data.length <= 900_000)
     if (name === "coffee-shorts" || name === "paper-flight") {
@@ -405,10 +409,57 @@ try {
   }
   assert.equal(new Set(providerCalls).size, 7)
   assert.equal(new Set(results.map(result => result.sha256)).size, cases.length)
+  assert.equal((await post("Create a procedural animation at 60 FPS", 4)).status, 422)
+  const silent = await (await post("Создай видео про TON 618 без звука и надписей, 16:9", 4)).json()
+  const silentResult = await finish(silent.jobId)
+  assert.equal(silentResult.stage, "ready", silentResult.error)
+  assert.equal(silentResult.format.audio, false)
+  assert.ok(silentResult.format.width > silentResult.format.height)
+  const silentRequest = new Request("http://localhost" + silentResult.videoUrl)
+  const silentId = silentResult.videoUrl.split("/").at(-1).split("?")[0]
+  const silentDownload = await assets.GET(silentRequest, { params: Promise.resolve({ id: silentId }) })
+  const silentOutput = join(output, "silent-landscape.mp4")
+  await writeFile(silentOutput, Buffer.from(await silentDownload.arrayBuffer()))
+  const silentStreams = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-of", "json", silentOutput])).streams
+  assert.deepEqual(silentStreams.map(stream => stream.codec_type), ["video"])
+  console.log("PASS 16:9 landscape, exact frame count and absent audio track when requested")
+
+  if (process.env.MALIK_MOTION_PIPER_DIR) {
+    const voice = await api.POST(new Request(endpoint, {
+      method: "POST", body: JSON.stringify({
+        duration: 8, aspect: "16:9", delivery: "chat-job", requestId: randomUUID(),
+        narration: { locale: "en-US", voice: "female", captions: "cinematic" },
+        scenes: [
+          { kind: "orbit", caption: "An orbit", narration: "Gravity bends the path." },
+          { kind: "magnetar", caption: "A turning star", narration: "The star rotates." },
+        ],
+      }),
+    }))
+    assert.equal(voice.status, 202)
+    const receipt = await finish((await voice.json()).jobId)
+    assert.equal(receipt.stage, "ready", receipt.error)
+    assert.equal(receipt.narration.provider, "piper")
+    assert.equal(receipt.format.audio, true)
+    assert.equal(receipt.storage, "instance")
+    for (const [format, mime] of [["srt", "application/x-subrip"], ["vtt", "text/vtt"], ["ass", "text/x-ssa"]]) {
+      const url = receipt.captionUrls[format]
+      const id = url.split("/").at(-1).split("?")[0]
+      const request = new Request("http://localhost" + url)
+      const ctx = { params: Promise.resolve({ id }) }
+      const res = await assets.GET(request, ctx)
+      assert.equal(res.headers.get("content-type"), mime)
+      assert.match(await res.text(), /Gravity bends the path/u)
+      globalThis.__malikTestUser = "another-user"
+      assert.equal((await assets.GET(request, ctx)).status, 404)
+      globalThis.__malikTestUser = owner
+    }
+    console.log("PASS real offline neural voice through the authenticated queue and owner-only SRT/VTT/ASS downloads")
+  }
   await writeFile(join(output, "metrics.json"), JSON.stringify(results, null, 2) + "\n")
 } finally {
   globalThis.fetch = original
   process.availableMemory = originalAvailable
   process.constrainedMemory = originalConstraint
+  process.chdir(originalCwd)
   await rm(scratch, { recursive: true, force: true })
 }

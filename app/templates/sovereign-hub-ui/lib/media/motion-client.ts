@@ -1,4 +1,4 @@
-import type { MotionFormat, MotionQuality } from "./motion-quality"
+import type { MotionCaptionUrls, MotionFormat, MotionQuality } from "./motion-quality"
 import type { MotionUpdate } from "./motion-pipeline"
 
 // Retry only a server-confirmed rejection before a render was admitted.
@@ -40,7 +40,7 @@ export async function submitMotionWithRetry(options:Options){
 
 
 const ENDPOINT = "/api/procedural-video"
-type RenderedMotion = { videoUrl: string; previewUrl?: string; mode?: MotionUpdate["mode"]; bytes?: number; format?: MotionFormat }
+type RenderedMotion = { videoUrl: string; previewUrl?: string; mode?: MotionUpdate["mode"]; bytes?: number; format?: MotionFormat; captionUrls?: MotionCaptionUrls }
 
 export async function requestMotionVideo(options: {
   prompt: string

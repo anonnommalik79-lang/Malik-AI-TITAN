@@ -3,6 +3,8 @@ import { acquireMotionSlot, motionRuntime, readMotionBody } from "@/lib/media/mo
 import { motionErrorMessage, motionQualityIssue, renderMotion, saveMotionVideo } from "@/lib/media/motion-pipeline"
 import { cancelMotionJob, findMotionJob, motionCooldown, publicMotionJob, recordMotionCompletion, submitMotionJob } from "@/lib/media/motion-queue"
 import { MOTION_HD_MAX_SECONDS, requestsMotionHd, type MotionQuality } from "@/lib/media/motion-quality"
+import { MOTION_ASPECTS, motionAspect, type MotionAspect, type MotionNarration } from "@/lib/media/motion-brief"
+import { configuredMotionVoiceLocales } from "@/lib/media/motion-voice"
 import { isValidMediaAssetId } from "@/lib/media/asset-store"
 
 export const runtime = "nodejs"
@@ -34,6 +36,9 @@ export async function GET(req: Request) {
   return Response.json({
     ok: available, engine: "Malik Motion", runtimeReady: available,
     nativeHd: available && !motionQualityIssue("1080p", MOTION_HD_MAX_SECONDS),
+    aspects: MOTION_ASPECTS,
+    configuredNarrationLocales: available ? await configuredMotionVoiceLocales() : [],
+    storage: "instance",
   }, {
     status: available ? 200 : 503, headers: cache,
   })
@@ -63,17 +68,35 @@ export async function POST(req: Request) {
   const prompt = typeof body?.prompt === "string" ? body.prompt.trim() : ""
   if (prompt.length > 1600) return json("Описание: до 1600 символов.", 400)
   if (!prompt && (!Array.isArray(body?.scenes) || body.scenes.length < 1 || body.scenes.length > 8)) return json("Добавьте описание или 1–8 сцен.", 400)
-  const scenes: { kind: string; caption: string }[] = prompt ? [] : body.scenes.map((scene: { kind?: unknown; caption?: unknown } | null) => ({
+  const scenes: { kind: string; caption: string; narration?: string }[] = prompt ? [] : body.scenes.map((scene: { kind?: unknown; caption?: unknown; narration?: unknown } | null) => ({
     kind: String(scene?.kind || ""), caption: String(scene?.caption || "").trim(),
+    narration: typeof scene?.narration === "string" ? scene.narration.trim() : undefined,
   }))
   if (scenes.some(scene => !kinds.has(scene.kind) || !scene.caption || scene.caption.length > 100)) return json("Проверьте типы сцен и подписи (до 100 символов).", 400)
+  if (scenes.some(scene => (scene.narration?.length || 0) > 200)) return json("Дикторская реплика в сцене может содержать до 200 символов.", 400)
+  let narration: MotionNarration | undefined
+  if (!prompt && body?.narration !== undefined) {
+    const voice = body.narration?.voice || "auto"
+    const locale = body.narration?.locale
+    const captions = body.narration?.captions || "minimal"
+    if (!["en-US", "en-GB", "ru-RU", "kk-KZ"].includes(locale) || !["auto", "female", "male"].includes(voice)
+      || !["none", "minimal", "cinematic", "shorts", "karaoke"].includes(captions) || !scenes.some(scene => scene.narration)) {
+      return json("Укажите язык, голос и хотя бы одну дикторскую реплику.", 400)
+    }
+    narration = { locale, voice, captions, pace: 1 }
+  }
+  if (body?.aspect !== undefined && !MOTION_ASPECTS.includes(body.aspect)) return json("Неизвестное соотношение сторон.", 400)
+  const aspect: MotionAspect = body?.aspect ?? motionAspect(prompt)
   if (!await motionRuntime("motion")) return json("Движок Skia сейчас недоступен.", 503)
   if (req.signal.aborted) return json("Запрос остановлен.", 499)
   if (body?.quality !== undefined && body.quality !== "1080p" && body.quality !== "standard") return json("Укажите качество standard или 1080p.", 400)
   const quality: MotionQuality = body?.quality ?? (requestsMotionHd(prompt) ? "1080p" : "standard")
-  const qualityIssue = motionQualityIssue(quality, duration)
+  const qualityIssue = motionQualityIssue(quality, duration, aspect)
   if (qualityIssue) return json(qualityIssue.message, qualityIssue.status)
-  const input = { prompt, duration, scenes, quality }
+  const requestedFps = /(?<!\d)(\d{1,3})\s*(?:fps|кадр\p{L}*\/с)(?!\p{L})/iu.exec(prompt)?.[1]
+  const supportedFps = quality === "1080p" ? 15 : Math.min(18, Math.max(10, Math.floor(360 / duration)))
+  if (requestedFps && Number(requestedFps) !== supportedFps) return json("Для выбранного формата доступно " + supportedFps + " FPS. Измените FPS в запросе или уберите это требование.", 422)
+  const input = { prompt, duration, scenes, quality, aspect, narration }
   if (body?.delivery === "chat-job") {
     if (!isValidMediaAssetId(body.requestId)) return json("Некорректный идентификатор запроса.", 400)
     const result = submitMotionJob(input, user, body.requestId)
@@ -91,14 +114,15 @@ export async function POST(req: Request) {
     const result = await renderMotion(input, user, req.signal, () => {}, false)
     if (body?.delivery === "chat") {
       req.signal.throwIfAborted()
-      const asset = await saveMotionVideo(result.data, user.userId)
+      const asset = await saveMotionVideo(result.data, user.userId, result.captions)
       recordMotionCompletion(user)
-      return Response.json({ ok: true, ...asset, mode: result.mode, format: result.format }, { headers: cache })
+      return Response.json({ ok: true, ...asset, mode: result.mode, format: result.format, narration: result.narration, storage: "instance" }, { headers: cache })
     }
     recordMotionCompletion(user)
     return new Response(new Uint8Array(result.data), {
       headers: { ...cache, "Content-Type": "video/mp4", "Content-Disposition": "attachment; filename=malik-motion.mp4",
-        "X-Motion-Resolution": `${result.format.width}x${result.format.height}` },
+        "X-Motion-Resolution": `${result.format.width}x${result.format.height}`,
+        "X-Motion-FPS": String(result.format.fps), "X-Motion-Frames": String(result.format.frames), "X-Motion-Audio": String(result.format.audio) },
     })
   } catch (error) {
     if (req.signal.aborted) return json("Запрос остановлен.", 499)

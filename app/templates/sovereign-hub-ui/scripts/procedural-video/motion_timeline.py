@@ -88,6 +88,23 @@ def _ease(value):
     return value * value * (3. - 2. * value)
 
 
+def motion_path(keys, progress, interpolation="smooth"):
+    segment = min(len(keys) - 2, max(0, bisect_right([key["at"] for key in keys], progress) - 1))
+    first, last = keys[segment:segment + 2]
+    phase = min(1., max(0., (progress - first["at"]) / (last["at"] - first["at"])))
+    if interpolation == "smooth":
+        phase = _ease(phase)
+    if interpolation != "spline":
+        return tuple(first[axis] + (last[axis] - first[axis]) * phase for axis in ("x", "y"))
+    before, after = keys[max(0, segment - 1)], keys[min(len(keys) - 1, segment + 2)]
+    coordinates = []
+    for axis in ("x", "y"):
+        a, b, c, d = before[axis], first[axis], last[axis], after[axis]
+        point = .5 * (2*b + (-a+c)*phase + (2*a-5*b+4*c-d)*phase**2 + (-a+3*b-3*c+d)*phase**3)
+        coordinates.append(min(1., max(0., point)))
+    return tuple(coordinates)
+
+
 def _blend(primary, incoming, style, value):
     canvas = primary.getCanvas()
     width, height = primary.width(), primary.height()

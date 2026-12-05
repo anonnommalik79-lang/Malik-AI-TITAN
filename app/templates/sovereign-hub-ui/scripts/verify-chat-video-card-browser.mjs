@@ -4,9 +4,10 @@ import { createRequire } from "node:module"
 import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
 
-const require = createRequire(import.meta.url)
+const require = createRequire(process.env.MALIK_BROWSER_QA_DEPS
+  ? resolve(process.env.MALIK_BROWSER_QA_DEPS, "package.json") : import.meta.url)
 const { build } = require("esbuild")
-const { chromium } = require("playwright")
+const { chromium } = require(process.env.MALIK_BROWSER_QA_DEPS ? "playwright-core" : "playwright")
 const app = resolve(import.meta.dirname, "..")
 const view = await readFile(resolve(app, "components/sovereign/chat-view.tsx"), "utf8")
 const start = view.indexOf("function isProcessingStatus(")
@@ -19,6 +20,7 @@ const fixture = await build({
       import { createRoot } from "react-dom/client"
       import { flushSync } from "react-dom"
       import { isRealVideoUrl, isImageLikeUrl, isDataSvgUrl } from "./lib/media/media-url"
+      import { isMotionCaptionUrl } from "./lib/media/motion-quality"
       const Check = () => null, X = Check, Video = Check, Download = Check, Share = Check, Loader2 = Check
       const ImageGenerationMotion = Check
       const cn = (...parts) => parts.join(" ")
@@ -36,16 +38,24 @@ const browser = await chromium.launch({
 })
 try {
   const page = await browser.newPage({ viewport: { width: 390, height: 820 } })
-  await page.route("**/rendered.mp4", route => route.fulfill({ body: "", status: 200, contentType: "video/mp4" }))
-  await page.setContent('<main id="app"></main>')
+  const sample = process.env.MALIK_BROWSER_QA_MP4 ? await readFile(process.env.MALIK_BROWSER_QA_MP4) : ""
+  await page.route("http://motion.test/", route => route.fulfill({ body: '<main id="app"></main>', contentType: "text/html" }))
+  await page.route("http://motion.test/rendered.mp4", route => route.fulfill({ body: sample, status: 200, contentType: "video/mp4" }))
+  await page.goto("http://motion.test/")
   await page.addScriptTag({ content: fixture.outputFiles[0].text })
 
   await page.evaluate(() => window.setMedia({ id: "missing", kind: "video", provider: "Malik Motion", status: "ready" }))
   assert.match(await page.getByRole("alert").textContent(), /не вернул ссылку на видео/)
   assert.equal(await page.locator("[data-malik-video-motion]").getAttribute("aria-busy"), "false")
 
-  await page.evaluate(() => window.setMedia({ id: "available", kind: "video", provider: "Malik Motion", status: "ready", url: "/rendered.mp4" }))
-  await page.locator("video").evaluate(video => {
+  await page.evaluate(() => window.setMedia({
+    id: "available", kind: "video", provider: "Malik Motion", status: "ready", url: "/rendered.mp4",
+    motionFormat: { fps: 15 }, motionCaptions: {
+      vtt: "/api/media/asset/321dc618-8f08-4eb4-8565-a4dafb1ae555?file=motion.vtt",
+      ass: "https://elsewhere.example/motion.ass",
+    },
+  }))
+  if (!sample) await page.locator("video").evaluate(video => {
     for (const [field, value] of Object.entries({ videoWidth: 1080, videoHeight: 1920, duration: 6 })) {
       Object.defineProperty(video, field, { value, configurable: true })
     }
@@ -53,6 +63,15 @@ try {
   })
   await page.getByText("1080×1920", { exact: true }).waitFor()
   assert.equal(await page.getByText("1920p", { exact: true }).count(), 0)
+  assert.equal(await page.getByText("15 FPS", { exact: true }).count(), 1)
+  assert.equal(await page.getByRole("link", { name: "Скачать субтитры VTT" }).getAttribute("download"), "malik-motion.vtt")
+  assert.equal(await page.getByRole("link", { name: "Скачать субтитры ASS" }).count(), 0)
+  if (sample) {
+    await page.locator("video").evaluate(video => { video.muted = true; return video.play() })
+    await page.waitForFunction(() => document.querySelector("video").currentTime >= .1, undefined, { timeout: 8000 })
+  }
+  await page.setViewportSize({ width: 1440, height: 900 })
+  assert.equal(await page.getByRole("link", { name: "Скачать субтитры VTT" }).isVisible(), true)
   console.log("PASS missing final MP4 is terminal; portrait metadata displays the actual pixel dimensions")
 } finally {
   await browser.close()

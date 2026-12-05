@@ -38,6 +38,9 @@ const EXTENSIONS: Record<string, string> = {
   "image/svg+xml": "svg",
   "video/mp4": "mp4",
   "video/webm": "webm",
+  "application/x-subrip": "srt",
+  "text/vtt": "vtt",
+  "text/x-ssa": "ass",
 }
 
 export type StoredMediaAsset = {

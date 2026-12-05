@@ -10,6 +10,7 @@ on:
       - 'app/templates/sovereign-hub-ui/lib/media/motion-*.ts'
       - 'app/templates/sovereign-hub-ui/scripts/verify-motion-render.mjs'
       - 'app/templates/sovereign-hub-ui/scripts/verify-motion-planner.mjs'
+      - 'app/templates/sovereign-hub-ui/scripts/verify-motion-voice.mjs'
       - 'app/templates/sovereign-hub-ui/app/procedural-video/**'
       - 'app/templates/sovereign-hub-ui/video-engine/**'
       - 'app/templates/sovereign-hub-ui/app/api/media/procedural-video/**'
@@ -36,6 +37,9 @@ jobs:
           mkdir -p /tmp/motion-planner-tests
           npm install --prefix /tmp/motion-planner-tests --no-audit --no-fund zod@3.24.1
           MOTION_TEST_ROOT=/tmp/motion-planner-tests node --experimental-strip-types app/templates/sovereign-hub-ui/scripts/verify-motion-planner.mjs
+      - name: Verify narration routing
+        working-directory: app/templates/sovereign-hub-ui
+        run: node --experimental-strip-types --no-warnings --import ./scripts/ts-resolve.mjs scripts/verify-motion-voice.mjs
       - run: sudo apt-get update
       - name: Install production-compatible Skia runtime
         working-directory: app/templates/sovereign-hub-ui

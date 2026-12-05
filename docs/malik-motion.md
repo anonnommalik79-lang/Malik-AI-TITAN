@@ -1,21 +1,48 @@
 # Malik Motion
 
-In chat, request a video made with code or start the prompt with `/motion`. The standalone `/procedural-video` page also supports manual storyboards. Both use the same CPU slot as the legacy renderer.
+In chat, request a video made with code or begin the prompt with `/motion`. Include the topic, duration, aspect, and whether to add narration, subtitles or music. The standalone `/procedural-video` page also supports manual storyboards. Both use the same bounded CPU slot as the legacy renderer.
 
-Motion makes a validated animation program with a seven-provider free planning pool. It interprets the program in a separate Python child process with a per-job temporary directory and an allowlisted environment. The program can describe drawing operations, motion, camera and audio. It has no operations for filesystem access, network access, imports or Python evaluation.
+## Audit and implementation
 
-If planning is unavailable, TON 618, magnetars, football, orbital motion, waveforms and product promos can use a labeled local storyboard. Other subjects require a usable AI response. Generated shots are sampled before encoding and can be replanned after a failed visual check. Fade now blends two real frames; wipe reveals the incoming picture rather than masking it with black. Timed titles use measured wrapping and a phone-safe area. FFmpeg decodes the complete output, checks the frame count and dimensions, and rejects isolated black or white frames before release.
+The original renderer already produced distinct animation frames and MP4 files, but the planner and render contract had no narration timing, the native Full HD mode only accepted portrait, and final verification did not enforce the requested audio and frame-rate contract. The new path carries those options from the chat brief through to the final file.
 
-Chat jobs use an authenticated status endpoint, a preview frame, a private MP4 and a bounded queue on one Render instance. The player uses the media asset endpoint with byte-range support. The encoder targets the host's existing response budget so full downloads work under the Render bandwidth guard. On the free instance, the renderer outputs vertical H.264/AAC up to 30 seconds, with resolution and bitrate limited by the video duration and delivery budget. Jobs and local media are lost when an ephemeral Render instance is replaced.
+1. `lib/media/motion-brief.ts` resolves explicit aspect, speech language, caption mode and sound requests. `motion-storyboard.ts` uses the existing seven-provider free planning pool to build a validated program with shot weights, drawing operations, titles, camera keyframes and per-scene narration. A few known topics retain their labeled local storyboard on planner failure.
+2. `motion-pipeline.ts`, `motion-queue.ts` and `motion-runtime.ts` stage the program in a per-job directory, keep the existing authorization and resource controls, and run a cancellable Python child process with an allowlisted environment. The interpreter accepts only the drawing and motion operations in the schema. User and model text cannot request arbitrary executable code, file access or network access.
+3. `motion-voice.ts` and `scripts/procedural-video/motion_voice_worker.py` synthesize one consistent voice per job. `motion_audio.py` trims and fits complete utterances, attenuates music under speech and produces SRT, VTT and ASS from the rendered audio. With an aligned Piper model, karaoke uses real phoneme durations grouped into words. If timings cannot be preserved, it uses sentence cues. Cinematic and Shorts captions fade in and out.
+4. `scripts/procedural-video/render.py` and `motion_timeline.py` stream individual Skia frames to FFmpeg. The renderer checks for repeating compositions, frozen sequences and accidental blank frames, decodes every delivered frame, and checks dimensions, frame rate, codec, pixel format and the audio stream. Replanning after failure is bounded.
+5. `app/api/procedural-video/route.ts` reports the verified result. The media asset route delivers owner-scoped MP4 byte ranges and matching subtitle files. `chat-view.tsx` and `dashboard.tsx` show actual job stages, verified media dimensions and frame rate, and subtitle downloads in the existing card.
 
-## Native 1080p portrait
+## Export and hosting
 
-The standard quality still targets 432×768 or 540×960 with 4–30 second clips. The separate native Full HD option draws each frame in Skia at **1080×1920**, then encodes and decodes it at **15 fps**. The software does not upscale the standard image or silently fall back to it. Landscape and 30-second 1080p are not supported by this option.
+| Profile | Format | Duration |
+| --- | --- | --- |
+| Standard on Render | 16:9, 9:16, 1:1, 4:3, 21:9. The long edge is 768 or 960 px and the rate is 10–18 FPS, based on duration and byte budget. | 4–30 s |
+| Native Full HD when enabled | 1920×1080 landscape or 1080×1920 portrait, drawn directly at full resolution, 15 FPS | 4–6 s |
+| Local Studio with a larger file budget | Native Full HD, 24, 30 or 60 FPS. The benchmark uses 16:9, 30 FPS and an allowed budget of 15 MB. | Up to 60 s |
 
-To make it available on a render instance that has enough CPU and memory, set `MALIK_MOTION_HD=1` and keep the response budget at **at least 850,000 bytes**. The default 900,000-byte cap and per-job render deadline remain unchanged. Leave HD disabled on instances that have not been load-tested. The cap keeps files playable but limits compression quality in high-detail scenes; HD here is a native-resolution mode, not a premium bitrate guarantee.
+Native Full HD through the public API requires `MALIK_MOTION_HD=1`, at least 850,000 response bytes and sufficient available memory. The default response allowance is 900,000 bytes. The API rejects incompatible duration, aspect and FPS requests before rendering. The Studio profile runs through the trusted local renderer and is outside the public endpoint's budget.
 
-On a capable instance, choose native 1080p on `/procedural-video`, add “1080p” to a 4–6 second Motion request in chat (6 seconds if unspecified), or send `quality: "1080p"` in a POST. The public readiness response exposes `nativeHd`; ready job JSON exposes the verified `format`; direct MP4 responses expose `X-Motion-Resolution`.
+The queue and rendered assets are scoped to the active Render instance. Replacing an ephemeral instance removes them. The existing temporary usage-counter fallback preserves local rate limits when persistent storage returns PostgreSQL `53000` or HTTP `402`. It does not recreate prior history or resume jobs across instances.
 
-`npm run build` installs the Skia environment after building the app. `GET /api/procedural-video` checks whether the installed runtime is available. From the Next app directory, run `npm run test:motion-render` with FFmpeg and FFprobe installed to exercise ten real MP4 outputs, the render queue and asset delivery. The test uses local provider and identity fixtures. Set `MALIK_MOTION_QA_OUTPUT` to retain the MP4 files and their checksums.
+## Narration
 
-For a Shorts-style explainer, ask for a short opening hook, distinct visual beats and readable captions. The planner can compose polygon silhouettes, animated pointers, paths, camera framing and scene changes through the same validated schema, including constrained providers. A native top title leaves room for a separate in-scene caption. The evidence suite runs different non-template topics through the actual queue and MP4 renderer using storyboard fixtures; this is not a guarantee that a live planner can direct every subject or produce realistic footage.
+- Azure Speech routes en-US, en-GB, ru-RU and kk-KZ to locale-specific male and female voices. It requires a verified F0 resource configured as `MALIK_MOTION_AZURE_TIER=F0`, `MALIK_MOTION_AZURE_REGION` and `MALIK_MOTION_AZURE_KEY`. The Kazakh voices are Aigul and Daulet. Both routes were tested with HTTP fixtures. [Voice availability](https://learn.microsoft.com/en-us/azure/ai-services/speech-service/language-support?tabs=text-to-speech), [Speech pricing](https://azure.microsoft.com/en-in/pricing/details/speech/).
+- Piper uses an installed `<locale>-<female|male>.onnx` model and its `.onnx.json` config in `MALIK_MOTION_PIPER_DIR`. With an absolute `MALIK_MOTION_PIPER_PYTHON` path it can use a dedicated environment. Install the optional alignment dependencies for word timings and confirm the selected voice's redistribution terms. [Piper voice licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md).
+- Kazakh Kokoro uses an installed `config.json`, `kokoro_kazakh.pth` and `km_m1.pt` in `MALIK_MOTION_KOKORO_KK_DIR`. It provides one local male voice and requires at least 1.8 GB of available process memory. `MALIK_MOTION_KOKORO_PYTHON` can point to its dedicated CPU PyTorch environment. [TilLabs Kazakh checkpoint](https://huggingface.co/TilLabs/kokoro-tts-kazakh).
+
+An unavailable requested voice produces an explicit error when the configured free fallback is also unavailable. The mode ships without downloading models or changing provider secrets. `GET /api/procedural-video` reports `configuredNarrationLocales` based on configuration.
+
+## Verification and reproduction
+
+Run from the Next.js app directory. The route test needs the Skia environment, FFmpeg and FFprobe. It drives the real render, queue, auth boundary and downloads using local provider and account fixtures. `MALIK_MOTION_QA_OUTPUT` retains its output.
+
+```sh
+node --experimental-strip-types --no-warnings scripts/verify-motion-planner.mjs
+node --experimental-strip-types --no-warnings --import ./scripts/ts-resolve.mjs --test scripts/verify-motion-voice.mjs scripts/verify-motion-resilience.mjs
+npm run test:motion-render
+npm run build
+```
+
+Use `scripts/procedural-video/benchmark_infinity.py --help` to reproduce the local matrix. Its authored programs isolate the rendering and speech engines from live model variability. Four 30-second clips used 1920×1080, 30 FPS, exactly 900 decoded frames and H.264/AAC. The three narrated files each had six verified subtitle cues. Twenty separate topics passed the standard 6-second profile. A matched standard-profile A/B produced byte-identical output. Under this single measurement, renderer wall time was 7.304 s before and 7.096 s after, and sampled peak memory was 162.4 MiB before and 101.5 MiB after. These are local observations.
+
+Live provider response quality, automatic alternate-language tracks, durable cross-deploy project editing, partial-shot rerendering, and public 30-second Full HD require separate validation or implementation.

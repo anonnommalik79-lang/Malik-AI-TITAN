@@ -2,7 +2,7 @@ import {spawn} from "node:child_process"
 import {access,readFile} from "node:fs/promises"
 import {resolve,join,delimiter} from "node:path"
 
-type MotionRuntime={python:string;script:string;env:NodeJS.ProcessEnv}
+export type MotionRuntime={python:string;script:string;env:NodeJS.ProcessEnv}
 const shared=globalThis as typeof globalThis & {malikMotionRenderBusy?:boolean}
 export function acquireMotionSlot(){
   if(shared.malikMotionRenderBusy)return null
@@ -25,7 +25,8 @@ export function motionHdMemoryIsLow() {
 export async function motionRuntime(kind:"legacy"|"motion"):Promise<MotionRuntime|null>{
   if(process.env.MALIK_MOTION_ENABLED==="0"||process.env.VERCEL==="1")return null
   const root=resolve(/* turbopackIgnore: true */ process.cwd(),".malik-motion")
-  const python=join(root,"bin","python")
+  const windows = process.platform === "win32"
+  const python=windows ? join(root,"Scripts","python.exe") : join(root,"bin","python")
   const script=resolve(/* turbopackIgnore: true */ process.cwd(),kind==="legacy"?"video-engine/render.py":"scripts/procedural-video/render.py")
   const arch=process.arch==="arm64"?"aarch64-linux-gnu":"x86_64-linux-gnu"
   try{
@@ -34,7 +35,8 @@ export async function motionRuntime(kind:"legacy"|"motion"):Promise<MotionRuntim
   }catch{return null}
   return {python,script,env:{
     NODE_ENV:process.env.NODE_ENV||"production",
-    PATH:"/usr/bin:/bin",LANG:"C.UTF-8",PYTHONNOUSERSITE:"1",
+    ...(windows ? { SystemRoot: process.env.SystemRoot, PATH: join(process.env.SystemRoot || "C:/Windows", "System32"), PYTHONUTF8: "1" } : { PATH: "/usr/bin:/bin" }),
+    LANG:"C.UTF-8",PYTHONNOUSERSITE:"1",
     LD_LIBRARY_PATH:[join(root,"gl","usr","lib",arch),join(root,"gl","lib",arch),process.env.LD_LIBRARY_PATH].filter(Boolean).join(delimiter),
     OPENBLAS_NUM_THREADS:"1",OMP_NUM_THREADS:"1",PYTHONUNBUFFERED:"1",
   }}

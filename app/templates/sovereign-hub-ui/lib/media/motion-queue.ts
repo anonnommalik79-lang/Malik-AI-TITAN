@@ -3,7 +3,8 @@ import { acquireMotionSlot } from "./motion-runtime"
 import { motionErrorMessage, renderMotion, saveMotionVideo } from "./motion-pipeline"
 import type { MotionInput, MotionOwner, MotionStage, MotionMode } from "./motion-pipeline"
 
-import type { MotionFormat } from "./motion-quality"
+import type { MotionCaptionUrls, MotionFormat } from "./motion-quality"
+import type { MotionVoiceTrack } from "./motion-voice"
 
 type Job = {
   id: string
@@ -18,6 +19,8 @@ type Job = {
   videoUrl?: string
   bytes?: number
   format?: MotionFormat
+  captionUrls?: MotionCaptionUrls
+  narration?: Pick<MotionVoiceTrack, "locale" | "provider" | "voice">
   error?: string
 }
 
@@ -78,9 +81,9 @@ async function execute(job: Job, release: () => void) {
       if (!signal.aborted) Object.assign(job, patch)
     }, true)
     signal.throwIfAborted()
-    const asset = await saveMotionVideo(result.data, job.owner.userId)
+    const asset = await saveMotionVideo(result.data, job.owner.userId, result.captions)
     signal.throwIfAborted()
-    Object.assign(job, asset, { stage: "ready", format: result.format })
+    Object.assign(job, asset, { stage: "ready", format: result.format, narration: result.narration })
     recordMotionCompletion(job.owner)
   } catch (error) {
     if (signal.aborted) {
@@ -117,6 +120,10 @@ export function submitMotionJob(input: MotionInput, owner: MotionOwner, id = ran
 
 export function findMotionJob(id: string, userId: string) {
   const job = state.jobs.get(id)
+  if (job && terminal(job) && Date.now() - job.createdAt > KEEP_MS) {
+    state.jobs.delete(id)
+    return
+  }
   return job?.owner.userId === userId ? job : undefined
 }
 
@@ -132,5 +139,6 @@ export function publicMotionJob(job: Job) {
     ok: job.stage !== "failed" && job.stage !== "cancelled",
     jobId: job.id, stage: job.stage, mode: job.mode, previewUrl: job.previewUrl,
     videoUrl: job.videoUrl, bytes: job.bytes, format: job.format, error: job.error, provider: "Malik Motion",
+    captionUrls: job.captionUrls, narration: job.narration, storage: "instance",
   }
 }

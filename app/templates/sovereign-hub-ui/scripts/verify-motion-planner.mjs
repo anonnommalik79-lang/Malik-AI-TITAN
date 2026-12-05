@@ -6,7 +6,8 @@ const root=await mkdtemp(join(resolve(process.env.MOTION_TEST_ROOT||"."),"motion
 try{
   const source=await readFile(new URL("../lib/media/motion-storyboard.ts",import.meta.url),"utf8")
   const target=join(root,"planner.ts")
-  await writeFile(target,source.replace(/from "@\/lib\/(?:ai\/providers|ai\/free-mode|limits\/rate-limit)"/g,'from "./stubs.mjs"').replace(/^import type .* from "@\/lib\/ai\/types"\s*$/m,""))
+  await writeFile(target,source.replace(/from "@\/lib\/(?:ai\/providers|ai\/free-mode|limits\/rate-limit)"/g,'from "./stubs.mjs"').replace(/^import type .* from "@\/lib\/ai\/types"\s*$/m,"").replace('from "./motion-brief"', 'from "./motion-brief.ts"'))
+  await writeFile(join(root, "motion-brief.ts"), await readFile(new URL("../lib/media/motion-brief.ts", import.meta.url)))
   await writeFile(join(root,"stubs.mjs"),`
     export const providersForTask=()=>globalThis.motionProviders
     export const applyFreeModeRequest=x=>x
@@ -63,6 +64,18 @@ try{
     {...shape,type:"polygon",points:[[0,0],[1,1]]},shape]}]})),null)
   assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{caption:"Broken",background:"301D29",objects:[
     {...shape,type:"path",points:[[0,0],[1,2]]},shape]}]})),null)
+  globalThis.motionProviders=[{id:"groq",healthCheck:()=>({configured:true}),sendMessage:async request=>{
+    assert.match(request.messages[0].content, /16:9 canvas/)
+    assert.match(request.messages[0].content, /voice-over for the shots in kk-KZ/)
+    assert.ok(request.metadata.motionSchema.properties.scenes.items.properties.narration)
+    return {success:true,output:JSON.stringify({ scenes:[{ ...plan.scenes[0], narration: "Жұлдыздың жарығы кеңістікке таралады." }] })}
+  }}]
+  const narrated = await planMotionStoryboard("16:9 қазақша дыбыстау", 8, "test", "owner", new AbortController().signal)
+  assert.equal(narrated[0].narration, "Жұлдыздың жарығы кеңістікке таралады.")
+  const keyframes = [{ at: 0, x: .2, y: .5 }, { at: .5, x: .5, y: .2 }, { at: 1, x: .8, y: .5 }]
+  const tracked = times => JSON.stringify({ scenes: [{ ...plan.scenes[0], objects: [{ ...shape, keyframes: times, interpolation: "spline" }, shape] }] })
+  assert.deepEqual(parseMotionStoryboard(tracked(keyframes))[0].objects[0].keyframes, keyframes)
+  assert.equal(parseMotionStoryboard(tracked([keyframes[0], keyframes[2], keyframes[1]])), null)
   globalThis.motionAllowed=false;calls=[]
   assert.equal(await planMotionStoryboard("TON 618",15,"test","owner",new AbortController().signal),null)
   assert.deepEqual(calls,[])

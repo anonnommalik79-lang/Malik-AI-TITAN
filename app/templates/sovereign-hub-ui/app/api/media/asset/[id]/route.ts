@@ -26,7 +26,7 @@ function missing() {
 
 function safeMime(value: unknown) {
   const mime = String(value || "").split(";")[0].trim().toLowerCase()
-  return /^image\/(?:jpeg|jpg|png|webp|gif|avif|svg\+xml)$/.test(mime) || /^video\/(?:mp4|webm)$/.test(mime)
+  return /^(?:application\/x-subrip|text\/(?:vtt|x-ssa))$/.test(mime) || /^image\/(?:jpeg|jpg|png|webp|gif|avif|svg\+xml)$/.test(mime) || /^video\/(?:mp4|webm)$/.test(mime)
     ? mime
     : "image/jpeg"
 }

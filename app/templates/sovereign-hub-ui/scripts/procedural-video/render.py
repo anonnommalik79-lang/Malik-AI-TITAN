@@ -6,7 +6,6 @@ import random
 import re
 import subprocess
 import sys
-import wave
 from pathlib import Path
 import numpy as np
 import skia
@@ -14,8 +13,9 @@ import imageio_ffmpeg
 
 from motion_draw import FONT, disc, ellipse, glow, line, paint, rect, rgb, ring, text
 from motion_fx import EFFECTS, ton_frame
-from motion_timeline import draw_in_caption, draw_short_headline, timeline_frames
+from motion_timeline import draw_in_caption, draw_short_headline, motion_path, timeline_frames
 from motion_shots import SHOTS
+from motion_audio import STYLES, mix_track, write_captions
 
 W,H=720,1280
 # Free Render has 0.15 vCPU; budget the number and size of drawn frames.
@@ -25,6 +25,8 @@ HD_W,HD_H=1080,1920
 HD_FPS=15
 HD_MAX_SECONDS=6
 HD_MIN_BYTES=850_000
+STUDIO_MIN_BYTES=6_000_000
+ASPECTS = {"9:16": (9, 16), "16:9": (16, 9), "1:1": (1, 1), "4:3": (4, 3), "21:9": (21, 9)}
 TAU=math.tau
 def stars(c,t,seed):
     q=random.Random(seed)
@@ -150,18 +152,27 @@ def scale_around(c, zoom, x, y):
     c.translate(-x, -y)
 
 
-def storyboard(c, scene, u, t, seed, art_only):
+def storyboard(c, scene, u, t, seed, art_only, W, H):
     c.clear(rgb(scene["background"]))
     ease = u * u * (3 - 2 * u)
     camera = scene.get("camera")
     if camera:
         zoom = 1 + (camera["zoom"] - 1) * ease
-        c.translate((0.5 - camera["x"]) * W * ease * zoom, (0.5 - camera["y"]) * H * ease * zoom)
+        if camera.get("keyframes"):
+            camera_x, camera_y = motion_path(camera["keyframes"], u, camera.get("interpolation", "smooth"))
+        else:
+            camera_x = .5 + (camera["x"] - .5) * ease
+            camera_y = .5 + (camera["y"] - .5) * ease
+        c.translate((0.5 - camera_x) * W * zoom, (0.5 - camera_y) * H * zoom)
         scale_around(c, zoom, W / 2, H / 2)
     for index, obj in enumerate(scene["objects"]):
-        x = (obj["x"] + (obj.get("toX", obj["x"]) - obj["x"]) * ease) * W
-        y = (obj["y"] + (obj.get("toY", obj["y"]) - obj["y"]) * ease) * H
-        radius = obj.get("orbit", 0) * W
+        if obj.get("keyframes"):
+            x, y = motion_path(obj["keyframes"], u, obj.get("interpolation", "smooth"))
+        else:
+            x = obj["x"] + (obj.get("toX", obj["x"]) - obj["x"]) * ease
+            y = obj["y"] + (obj.get("toY", obj["y"]) - obj["y"]) * ease
+        x, y = x * W, y * H
+        radius = obj.get("orbit", 0) * min(W, H)
         x += radius * math.sin(TAU * u)
         y += radius * (1 - math.cos(TAU * u)) * .45
         scale = 1 + (obj.get("endScale", 1) - 1) * ease
@@ -243,41 +254,49 @@ def draw_scene(surface, scene, idx, t, u, art_only=False):
     c = surface.getCanvas()
     c.clear(rgb("080E1B"))
     c.save()
-    c.scale(surface.width() / W, surface.height() / H)
     kind = scene["kind"]
     shot = scene.get("shot")
+    art_only = art_only or scene.get("_hideTitles", False)
+    caption = not art_only and not scene.get("_speechCaptions", False)
     if kind == "storyboard":
+        scale = max(surface.width(), surface.height()) / H
+        width, height = surface.width() / scale, surface.height() / scale
+        c.scale(scale, scale)
         c.save()
-        storyboard(c, scene, u, t, idx + 11, art_only)
+        storyboard(c, scene, u, t, idx + 11, art_only, width, height)
         c.restore()
         if not art_only and scene.get("headline"):
-            draw_short_headline(c, scene["headline"], W, H)
-        if not art_only and (scene.get("headline") or not any(obj["type"] == "text" and max(
+            draw_short_headline(c, scene["headline"], width, height)
+        if caption and (scene.get("headline") or not any(obj["type"] == "text" and max(
             obj.get("opacity", 1), obj.get("endOpacity", obj.get("opacity", 1))) >= .25 for obj in scene["objects"])):
-            draw_in_caption(c, scene["caption"], W, H)
-    elif kind == "ton":
-        ton_frame(c, shot, t, u, scene["caption"], scene.get("labels", []), art_only)
-    elif shot is None:
-        if kind == "football":
-            football(c, t, u, idx + 11)
-        elif kind == "graphic":
-            graphic(c, t, u, idx + 11)
-        else:
-            space(c, t, u, kind, idx + 11)
-        if not art_only:
-            draw_in_caption(c, scene["caption"], W, H)
+            draw_in_caption(c, scene["caption"], width, height)
     else:
-        if kind in SHOTS:
-            SHOTS[kind](c, t, u, shot)
-        elif kind == "ad":
-            product_shot(c, t, u, shot)
+        scale = min(surface.width() / W, surface.height() / H)
+        c.translate((surface.width() - W * scale) / 2, (surface.height() - H * scale) / 2)
+        c.scale(scale, scale)
+        if kind == "ton":
+            ton_frame(c, shot, t, u, scene["caption"], scene.get("labels", []), not caption)
+        elif shot is None:
+            if kind == "football":
+                football(c, t, u, idx + 11)
+            elif kind == "graphic":
+                graphic(c, t, u, idx + 11)
+            else:
+                space(c, t, u, kind, idx + 11)
+            if caption:
+                draw_in_caption(c, scene["caption"], W, H)
         else:
-            c.save()
-            scale_around(c, 1 + .12 * shot + .05 * u, W / 2, 580)
-            space(c, t, u, kind, 11)
-            c.restore()
-        if not art_only:
-            draw_in_caption(c, scene["caption"], W, H)
+            if kind in SHOTS:
+                SHOTS[kind](c, t, u, shot)
+            elif kind == "ad":
+                product_shot(c, t, u, shot)
+            else:
+                c.save()
+                scale_around(c, 1 + .12 * shot + .05 * u, W / 2, 580)
+                space(c, t, u, kind, 11)
+                c.restore()
+            if caption:
+                draw_in_caption(c, scene["caption"], W, H)
     c.restore()
 
 
@@ -288,34 +307,6 @@ def frame(surface, scene, idx, t, u, art_only=False):
 
 def rgba(surface):
     return surface.makeImageSnapshot().toarray(colorType=skia.ColorType.kRGBA_8888_ColorType)
-
-
-def audio(path, seconds, style, cuts):
-    rate = 24000
-    t = np.arange(int(rate * seconds)) / rate
-    fade = np.clip(np.minimum(t / .2, (seconds - t) / .35), 0, 1)
-    roots = {"ambient": 55, "pulse": 65.41, "bright": 130.81, "cinematic": 55}
-    root = roots.get(style, 0)
-    pcm = np.zeros_like(t)
-    if root:
-        pcm = .09 * np.sin(TAU * root * t) + .035 * np.sin(TAU * root * 1.5 * t)
-        beat = t % (.75 if style == "ambient" else .5)
-        pcm += .11 * np.exp(-beat * 18) * np.sin(TAU * (54 * beat + 4 * np.sqrt(beat)))
-        for cut in cuts:
-            hit = np.maximum(t - cut, 0)
-            pcm += .08 * (t >= cut) * np.exp(-hit * 6) * np.sin(TAU * root * 3 * hit)
-    if style == "cinematic":
-        notes = [110, 130.81, 146.83, 164.81, 146.83, 130.81]
-        for idx, (start, stop) in enumerate(zip([0, *cuts], [*cuts, seconds])):
-            phase = np.clip((t - start) / (stop - start), 0, 1)
-            envelope = np.sin(np.pi * phase) ** 2
-            pcm += .055 * envelope * np.sin(TAU * notes[idx % len(notes)] * t)
-            pcm += .025 * envelope * np.sin(TAU * notes[idx % len(notes)] * 1.5 * t)
-    with wave.open(str(path), "wb") as wav:
-        wav.setnchannels(1)
-        wav.setsampwidth(2)
-        wav.setframerate(rate)
-        wav.writeframes((pcm * fade * 32767).astype("<i2").tobytes())
 
 
 def event(stage, **fields):
@@ -364,7 +355,7 @@ def inspect_frames(surface, scenes, times, preview):
     event("preview")
 
 
-def verify_mp4(ffmpeg, path, expected_frames, width, height, fps, times):
+def verify_mp4(ffmpeg, path, expected_frames, width, height, fps, times, expect_audio=True):
     # Decode every frame at a reduced inspection size, not just sampled
     # previews or the MP4 stream header. Audio must decode too.
     sample_width, sample_height = 48, 80
@@ -372,14 +363,18 @@ def verify_mp4(ffmpeg, path, expected_frames, width, height, fps, times):
         [ffmpeg, "-v", "info", "-nostats", "-xerror", "-threads", "1", "-i", str(path),
          "-map", "0:v:0", "-filter_threads", "1", "-vf", f"scale={sample_width}:{sample_height}:flags=area,format=gray",
          "-fps_mode", "passthrough", "-threads:v", "1", "-f", "rawvideo", "pipe:1",
-         "-map", "0:a:0", "-vn", "-f", "null", os.devnull],
+         *(["-map", "0:a:0", "-vn", "-f", "null", os.devnull] if expect_audio else [])],
         capture_output=True, check=True,
     )
     if len(result.stdout) != expected_frames * sample_width * sample_height:
         raise RuntimeError("MP4 did not decode the expected number of frames")
     source = result.stderr.decode(errors="replace").split("Stream mapping:", 1)[0]
-    if not re.search(rf"Stream #0:\d+[^\n]*Video:[^\n]*\b{width}x{height}\b", source):
-        raise RuntimeError("MP4 did not decode at the expected size")
+    video = re.search(r"Stream #0:\d+[^\n]*Video:[^\n]+", source)
+    if not video or not re.search(rf"\b{width}x{height}\b.*(?<!\d){fps}(?:\.0+)? fps\b", video[0]):
+        raise RuntimeError("MP4 did not decode at the expected size and frame rate")
+    audio = re.search(r"Audio: ([a-z0-9_]+)", source)
+    if "h264" not in video[0] or "yuv420p" not in video[0] or bool(audio) != expect_audio or (audio and audio[1] != "aac"):
+        raise RuntimeError("MP4 does not match its mobile playback or audio contract")
     pixels = np.frombuffer(result.stdout, dtype=np.uint8).reshape(expected_frames, -1)
     level = pixels.mean(axis=1)
     blank = np.flatnonzero((pixels.std(axis=1) < 1.25) & ((level < 9) | (level > 246)))
@@ -387,61 +382,92 @@ def verify_mp4(ffmpeg, path, expected_frames, width, height, fps, times):
         bad = int(blank[0])
         shot = min(len(times) - 1, int(np.searchsorted(times, bad / fps, side="right")))
         raise ValueError(f"MOTION_SCENE: shot {shot}: encoded frame {bad + 1} at {bad / fps:.2f}s is blank")
+    changed = np.count_nonzero(np.any(pixels[1:] != pixels[:-1], axis=1))
+    if changed < max(3, expected_frames * .10):
+        raise ValueError("MOTION_SCENE: shot 1: encoded artwork is effectively frozen")
+
+
+def aspect_size(aspect, long_edge):
+    horizontal, vertical = ASPECTS[aspect]
+    scale = long_edge / max(horizontal, vertical)
+    return round(horizontal * scale / 2) * 2, round(vertical * scale / 2) * 2
 
 
 def main():
     spec = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
-    out = Path(sys.argv[2])
+    out = Path(sys.argv[2]).resolve()
     scenes = spec["scenes"]
     duration = int(spec["duration"])
-    if not 1 <= len(scenes) <= 8 or not 4 <= duration <= 30:
+    max_bytes = int(spec.get("maxBytes", 900000))
+    quality = spec.get("quality", "standard")
+    studio = quality == "studio"
+    aspect = spec.get("aspect", "16:9" if studio else "9:16")
+    if aspect not in ASPECTS or quality not in ("standard", "1080p", "studio"):
+        raise ValueError("Invalid Motion export format")
+    if not 1 <= len(scenes) <= 8 or not 4 <= duration <= (60 if studio else 30):
         raise ValueError("Invalid duration/scenes")
+    if not 100_000 <= max_bytes <= 64_000_000 or studio and max_bytes < STUDIO_MIN_BYTES:
+        raise ValueError("Export exceeds the delivery budget")
+    narration = spec.get("narration")
+    captions = (narration or {}).get("captions", "none")
+    has_captions = captions != "none" and spec.get("titles", True)
     for scene in scenes:
         if scene["kind"] not in {"blackhole", "magnetar", "orbit", "football", "graphic", "storyboard", "wave", "ad", "ton"}:
             raise ValueError("Invalid scene")
         if not 1 <= len(scene["caption"]) <= 100:
             raise ValueError("Invalid caption")
+        scene["_hideTitles"] = spec.get("titles") is False
+        scene["_speechCaptions"] = has_captions
 
     if hasattr(os, "nice"):
         os.nice(8)
-    max_bytes = int(spec.get("maxBytes", 900000))
-    quality = spec.get("quality", "standard")
-    if quality not in ("standard", "1080p"):
-        raise ValueError("Invalid Motion quality")
     hd = quality == "1080p"
     if hd and (duration > HD_MAX_SECONDS or max_bytes < HD_MIN_BYTES):
         raise ValueError("1080p exceeds the available duration or delivery budget")
-    fps = HD_FPS if hd else min(18, max(10, MAX_FRAMES // duration))
+    fps = spec.get("fps", 30) if studio else HD_FPS if hd else min(18, max(10, MAX_FRAMES // duration))
+    if fps not in (10, 11, 12, 13, 14, 15, 16, 17, 18, 24, 30, 60) or studio and fps not in (24, 30, 60):
+        raise ValueError("Invalid frame rate")
     frame_count = duration * fps
     bitrate = int(max_bytes * 8 * .82 / duration)
-    audio_rate = max(14000, min(48000, bitrate // 5))
+    score = spec.get("audio", "ambient")
+    has_audio = bool(narration) or score in STYLES
+    audio_rate = (64000 if studio else 48000 if narration else max(14000, min(48000, bitrate // 5))) if has_audio else 0
     video_rate = bitrate - audio_rate
-    width, height = (HD_W, HD_H) if hd else ((432, 768) if video_rate < 350000 else (540, 960))
-    draw_w, draw_h = (HD_W, HD_H) if hd else (DRAW_W, DRAW_H)
+    native = hd or studio
+    width, height = aspect_size(aspect, HD_H if native else 768 if video_rate < 350000 else 960)
+    preview_size = aspect_size(aspect, DRAW_H)
+    draw_w, draw_h = (width, height) if native else preview_size
     # Draw every HD frame at its final resolution. The preview and storyboard
     # gate retain the small canvas; HD uses the heavier one only for encoding.
-    filters = "format=yuv420p" if hd else f"scale={width}:{height}:flags=bilinear,format=yuv420p"
+    filters = "format=yuv420p" if native else f"scale={width}:{height}:flags=bilinear,format=yuv420p"
     weights = [scene.get("weight", 1) for scene in scenes]
     times = np.concatenate(([0], np.cumsum(weights) * duration / sum(weights)))
-    inspect_frames(skia.Surface(DRAW_W, DRAW_H), scenes, times, out.with_suffix(".png"))
+    inspect_frames(skia.Surface(*preview_size), scenes, times, out.with_suffix(".png"))
     surface = skia.Surface(draw_w, draw_h)
     wav = out.with_suffix(".wav")
-    audio(wav, duration, spec.get("audio", "ambient"), times[1:-1])
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    if has_audio:
+        event("composing")
+        cues = mix_track(ffmpeg, wav, duration, times, score, narration)
+        if narration and not cues:
+            raise RuntimeError("Requested speech did not produce any audible segments")
+        if has_captions:
+            write_captions(out.parent, cues, width, height, captions, "Arial" if os.name == "nt" else "DejaVu Sans")
+            filters += ",subtitles=motion.ass"
     cmd = [ffmpeg, "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo",
            "-pixel_format", "rgba", "-video_size", f"{draw_w}x{draw_h}", "-framerate", str(fps),
-           "-i", "pipe:0", "-i", str(wav), "-vf", filters,
+           "-i", "pipe:0", *(["-i", str(wav)] if has_audio else []), "-vf", filters,
            "-filter_threads", "1", "-c:v", "libx264", "-threads", "1", "-preset", "veryfast",
            "-crf", "24", "-maxrate", str(video_rate), "-bufsize", str(max(10000, video_rate // 2)),
-           "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", str(audio_rate),
-           "-movflags", "+faststart", "-shortest", str(out)]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+           "-pix_fmt", "yuv420p", *(["-c:a", "aac", "-b:a", str(audio_rate)] if has_audio else []),
+           "-movflags", "+faststart", str(out)]
+    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, cwd=out.parent)
     event("rendering")
     try:
         for rendered in timeline_frames(surface, scenes, times, fps, frame_count, draw_scene, rgba):
             # Keep the HD NumPy frame alive while writing directly to FFmpeg,
             # rather than allocating an additional 8 MiB copy for each frame.
-            if hd and rendered.flags.c_contiguous:
+            if rendered.flags.c_contiguous:
                 proc.stdin.write(memoryview(rendered).cast("B"))
             else:
                 proc.stdin.write(rendered.tobytes())
@@ -458,8 +484,8 @@ def main():
     if not out.exists() or not 1024 <= out.stat().st_size <= max_bytes:
         raise RuntimeError("Invalid MP4 size")
     event("verifying")
-    verify_mp4(ffmpeg, out, frame_count, width, height, fps, times)
-    event("verified", quality=quality, width=width, height=height, fps=fps)
+    verify_mp4(ffmpeg, out, frame_count, width, height, fps, times, has_audio)
+    event("verified", quality=quality, width=width, height=height, fps=fps, frames=frame_count, audio=has_audio, captions=has_captions)
 
 
 if __name__ == "__main__":

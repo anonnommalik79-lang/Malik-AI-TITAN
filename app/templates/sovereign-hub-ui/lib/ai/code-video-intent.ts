@@ -3,7 +3,7 @@ import { actionableRequest } from "./artifact-intent"
 import { shortFollowUp } from "./conversation-focus"
 type Turn = {role:string;content:string;generatedMedia?:{kind?:string;provider?:string;prompt?:string}}
 const medium=/(?:видео|ролик|анимаци\p{L}*|video|animation|clip|бейне)/iu
-const method=/(?:кодом|через\s+код|с\s+помощью\s+кода|на\s+(?:python|javascript|js)|skia|ffmpeg|manim|malik\s+motion|(?:using|with|via|by)\s+(?:code|python|javascript)|programmatic|procedural|код\s+арқылы)/iu
+const method=/(?:кодом|через\s+код|с\s+помощью\s+кода|на\s+(?:python|javascript|js)|skia|ffmpeg|manim|malik\s+motion|(?:using|with|via|by)\s+(?:code|python|javascript)|programmatic|procedural|процедурн\p{L}*\s+(?:график\p{L}*|анимаци\p{L}*|рендер\p{L}*)|программно|код\s+арқылы)/iu
 const command=/(?:сделай|создай|сгенерируй|смонтируй|отрендери|рендери|делай|create|make|render|generate|produce|жаса)/iu
 const sourceRequest=/(?:напиши|покажи|дай|выдай|скинь|пришли|write|show|give|send)\s+(?:мне\s+|the\s+|a\s+)?(?:исходн\p{L}*\s+)?(?:код|скрипт|code|script)/iu
 const explicitSourceOnly=/(?:только\s+(?:исходн\p{L}*\s+)?(?:код|скрипт)|без\s+(?:рендера|исполнения|запуска)|не\s+(?:рендери|отрендеривай|исполняй|запускай)|(?:code|script)\s+only|(?:do\s+not|don't)\s+(?:render|run|execute))/iu

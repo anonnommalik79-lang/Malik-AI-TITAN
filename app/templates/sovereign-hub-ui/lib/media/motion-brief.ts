@@ -1,0 +1,58 @@
+export const MOTION_ASPECTS = ["9:16", "16:9", "1:1", "4:3", "21:9"] as const
+export type MotionAspect = typeof MOTION_ASPECTS[number]
+export type MotionLocale = "en-US" | "en-GB" | "ru-RU" | "kk-KZ"
+export type MotionNarrator = "female" | "male" | "auto"
+export type MotionNarration = {
+  locale: MotionLocale
+  voice: MotionNarrator
+  pace: number
+  captions: "none" | "minimal" | "cinematic" | "shorts" | "karaoke"
+}
+export type MotionBrief = {
+  aspect: MotionAspect
+  titles: boolean
+  music: boolean
+  scoreRequested: boolean
+  narration?: MotionNarration
+}
+
+const narrationWords = /(?<!\p{L})(?:озвуч\p{L}*|закадров\p{L}*\s+голос\p{L}*|диктор\p{L}*|voice[ -]?over|narrat(?:ion|or|e|ed|ing)|spoken narration|дыбыста\p{L}*|дауыста\p{L}*)(?!\p{L})/iu
+const noNarration = /(?:без\s+(?:диктор\p{L}*|озвуч\p{L}*|закадрового\s+голоса)|(?:no|without)\s+(?:voice[ -]?over|narration|narrator|speech)|дикторсыз|дауыссыз)/iu
+const noSound = /(?:без\s+звук\p{L}*|\b(?:silent video|no sound|no audio|without (?:any )?(?:sound|audio))\b|дыбыссыз)/iu
+const noText = /(?:без\s+(?:(?:любых|всех)\s+)?(?:текста|надписей)|\b(?:no|without) (?:any )?(?:on[ -]screen )?(?:text|titles|lettering)\b|мәтінсіз|жазусыз)/iu
+const noCaptions = /(?:без\s+субтитр\p{L}*|\b(?:no|without) (?:captions|subtitles)\b|субтитрсіз)/iu
+const noMusic = /(?:без\s+(?:(?:фоновой|любой)\s+)?музык\p{L}*|только\s+(?:голос|диктор)|\b(?:no|without) (?:background )?music\b|\bvoice only\b|музыкасыз)/iu
+const requestsScore = /(?:музык\p{L}*|саундтрек|\b(?:music|soundtrack|score)\b|әуен|музыка)/iu
+
+export function motionAspect(prompt: string): MotionAspect {
+  const match = /(?<!\d)(9\s*:\s*16|16\s*:\s*9|1\s*:\s*1|4\s*:\s*3|21\s*:\s*9)(?!\d)/u.exec(prompt)
+  if (match) return match[1].replace(/\s/gu, "") as MotionAspect
+  if (/(?:\b(?:landscape|widescreen)\b|горизонтальн\p{L}*|1920\s*[×xх]\s*1080|көлденең)/iu.test(prompt)) return "16:9"
+  if (/(?:\bsquare\b|квадратн\p{L}*|шаршы)/iu.test(prompt)) return "1:1"
+  return "9:16"
+}
+
+function narrationLocale(prompt: string): MotionLocale {
+  if (/\b(?:en-gb|british english|british (?:voice|narrator|accent))\b|британск\p{L}*\s+акцент/iu.test(prompt)) return "en-GB"
+  if (/\b(?:kk-kz|kazakh(?:-language)?)\b|по[- ]казахски|на\s+казахском|казахск(?:ая|ую|ой)\s+(?:озвуч|речь)|қазақша|қазақ\s+тілінде/iu.test(prompt)) return "kk-KZ"
+  if (/\b(?:ru-ru|russian(?:-language)?)\b|по[- ]русски|на\s+русском|русск(?:ая|ую|ой)\s+(?:озвуч|речь)|орысша|орыс\s+тілінде/iu.test(prompt)) return "ru-RU"
+  if (/\b(?:en-us|english(?:-language)?)\b|по[- ]английски|на\s+английском|ағылшынша|ағылшын\s+тілінде/iu.test(prompt)) return "en-US"
+  return /[әіңғүұқөһ]/iu.test(prompt) ? "kk-KZ" : /\p{Script=Cyrillic}/u.test(prompt) ? "ru-RU" : "en-US"
+}
+
+export function motionBrief(prompt: string, aspect?: MotionAspect): MotionBrief {
+  const quiet = noSound.test(prompt)
+  const titles = !noText.test(prompt)
+  const music = !quiet && !noMusic.test(prompt)
+  const brief: MotionBrief = { aspect: aspect ?? motionAspect(prompt), titles, music, scoreRequested: music && requestsScore.test(prompt) }
+  if (quiet || noNarration.test(prompt) || !narrationWords.test(prompt)) return brief
+  const voice = /(?:женск\p{L}*\s+(?:голос|диктор)|диктор[- ]женщин\p{L}*|\bfemale\b|әйел\s+дауысы)/iu.test(prompt) ? "female"
+    : /(?:мужск\p{L}*\s+(?:голос|диктор)|диктор[- ]мужчин\p{L}*|\bmale\b|ер\s+адамның\s+дауысы)/iu.test(prompt) ? "male" : "auto"
+  const pace = /(?:эпич\p{L}*|документальн\p{L}*|спокойн\p{L}*|\b(?:calm|documentary|epic)\b|баяу)/iu.test(prompt) ? 0.94
+    : /(?:энергич\p{L}*|динамич\p{L}*|\b(?:energetic|shorts|news)\b|жылдам)/iu.test(prompt) ? 1.09 : 1
+  const captions = !titles || noCaptions.test(prompt) ? "none"
+    : /(?:караоке|пословн\p{L}*|word[ -]by[ -]word|word[ -]level|\bkaraoke\b|сөзбе-сөз)/iu.test(prompt) ? "karaoke"
+    : /(?:\b(?:shorts|tiktok|reels)\b|вертикальн\p{L}*\s+клип)/iu.test(prompt) ? "shorts"
+    : /(?:кинематограф|документальн|\b(?:cinematic|documentary)\b|деректі)/iu.test(prompt) ? "cinematic" : "minimal"
+  return { ...brief, narration: { locale: narrationLocale(prompt), voice, pace, captions } }
+}

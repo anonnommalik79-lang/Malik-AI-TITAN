@@ -1,6 +1,7 @@
 "use client"
 
 import type { MotionMode, MotionStage } from "@/lib/media/motion-pipeline"
+import { isMotionCaptionUrl, type MotionCaptionUrls, type MotionFormat } from "@/lib/media/motion-quality"
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import { createPortal } from "react-dom"
@@ -255,6 +256,8 @@ export type InlineMediaGeneration = {
   thumbnailUrl?: string
   motionStage?: MotionStage
   motionMode?: MotionMode
+  motionFormat?: MotionFormat
+  motionCaptions?: MotionCaptionUrls
   jobId?: string
   statusUrl?: string
   error?: string
@@ -832,8 +835,10 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
     queued: "Ожидаю свободный рендер",
     planning: "Готовлю сценарий",
     scenes: "Собираю раскадровку",
+    narrating: "Синтезирую дикторскую озвучку",
     executing: "Исполняю программу анимации",
     rendering: "Рендерю кадры",
+    composing: "Свожу звук и субтитры",
     encoding: "Собираю MP4",
     verifying: "Проверяю видео и звук",
     repairing: "Исправляю сцены после проверки",
@@ -889,6 +894,7 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
             {!playFailed && <div className="pointer-events-none absolute inset-x-3 top-3 flex flex-wrap items-center gap-1.5 text-[11px] text-white">
               <span className="rounded-md bg-black/75 px-2 py-1">{/\.mp4(?:[?#]|$)/i.test(url) ? "MP4" : /\.webm(?:[?#]|$)/i.test(url) ? "WEBM" : "Видео"}</span>
               {metadata && metadata.width > 0 && metadata.height > 0 && <span className="rounded-md bg-black/75 px-2 py-1">{metadata.width}×{metadata.height}</span>}
+              {motion && liveMedia.motionFormat?.fps ? <span className="rounded-md bg-black/75 px-2 py-1">{liveMedia.motionFormat.fps} FPS</span> : null}
               {duration && <span className="ml-auto rounded-md bg-black/75 px-2 py-1 tabular-nums">{duration}</span>}
             </div>}
           </div>
@@ -900,6 +906,13 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
             <button type="button" onClick={() => void shareVideo()} className="malik-video-card__share inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-black px-3.5 text-xs font-medium text-zinc-100">
               {linkCopied ? <Check className="h-4 w-4" /> : <Share className="h-4 w-4" />} {linkCopied ? "Ссылка скопирована" : "Поделиться"}
             </button>
+            {motion ? (["srt", "vtt", "ass"] as const).map(kind => {
+              const href = liveMedia.motionCaptions?.[kind]
+              return isMotionCaptionUrl(href, kind) ? (
+                <a key={kind} href={href} download={"malik-motion." + kind} aria-label={"Скачать субтитры " + kind.toUpperCase()}
+                  className="inline-flex min-h-10 items-center rounded-xl border border-white/15 px-3 text-xs text-zinc-100">{kind.toUpperCase()}</a>
+              ) : null
+            }) : null}
           </div>
         </>
       ) : motion ? (
