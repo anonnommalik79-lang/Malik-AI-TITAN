@@ -1287,6 +1287,13 @@ export async function malikGodAnswer(
   let universalContract=[conversationIntentInstruction(universalIntent),domainPlanInstruction(domainPlan),conversationRepairInstruction(body?.metadata?.conversationRepair)].filter(Boolean).join("\n\n")
   const turnTime = new Date()
   const requestFreshness = classifyFreshness(requestPrompt, turnTime, body?.metadata?.timeZone)
+  // «Глубоко», MAX and Work (which always asks for at least «Глубоко») are a
+  // quality choice for real tasks. A short everyday question («расскажи коротко
+  // про…», «где находится…») keeps the fast path - two pages and the lean
+  // prompt - so it is answered in seconds, not minutes.
+  const quickTurn = isFastChatRequest(requestPrompt, Array.isArray(body?.attachments) ? body.attachments : []) && !wantsFullShape(requestPrompt)
+  const turnDepth = quickTurn ? "fast" : body?.responseDepth || body?.metadata?.responseDepth
+  const heavyDepth = /^(?:deep|ultra|max|high|extra-high|pro)$/i.test(String(turnDepth || ""))
   const activeSuperpowers = detectMalikSuperpowers(
     requestPrompt,
     Array.isArray(body?.attachments) ? body.attachments : [],
@@ -1373,7 +1380,7 @@ export async function malikGodAnswer(
       prompt,
       attachments,
       historyLength: history.length,
-      requestedDepth: body?.responseDepth || body?.metadata?.responseDepth,
+      requestedDepth: turnDepth,
     })
     const brainInstruction = buildMalikBrainSystemInstruction(brain)
     console.info("[MALIK_BRAIN_V1]", JSON.stringify({
@@ -1415,7 +1422,7 @@ export async function malikGodAnswer(
       }
     }
     const [webSources, connected, science, eiaEvidence] = await Promise.all([
-      usedWeb ? preparedEvidence ? Promise.resolve(preparedEvidence.sources) : gatherSources(focus.searchText, emitResearch, activity, signal, freshnessMode(body?.responseDepth || body?.metadata?.responseDepth), requestFreshness.timeZone, cohort?.source) : Promise.resolve([] as SourceItem[]),
+      usedWeb ? preparedEvidence ? Promise.resolve(preparedEvidence.sources) : gatherSources(focus.searchText, emitResearch, activity, signal, freshnessMode(turnDepth), requestFreshness.timeZone, cohort?.source) : Promise.resolve([] as SourceItem[]),
       serverConnected
         ? Promise.resolve({ ...serverConnected, requested: true, connectorIds: [] as string[], executions: [] as any[] })
         : requestedConnected ? Promise.resolve(requestedConnected) : fusionActive ? collectMalikConnectedContext(prompt, activity) : Promise.resolve({ requested: false, connectorIds: [] as string[], context: "", sources: [] as any[], executions: [] as any[] }),
@@ -1489,7 +1496,7 @@ export async function malikGodAnswer(
       && !body?.metadata?.conversationRepair
       && !body?.metadata?.petroleumDomain
       && !body?.metadata?.petroleumComputedEvidence
-      && !/^(?:deep|ultra|high|extra-high|pro)$/i.test(String(body?.responseDepth || body?.metadata?.responseDepth || ""))
+      && !heavyDepth
     const compactChatInstructions = [
       CHAT_STYLE_INSTRUCTION,
       "You are MALIK AI, a helpful and capable assistant. Answer in the user's language.",
@@ -1514,7 +1521,7 @@ export async function malikGodAnswer(
       && !body?.metadata?.conversationRepair
       && !body?.metadata?.petroleumDomain
       && !body?.metadata?.petroleumComputedEvidence
-      && !/^(?:deep|ultra|high|extra-high|pro)$/i.test(String(body?.responseDepth || body?.metadata?.responseDepth || ""))
+      && !heavyDepth
     const leanEvidenceInstructions = [
       freshnessEvidenceInstruction(freshness),
       webSources.length
@@ -1665,7 +1672,7 @@ export async function malikGodAnswer(
   }
 
   const [webSources, connected, science] = await Promise.all([
-    usedWeb ? preparedEvidence ? Promise.resolve(preparedEvidence.sources) : gatherSources(legacyFocus.searchText, emitResearch, activity, signal, freshnessMode(body?.responseDepth || body?.metadata?.responseDepth), requestFreshness.timeZone) : Promise.resolve([] as SourceItem[]),
+    usedWeb ? preparedEvidence ? Promise.resolve(preparedEvidence.sources) : gatherSources(legacyFocus.searchText, emitResearch, activity, signal, freshnessMode(turnDepth), requestFreshness.timeZone) : Promise.resolve([] as SourceItem[]),
     serverConnected
       ? Promise.resolve(serverConnected)
       : requestedConnected ? Promise.resolve(requestedConnected) : fusionActive ? collectMalikConnectedContext(prompt, activity) : Promise.resolve({ context: "", sources: [] as SourceItem[] }),
