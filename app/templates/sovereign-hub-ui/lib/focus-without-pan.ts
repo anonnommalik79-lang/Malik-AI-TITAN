@@ -155,10 +155,14 @@ export function focusWithoutPan(field: HTMLTextAreaElement, options: { rise?: bo
     win.cancelAnimationFrame(paintFrame)
     field.removeEventListener("blur", finish)
     clearGuess()
+    // Back in place at once: the field's own CSS transition must not fly it
+    // down from the top or fade it in, so it stays off until the move is laid out.
     field.style.removeProperty("transform")
     field.style.removeProperty("opacity")
-    field.style.removeProperty("transition")
     copy?.remove()
+    void field.offsetHeight
+    win.getComputedStyle(field).transform
+    field.style.removeProperty("transition")
   }
   active = { field, finish }
 
