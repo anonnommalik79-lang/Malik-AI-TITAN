@@ -14,6 +14,7 @@ export function observeMobileViewport(win: Window = window, doc: Document = docu
     root.removeAttribute("data-malik-mobile-viewport")
     root.removeAttribute("data-malik-keyboard")
     root.style.removeProperty("--malik-viewport-height")
+    root.style.removeProperty("--malik-viewport-full-height")
     root.style.removeProperty("--malik-viewport-top")
     root.style.removeProperty("--malik-viewport-page-top")
   }
@@ -46,6 +47,9 @@ export function observeMobileViewport(win: Window = window, doc: Document = docu
     root.setAttribute("data-malik-mobile-viewport", "true")
     root.setAttribute("data-malik-keyboard", keyboardOpen ? "open" : "closed")
     root.style.setProperty("--malik-viewport-height", `${height}px`)
+    // The height before the keyboard opened: the phone home keeps it, so the
+    // design does not move or shrink while the person types.
+    root.style.setProperty("--malik-viewport-full-height", `${Math.max(fullHeight, height)}px`)
     root.style.setProperty("--malik-viewport-top", `${Math.max(0, viewport?.offsetTop || 0)}px`)
     // iOS may scroll the document itself while visualViewport.offsetTop stays
     // zero. An absolute home shell needs document coordinates, not just offsetTop.

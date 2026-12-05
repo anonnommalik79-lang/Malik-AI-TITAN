@@ -467,9 +467,11 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
 }
 
 
-/* Keyboard-only iOS home geometry. One document-coordinate shell, not two
-   nested fixed boxes which Safari may independently pan when focusing input.
-   Fit the whole artwork and all three controls into the remaining space. */
+/* Keyboard open on the phone home: the design does not move or resize. The
+   home keeps the height it had before the keyboard and stays exactly where
+   the person sees it (Safari pans the page when an input is focused, so it
+   is pinned to the visible top); the keyboard simply covers its lower part.
+   Only the composer moves: it rises to sit right above the keyboard. */
 @media (max-width: 767px) {
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero),
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body {
@@ -485,98 +487,26 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
     left: 0 !important;
     right: 0 !important;
     bottom: auto !important;
-    height: var(--malik-viewport-height, 100dvh) !important;
+    height: var(--malik-viewport-full-height, 100lvh) !important;
     min-height: 0 !important;
-    max-height: var(--malik-viewport-height, 100dvh) !important;
+    max-height: none !important;
     overflow: clip !important;
     background: #000 !important;
   }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .malik-main-column {
-    display: flex !important;
-    flex-direction: column !important;
-    height: 100% !important;
-    min-height: 0 !important;
-    max-height: 100% !important;
-    overflow: clip !important;
+  /* The keyboard zeroes --malik-composer-bottom elsewhere; here the bottom
+     padding stays what it was so the poster above keeps its exact size. */
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome {
+    padding-bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
   }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .malik-main-column > div:has(> main .thome-mobile-hero) {
-    /* This row is the vertical flex item under the header. Give its only
-       grid track the remaining space so main's percentage height is definite. */
-    display: grid !important;
-    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
-    flex: 1 1 0px !important;
-    min-height: 0 !important;
-    overflow: clip !important;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell main:has(.thome-mobile-hero) {
-    height: 100% !important;
-    min-height: 0 !important;
-    max-height: 100% !important;
-    padding-bottom: 0 !important;
-    overflow: clip !important;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell :is(.malik-mobile-home, .malik-main-scroll-host, .titan-content, .thome, .thome-inner, .thome-launcher, .thome-welcome):has(.thome-mobile-hero) {
-    height: 100% !important;
-    min-height: 0 !important;
-    max-height: 100% !important;
-    overflow: clip !important;
-    padding-bottom: 0 !important;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome:has(.thome-mobile-hero) {
-    /* Match the sizing rule's specificity so its padding reset cannot flush
-       the focused composer against the system keyboard. */
-    padding-bottom: 10px !important;
-    justify-content: flex-start !important;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-hero {
-    flex: 1 1 0 !important;
-    min-height: 0 !important;
-    overflow: clip !important;
-  }
+  /* Closed, the composer ends that padding above the screen bottom. Open, it
+     rises by the keyboard height and ends 10px above the keyboard. */
   html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-welcome > .thome-composer {
-    flex: 0 0 auto !important;
-    margin-top: auto !important;
+    transform: translateY(calc(var(--malik-viewport-height, 100dvh) - var(--malik-viewport-full-height, 100dvh) + max(10px, env(safe-area-inset-bottom, 0px)) - 10px)) !important;
+    transition: none !important;
     scroll-margin: 0 !important;
   }
 }
 
-
-/* Keyboard open: the same poster as without the keyboard - full width, with
-   its own painted cards and the tap targets over them - fitted to the height
-   left above the composer. The owner chose this over a smaller, complete
-   artwork with separate compact cards (it shrank to a small square on iPhone).
-   The art and the targets are both sized in % of the poster, so they stay
-   aligned at any height. */
-@media (max-width: 767px) {
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .malik-dashboard-shell .thome-mobile-hero {
-    place-items: center;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-poster {
-    /* --mp-v is the poster's drawn height: the free height, but never below
-       70% of the natural height. On a very short screen the sky above the
-       planet is cut instead of squashing the art further; the bottom - the
-       title, the figure and the painted cards - stays whole. */
-    --mp-w: min(calc(100cqw - 24px), 448px);
-    --mp-h: calc(100cqh - 8px);
-    --mp-v: max(var(--mp-h), calc(var(--mp-w) * 1042 / 707 * .7));
-    width: var(--mp-w) !important;
-    height: var(--mp-h) !important;
-    min-height: 0 !important;
-    aspect-ratio: auto !important;
-    overflow: hidden;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-poster::before {
-    /* Same crop of the 707x1536 source as without the keyboard (rows 156-1198),
-       drawn --mp-v tall and anchored to the bottom of the poster. */
-    background-size: 100% calc(var(--mp-v) * 1536 / 1042) !important;
-    background-position: center calc(var(--mp-h) - var(--mp-v) * 1198 / 1042) !important;
-  }
-  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-cards {
-    /* The tap targets follow the painted cards at the same drawn height. */
-    bottom: calc(var(--mp-v) * .017) !important;
-    height: calc(var(--mp-v) * .175) !important;
-  }
-}
 @media (max-width: 767px) {
   /* The poster paints the cards; their markup is only the tap target and its label. */
   html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card :is(.thome-mobile-card-icon, .thome-mobile-card-detail, .thome-mobile-card-arrow) {

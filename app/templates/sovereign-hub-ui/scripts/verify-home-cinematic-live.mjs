@@ -140,16 +140,17 @@ try {
         console.log("panned keyboard geometry", JSON.stringify(keyboardHome))
         assert.ok(keyboardHome.art.width > 0 && keyboardHome.art.height > 0, "the lunar artwork must remain visible")
         assert.match(keyboardHome.art.background, /malik-mobile-home-lunar-reference\.jpg/)
-        assert.ok(keyboardHome.header.top >= visible.top, "the header must follow the panned viewport")
-        assert.ok(keyboardHome.poster.top >= keyboardHome.header.bottom && keyboardHome.poster.height > 0)
-        assert.ok(keyboardHome.cards.top >= keyboardHome.poster.top - 1 && keyboardHome.cards.height >= 44, "the painted cards keep usable height inside the poster")
-        // The owner's keyboard design: the same full-width poster, only shorter - never a small centred square.
-        assert.ok(keyboardHome.poster.width >= width - 48, "the poster keeps its full width with the keyboard open")
+        // The owner's keyboard design: nothing moves or resizes - the header,
+        // poster and cards stay exactly where they were with the keyboard
+        // closed, the keyboard covers the lower part, only the composer rises.
+        const same = (open, closed, what) => {
+          assert.ok(Math.abs(open.top - visible.top - closed.y) < 1.5, `${what} must not move with the keyboard open`)
+          assert.ok(Math.abs(open.height - closed.height) < 1.5 && Math.abs(open.width - closed.width) < 1.5, `${what} must not resize with the keyboard open`)
+        }
+        same(keyboardHome.header, bounds.header, "the header")
+        same(keyboardHome.poster, bounds.poster, "the poster")
+        same(keyboardHome.cards, bounds.cards, "the cards")
         assert.ok(Math.abs(keyboardHome.art.width - keyboardHome.poster.width) <= 1, "the artwork fills the poster width")
-        assert.ok(keyboardHome.poster.bottom <= keyboardHome.composer.top + 1, "whole poster must fit before composer")
-        assert.ok(keyboardHome.cards.bottom <= keyboardHome.composer.top + 1, "all three cards must remain above composer")
-        assert.ok(keyboardHome.cards.width >= keyboardHome.poster.width * .85, "the card targets span the painted cards")
-        assert.ok(keyboardHome.cards.height >= 44, "the card targets stay tappable")
         assert.ok(keyboardHome.composer.bottom <= visible.top + visible.height - 6, "the composer must stay above the keyboard")
         assert.ok(visible.top + visible.height - keyboardHome.composer.bottom <= 24, "no empty gap between composer and keyboard")
         assert.equal(await editor.evaluate(field => field === document.activeElement), true)
@@ -184,12 +185,11 @@ try {
           console.error("resized keyboard geometry", JSON.stringify(await page.evaluate(measureKeyboard)))
           throw error
         })
-        const openPoster = await hero.locator(".thome-mobile-poster").boundingBox()
-        const openComposer = await composer.boundingBox()
-        const openCards = await hero.locator(".thome-mobile-cards").boundingBox()
-        assert.ok(openPoster.y + openPoster.height <= openComposer.y + 1, "the entire poster fits")
-        assert.ok(openPoster.width >= width - 48, "the poster keeps its full width")
-        assert.ok(openCards.y + openCards.height <= openComposer.y + 1 && openCards.height >= 44, "cards remain visible and tappable")
+        const openPoster = await page.evaluate(() => document.querySelector(".thome-mobile-poster").getBoundingClientRect().toJSON())
+        const openCards = await page.evaluate(() => document.querySelector(".thome-mobile-cards").getBoundingClientRect().toJSON())
+        assert.ok(Math.abs(openPoster.y - bounds.poster.y) < 1.5 && Math.abs(openPoster.height - bounds.poster.height) < 1.5, "the poster does not move or resize")
+        assert.ok(Math.abs(openPoster.width - bounds.poster.width) < 1.5, "the poster keeps its full width")
+        assert.ok(Math.abs(openCards.y - bounds.cards.y) < 1.5 && Math.abs(openCards.height - bounds.cards.height) < 1.5, "the cards do not move")
         await editor.blur()
         await page.setViewportSize({ width, height })
         await page.locator('html[data-malik-keyboard="closed"]').waitFor({ state: "attached" })
@@ -230,20 +230,25 @@ try {
           await editor.tap()
           await page.setViewportSize({ width, height: shortHeight })
           await page.locator('html[data-malik-keyboard="open"]').waitFor({ state: "attached" })
-          await page.waitForFunction(() => {
+          await page.waitForFunction(({ closed }) => {
             const composer = document.querySelector(".thome-welcome > .thome-composer")?.getBoundingClientRect()
             const poster = document.querySelector(".thome-mobile-poster")?.getBoundingClientRect()
             const header = document.querySelector(".titan-topbar")?.getBoundingClientRect()
             const cards = [...document.querySelectorAll(".thome-mobile-card")].map(el => el.getBoundingClientRect())
             const bottom = window.visualViewport?.height ?? window.innerHeight
-            return composer && poster && header && header.height > 0 && poster.height > 0 &&
-              poster.top >= header.bottom - 1 && poster.bottom <= composer.top + 1 &&
-              cards.length === 3 && cards.every(c => c.width >= 44 && c.height >= 44 && c.top >= header.bottom - 1 && c.bottom <= composer.top + 1) &&
-              // Full-width poster with its painted cards; the markup labels stay hidden.
-              poster.width >= window.innerWidth - 48 &&
+            const near = (a, b) => Math.abs(a - b) < 1.5
+            // The design stays exactly as it was with the keyboard closed;
+            // the painted cards keep their hidden markup labels.
+            return composer && poster && header && cards.length === 3 &&
+              near(header.top, closed.header.y) && near(header.height, closed.header.height) &&
+              near(poster.top, closed.poster.y) && near(poster.height, closed.poster.height) && near(poster.width, closed.poster.width) &&
+              cards.every(c => c.width >= 44 && c.height >= 44) &&
               [...document.querySelectorAll(".thome-mobile-card-detail")].every(detail => getComputedStyle(detail).display === "none") &&
               composer.height > 0 && composer.bottom <= bottom && bottom - composer.bottom <= 24
-          }, undefined, { timeout: 5000 })
+          }, { closed: bounds }, { timeout: 5000 }).catch(async error => {
+            console.error(`cycle ${cycle} keyboard geometry`, JSON.stringify(await page.evaluate(measureKeyboard)))
+            throw error
+          })
           await editor.fill(`Keyboard cycle ${cycle}`)
           assert.equal(await editor.inputValue(), `Keyboard cycle ${cycle}`)
           if (output && cycle === 20) await page.screenshot({ path: path.join(output, `Malik-AI-${width}-cycle20-open.png`) })
