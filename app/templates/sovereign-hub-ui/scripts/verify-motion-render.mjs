@@ -442,6 +442,39 @@ try {
   assert.ok(!rejected.videoUrl)
   console.log("PASS an explicit photorealism request cannot become a flat fallback MP4")
 
+  // Provider HTTP failures are fixtures, but queue, renderer, storage and
+  // downloaded MP4 below are real. No TTS is requested or mocked.
+  reply = undefined
+  const watchPrompt = "/motion Создай фотореалистичный CGI-ролик механических наручных часов. Длительность 8 секунд, формат 16:9. Сделай три разных плана. Сначала покажи часы целиком в мягком студийном свете. Затем плавно приблизь камеру к циферблату, чтобы были видны фактура металла, деления и движение секундной стрелки. В финале покажи часы сбоку, чтобы свет скользил по стеклу и корпусу. Добавь тихую атмосферную музыку. Без диктора. Без надписей и логотипов. Покажи ход рендера и верни готовый MP4 с плеером и кнопкой скачивания прямо в чате."
+  const watchIntent = resolveCodeVideo(watchPrompt)
+  assert.ok(watchIntent)
+  assert.equal(watchIntent.duration, 8)
+  const watchStart = Date.now()
+  const watchPost = await post(watchIntent.prompt, watchIntent.duration)
+  assert.equal(watchPost.status, 202)
+  const watchJob = await finish((await watchPost.json()).jobId)
+  assert.equal(watchJob.stage, "ready", watchJob.error)
+  assert.equal(watchJob.mode, "local")
+  assert.equal(watchJob.narration, undefined)
+  const watchUrl = new URL(watchJob.videoUrl, endpoint)
+  const watchCtx = {params:Promise.resolve({id:watchUrl.pathname.split("/").at(-1)})}
+  const watchDownload = await assets.GET(new Request(watchUrl), watchCtx)
+  assert.equal(watchDownload.status, 200)
+  const watchFile = join(output,"mechanical-watch.mp4")
+  await writeFile(watchFile, Buffer.from(await watchDownload.arrayBuffer()))
+  const watchStreams = JSON.parse(execFileSync("ffprobe", ["-v","error","-show_streams","-of","json",watchFile])).streams
+  assert.equal(watchStreams[0].codec_name,"h264")
+  assert.equal(+watchStreams[0].duration,8)
+  assert.equal(watchStreams[0].width * 9,watchStreams[0].height * 16)
+  assert.equal(+watchStreams[0].nb_frames,watchJob.format.frames)
+  assert.equal(watchStreams[1].codec_name,"aac")
+  assert.ok(Math.abs(+watchStreams[1].duration-8)<.1)
+  execFileSync("ffmpeg",["-v","error","-xerror","-i",watchFile,"-f","null","-"])
+  for (const [index,at] of [1.3,4,6.7].entries()) execFileSync("ffmpeg",["-y","-v","error","-ss",String(at),"-i",watchFile,"-frames:v","1",join(output,"watch-shot-"+(index+1)+".png")])
+  globalThis.__malikTestUser = "another-user"
+  assert.equal((await assets.GET(new Request(watchUrl),watchCtx)).status,404)
+  globalThis.__malikTestUser = owner
+  console.log("PASS detailed watch fallback through queue and owner-only MP4", { elapsedMs:Date.now()-watchStart,format:watchJob.format })
   if (process.env.MALIK_MOTION_PIPER_DIR) {
     const voice = await api.POST(new Request(endpoint, {
       method: "POST", body: JSON.stringify({
