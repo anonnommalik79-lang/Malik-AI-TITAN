@@ -17,10 +17,11 @@ function ItemLabel({ item }: { item: AnswerVisualItem }) {
 }
 
 /** CSS/semantic HTML only: no canvas snapshots, chart dependency or network calls. */
-export function MalikAnswerVisual({ visual, stateKey }: { visual: AnswerVisual; stateKey?: string }) {
+/** `showTitle` is off when the heading right above already says the same words. */
+export function MalikAnswerVisual({ visual, stateKey, showTitle = true }: { visual: AnswerVisual; stateKey?: string; showTitle?: boolean }) {
   if (visual.type === "checklist") return <MalikAnswerChecklist title={visual.title} items={visual.items} stateKey={stateKey} />
   if (visual.type === "flow") return <figure className="malik-answer-flow" data-malik-answer-visual="flow" aria-label={visual.title}>
-    <figcaption><strong>{visual.title}</strong>{visual.subtitle ? <span>{visual.subtitle}</span> : null}</figcaption>
+    <figcaption>{showTitle ? <strong>{visual.title}</strong> : null}{visual.subtitle ? <span>{visual.subtitle}</span> : null}</figcaption>
     <ol>{visual.stages.map((stage, index) => <li key={index}>
       {index > 0 ? <span className="malik-answer-flow__arrow" aria-hidden="true">↓</span> : null}
       <div className={stage.nodes ? "malik-answer-flow__stage is-parallel" : "malik-answer-flow__stage"}>
@@ -30,7 +31,7 @@ export function MalikAnswerVisual({ visual, stateKey }: { visual: AnswerVisual; 
     </li>)}</ol>
   </figure>
   if (visual.type === "comparison") return <figure className="malik-answer-comparison malik-answer-visual-enter" data-malik-answer-visual="comparison" aria-label={visual.title}>
-    <figcaption>{visual.title}</figcaption>
+    {showTitle ? <figcaption>{visual.title}</figcaption> : null}
     <div className={`malik-answer-comparison__columns${visual.columns.length === 3 ? " is-three" : ""}`}>
       {visual.columns.map((column, index) => <div key={index} className="malik-answer-comparison__column">
         <span className="malik-answer-comparison__label">{column.label}</span>
@@ -44,7 +45,7 @@ export function MalikAnswerVisual({ visual, stateKey }: { visual: AnswerVisual; 
   const maxValue = visual.type === "bars" ? Math.max(...visual.items.map((item) => Math.abs(item.value))) || 1 : 1
   return <figure data-malik-answer-visual={visual.type} aria-label={visual.title} className="malik-answer-visual-enter my-5 w-full min-w-0 overflow-hidden rounded-2xl border border-white/15 bg-black px-4 py-5 text-white sm:px-6">
     <figcaption className="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div className="min-w-0 flex-1"><span className="block break-words text-sm font-medium leading-6 text-zinc-400">{visual.title}</span>
+      <div className="min-w-0 flex-1">{showTitle ? <span className="block break-words text-sm font-medium leading-6 text-zinc-400">{visual.title}</span> : null}
         {visual.subtitle ? <span className="mt-1 block break-words text-xs leading-5 text-zinc-400">{visual.subtitle}</span> : null}
         {total !== null && visual.type === "composition" ? <span data-malik-visual-total className="mt-2 block break-words text-4xl font-bold tracking-tight sm:text-5xl"><Value value={total} unit={visual.unit} /></span> : null}
       </div>

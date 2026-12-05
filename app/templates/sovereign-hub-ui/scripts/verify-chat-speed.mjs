@@ -1,5 +1,10 @@
-// «Глубоко», MAX and Work must not turn a short everyday question into a
-// minutes-long job; real tasks keep the deep path.
+// Chat speed contracts, each from a measured live answer:
+// - «Глубоко», MAX and Work must not turn a short everyday question into a
+//   minutes-long job; real tasks keep the deep path.
+// - Google News redirect links are never opened (4 of them cost a news answer 11 s).
+// - A quick answer stops waiting for the slowest site soon after the first page.
+// - Overviews and long documents stream as they are written, web sources or
+//   not (a 20 s plan sat on «Думаю…»); current facts still wait for the check.
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import { isFastChatRequest, wantsFullShape } from "../lib/ai/request-kind.ts"
@@ -30,4 +35,16 @@ assert.equal((answer.match(/&& !heavyDepth/g) || []).length, 2, "both lean promp
 assert.match(answer, /requestedDepth: turnDepth/)
 assert.doesNotMatch(answer, /freshnessMode\(body\?\.responseDepth/, "the raw selector never sets the research depth")
 
-console.log("PASS quick turns: short questions stay fast under «Глубоко», MAX and Work; real tasks keep the deep path")
+const UNREADABLE = new RegExp(/const UNREADABLE_PAGE_HOSTS = \/(.+)\/iu/u.exec(router)?.[1] || "^$", "iu")
+assert.ok(UNREADABLE.test("news.google.com"), "Google News redirect links are not opened")
+assert.ok(!UNREADABLE.test("tengrinews.kz") && !UNREADABLE.test("google.com"), "real publishers are still read")
+assert.match(router, /pageCandidates = unique\.filter\([^\n]*!UNREADABLE_PAGE_HOSTS\.test\(source\.domain\)\)/)
+assert.match(router, /const FAST_READ_GRACE_MS = 1500/)
+assert.match(router, /const quick = mode === "fast" && !retail && !intent\.publicLookup && !intent\.lastOccurrence/,
+  "prices, public lookups and past editions keep waiting for their exact pages")
+assert.match(router, /grace = setTimeout\(\(\) => settle\.abort\(\), FAST_READ_GRACE_MS\)/)
+
+const stream = /onToken: \(format \|\| attribution \|\| freshness\.needsSearch \|\| truthNeedsLiveEvidence\(focus\.searchText\)\) \? undefined : accuracyTokenGate\(focus\.searchText, emitToken, \{ longForm: wantsFullShape\(focus\.shapeText\) \}\)/
+assert.match(answer, stream, "overviews and long documents stream even with web sources; current facts, attributions, live truths and strict formats wait")
+
+console.log("PASS chat speed: quick turns stay fast, Google News links are skipped, slow sites are not awaited, overviews and long documents stream")

@@ -269,6 +269,11 @@ test("prose with list numbers, years and sizes streams; only computations are he
   assert.equal(output, "Итого ", "a computation split across chunks is still caught")
   for (const prompt of ["Сколько будет 15% от 2400?", "Реши 17 * 23", "Бюджет 500 тыс тенге, составь план закупок"]) assert.equal(accuracyTokenGate(prompt, () => assert.fail()), undefined, prompt)
   for (const prompt of ["Составь план тренировок на 7 дней", "Топ 5 фильмов 2024 года", "Расскажи про iPhone 17"]) assert.ok(accuracyTokenGate(prompt, () => {}), prompt)
+  // A long document with a budget streams its prose and still stops at the first computation.
+  let planned = ""; const plan = accuracyTokenGate("Составь бизнес-план кофейни в Алматы с бюджетом 15 млн тенге", chunk => { planned += chunk }, { longForm: true })
+  for (const chunk of ["## Стартовые расходы\n", "Аренда 400 000 ₸ в месяц.\n", "Итого: 5 500 000 + 3 500 000 = 9 000 000"]) plan(chunk)
+  assert.ok(planned.startsWith("## Стартовые расходы\nАренда 400 000 ₸ в месяц.\n"), "a long plan with a budget streams its prose")
+  assert.doesNotMatch(planned, /=|\+/u, "and still stops at the first computation")
 })
 test("code streaming preserved", () => {
   let output = ""; const emit = accuracyTokenGate("Напиши React компонент", chunk => { output += chunk })

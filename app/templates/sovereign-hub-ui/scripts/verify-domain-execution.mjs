@@ -56,7 +56,9 @@ async function execute(prompt, extra = {}) {
 test("semantic interpretation activates real search in the MAX coordinator and returns one evidence-gated final answer", async () => {
   const { answer, tokens } = await execute(unknown)
   assert.equal(calls.planning, 1); assert.equal(searches.length, 1); assert.equal(searches[0], unknown)
-  assert.equal(calls.final, 1); assert.deepEqual(tokens, [], "unverified web drafts must not stream")
+  // The web answer streams as it is written, like ChatGPT search; the
+  // evidence-gated final snapshot (answer.content) replaces the draft at the end.
+  assert.equal(calls.final, 1); assert.deepEqual(tokens, [providerText], "the web answer streams while it is written")
   assert.equal(answer.usedWeb, true)
   assert.deepEqual(reads,[source.url])
   assert.ok(answer.sources.some(item=>item.url===source.url && item.readAt),"real coordinator records the page read")

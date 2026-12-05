@@ -156,6 +156,14 @@ export const CHAT_STYLE_INSTRUCTION = [
   "In everyday and casual answers occasionally use 1-2 fitting emoji only where they genuinely add warmth or mark a point; zero is normal (for example 🍲 for a recipe, ✅ for a tip, 🚀 for a plan). Never put emoji inside code, formulas, calculations, tables, formal documents or letters the user will send, and never in answers about illness, death, grief, danger or other painful topics.",
 ].join(" ")
 
+// Google News article links are redirect wrappers that open only in a browser
+// running JavaScript: every read of one failed after the full timeout (four of
+// them cost a news answer 11 s). The feed's title, outlet and date are the evidence.
+const UNREADABLE_PAGE_HOSTS = /^(?:news\.google\.com)$/iu
+// A quick answer does not wait for the slowest site: once one page is read, the
+// others get this long, then their search snippets stand in for them.
+const FAST_READ_GRACE_MS = 1500
+
 const CACHE = new Map<string, { expiresAt: number; value: GodAnswer }>()
 const SEARCH_CACHE_VERSION = "current-evidence-v7-fresh-news"
 
@@ -912,7 +920,7 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
   const triedPages = new Set<string>()
   let readPages = 0
   const scatter = !retail && isScatterVisualRequest(prompt)
-  const readSource = async (source: SourceItem) => {
+  const readSource = async (source: SourceItem, settled?: AbortSignal, onRead?: () => void) => {
     triedPages.add(source.url)
     const call = activity?.start(`Чтение · ${source.domain}`, "read", "web.read", { url: source.url }, source.url)
     emit?.({
@@ -926,14 +934,16 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
     })
     let page: Awaited<ReturnType<typeof fetchPageText>>
     try {
-      page = await fetchPageText(source, { signal: budget, timeoutMs: retail ? 6500 : 8000, product: Boolean(retail), scatter })
+      page = await fetchPageText(source, { signal: settled ? AbortSignal.any([budget, settled]) : budget, timeoutMs: retail ? 6500 : 8000, product: Boolean(retail), scatter })
       signal?.throwIfAborted()
     } catch (error) {
       activity?.finish(call, undefined, signal?.aborted ? "cancelled" : "failed", signal?.aborted ? "Чтение остановлено пользователем" : "Не удалось прочитать страницу")
       throw error
     }
-    activity?.finish(call, page ? { title: page.title, reader: page.provider, characters: page.text.length, excerpt: page.text.slice(0, 1200) } : { title: source.title, snippet: source.snippet, limitation: "Полная страница недоступна; доступен только поисковый фрагмент" }, page ? "completed" : "failed", page ? undefined : "Не удалось прочитать полную страницу")
+    const late = !page && Boolean(settled?.aborted) && !budget.aborted
+    activity?.finish(call, page ? { title: page.title, reader: page.provider, characters: page.text.length, excerpt: page.text.slice(0, 1200) } : { title: source.title, snippet: source.snippet, limitation: late ? "Страница отвечала слишком долго; использован фрагмент из поиска" : "Полная страница недоступна; доступен только поисковый фрагмент" }, page ? "completed" : "failed", page ? undefined : late ? "Страница отвечала слишком долго — использован фрагмент из поиска" : "Не удалось прочитать полную страницу")
     if (!page) return source
+    onRead?.()
     readPages++
     const tableEvidence = scatter && page.scatterTable && page.readAt ? scatterTableCitation(page.scatterTable, page.text) : undefined
     const pageEvidence = { ...source, occurrence: undefined, title: page.title || source.title, snippet: retail ? retailPageEvidence(page.text, page.title || source.title) : intent.publicLookup ? publicLookupPassage(intent.publicLookup, page.text) : tableEvidence || page.text.slice(0, intent.lastOccurrence ? 18_000 : attributionKind(prompt) ? 5200 : 2200), publishedAt: page.publishedAt || source.publishedAt, updatedAt: page.updatedAt, ...(page.retailOffer ? { retailOffer: page.retailOffer } : {}), checkedAt: new Date().toISOString(), readAt: page.readAt || new Date().toISOString(), ...(page.image ? { image: page.image } : {}) }
@@ -943,13 +953,23 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
     return opened
   }
   const read = async (candidates: SourceItem[], limit: number) => {
-    const rows = await mapBounded(candidates.slice(0, limit), retail ? 3 : 2, readSource)
-    signal?.throwIfAborted()
-    return rows.flatMap(item => item.status === "fulfilled" ? [item.value] : [])
+    // Product prices, public lookups and past editions need their exact pages;
+    // every other quick answer stops waiting shortly after the first page.
+    const settle = new AbortController()
+    const quick = mode === "fast" && !retail && !intent.publicLookup && !intent.lastOccurrence
+    let grace: ReturnType<typeof setTimeout> | undefined
+    const onRead = () => { if (quick && !grace) grace = setTimeout(() => settle.abort(), FAST_READ_GRACE_MS) }
+    try {
+      const rows = await mapBounded(candidates.slice(0, limit), retail ? 3 : 2, source => readSource(source, settle.signal, onRead))
+      signal?.throwIfAborted()
+      return rows.flatMap(item => item.status === "fulfilled" ? [item.value] : [])
+    } finally {
+      if (grace) clearTimeout(grace)
+    }
   }
 
   const receipts = unique.filter(source => publisherRelease(source, prompt))
-  const pageCandidates = unique.filter(source => source !== cohortSource && !receipts.includes(source))
+  const pageCandidates = unique.filter(source => source !== cohortSource && !receipts.includes(source) && !UNREADABLE_PAGE_HOSTS.test(source.domain))
   const readLimit = Math.min(maxSources, Math.max(0, pageLimit - receipts.length))
   const sources = await read(intent.publicLookup ? publicLookupReadOrder(intent.publicLookup, pageCandidates, readLimit) : pageCandidates, readLimit)
   sources.unshift(...receipts)
@@ -1562,8 +1582,14 @@ export async function malikGodAnswer(
       reasoningEffort: compactSimpleChat || leanEvidenceChat || brain.depth === "instant" ? "low" : brain.depth === "balanced" ? "medium" : "high",
       allowCatalog: selection.allowCatalog === true,
       activity,
-      // Do not stream unverified person/date claims before the evidence gate.
-      onToken: (usedWeb || format || attribution || freshness.needsSearch || truthNeedsLiveEvidence(focus.searchText)) ? undefined : accuracyTokenGate(focus.searchText, emitToken),
+      // An overview, an explanation or a long document streams as it is
+      // written even when it uses web sources, like ChatGPT search: the
+      // checked final snapshot replaces the draft at the end. Current facts
+      // (prices, events, who holds a post now), person/date attributions,
+      // truths that need live proof and strict formats still wait for the
+      // evidence gate: there the verifier often rejects the draft.
+      // Measured before: a 20 s business plan sat on «Думаю…» until it was whole.
+      onToken: (format || attribution || freshness.needsSearch || truthNeedsLiveEvidence(focus.searchText)) ? undefined : accuracyTokenGate(focus.searchText, emitToken, { longForm: wantsFullShape(focus.shapeText) }),
       signal,
     }).catch((error) => {
       activity?.finish(modelCall, undefined, "failed", error instanceof Error ? error.message : String(error))

@@ -41,6 +41,12 @@ import { MalikAnswerQuiz } from "./MalikAnswerQuiz"
 import { MalikOilReport } from "./MalikOilReport"
 import { WebsiteProjectCard } from "./work-code/WebsiteProjectCard"
 import { isForgeSiteHtml, SitePublishButton, SitePublishStrip, useSitePublish } from "./SitePublish"
+
+/** Heading and card title say the same words (markup and case aside). */
+function sameVisualTitle(heading: string, title?: string) {
+  const plain = (value: string) => value.replace(/[*_`#]/gu, "").replace(/\s+/gu, " ").trim().toLowerCase()
+  return Boolean(title) && plain(heading) === plain(title || "")
+}
 export type { MalikCitation } from "@/lib/ai/citation-names"
 
 type Props = { text: string; className?: string; allowImages?: boolean; /** Verified reference photos (catalogues, sources), apart from model-written image URLs. Defaults to allowImages. */ referencePhotos?: boolean; autoPreview?: boolean; /** A finished build: each file shows its bar, its code opens on request. */ collapseCode?: boolean; citations?: MalikCitation[]; /** A public answer page: see SharedPageContext. */ shared?: boolean; visualContext?: { question: string; messageId?: string; previousQuestion?: string; previousAnswer?: string; hasAttachment?: boolean; isLatest?: boolean; streaming?: boolean } }
@@ -1645,6 +1651,8 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
       {blocks.map((block, position) => {
         const key = `b${position}`
         const previous = blocks[position - 1]
+        // A card right under a heading with the same words does not repeat it.
+        const captionFits = (title?: string) => !(previous?.kind === "h" && sameVisualTitle(previous.text, title))
         const next = blocks[position + 1]
         const slot = inlineVisualSlots.get(key)
         const dataVisual = dataVisuals.get(position)
@@ -1680,7 +1688,7 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
           return streaming && block.pendingEngine && !(noCharts && block.pendingEngine.type === "chart") && (block.pendingEngine.model !== "simple-pendulum" || pendulumAllowed) ? <MalikVisualPending key={key} type={block.pendingEngine.type} title={block.pendingEngine.title} /> : null
         }
         if (block.kind === "visual") {
-          if (dataVisual) return <Fragment key={key}><MalikAnswerVisual visual={dataVisual} stateKey={visualContext?.messageId ? `${visualContext.messageId}:${key}` : undefined} />{sourcedPhotos}</Fragment>
+          if (dataVisual) return <Fragment key={key}><MalikAnswerVisual visual={dataVisual} showTitle={captionFits(dataVisual.title)} stateKey={visualContext?.messageId ? `${visualContext.messageId}:${key}` : undefined} />{sourcedPhotos}</Fragment>
           return streaming && !(noCharts && (block.visual?.type === "bars" || block.visual?.type === "composition")) ? <p key={key} className="malik-md-p" role="status">Подготавливаю визуализацию…</p> : null
         }
         // The photo row already owns these paragraphs, including across metadata.
@@ -1751,10 +1759,10 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
           if (heatmap) return <Fragment key={key}><HeatmapTable headers={block.headers} rows={block.rows} heatmap={heatmap} label={previous?.kind === "h" ? previous.text : "Тепловая карта"} renderCell={(cell, id) => inline(cell, id)} />{sourcedPhotos}</Fragment>
           if (matrix) return <Fragment key={key}><DecisionMatrixTable headers={block.headers} rows={block.rows} matrix={matrix} label={previous?.kind === "h" ? previous.text : "Матрица решений"} renderCell={(cell, id) => inline(cell, id)} />{sourcedPhotos}</Fragment>
           const comparison = inferComparisonTable(block.headers, block.rows, question, previous?.kind === "h" ? previous.text : "")
-          if (comparison) return <Fragment key={key}><MalikAnswerVisual visual={comparison} />{sourcedPhotos}</Fragment>
+          if (comparison) return <Fragment key={key}><MalikAnswerVisual visual={comparison} showTitle={captionFits(comparison.title)} />{sourcedPhotos}</Fragment>
           return (
             <Fragment key={key}>
-              {dataVisual ? <MalikAnswerVisual visual={dataVisual} /> : null}
+              {dataVisual ? <MalikAnswerVisual visual={dataVisual} showTitle={captionFits(dataVisual.title)} /> : null}
             <ScrollableMarkdownTable label={previous?.kind === "h" ? previous.text : "Таблица ответа"}>
               <table className="malik-md-table">
                 <thead>
@@ -1805,7 +1813,7 @@ export function MalikMarkdown({ text, className, allowImages = true, referencePh
             })
             return <MalikAnswerChecklist key={key} title={previous?.kind === "h" && (checklistPosition === position || /чек|checklist|тізім/iu.test(previous.text)) ? previous.text : "Чек-лист"} items={items} stateKey={visualContext?.messageId ? `${visualContext.messageId}:${key}` : undefined} renderLabel={(label, index) => inline(label, `${key}-task-${index}`)} />
           }
-          return <Fragment key={key}>{dataVisual ? <MalikAnswerVisual visual={dataVisual} /> : null}<MarkdownList list={block.list} keyPrefix={key} visualSlots={inlineVisualSlots} isLatest={visualContext?.isLatest} /></Fragment>
+          return <Fragment key={key}>{dataVisual ? <MalikAnswerVisual visual={dataVisual} showTitle={captionFits(dataVisual.title)} /> : null}<MarkdownList list={block.list} keyPrefix={key} visualSlots={inlineVisualSlots} isLatest={visualContext?.isLatest} /></Fragment>
         }
 
         if (block.kind === "math") return <TexMath key={key} tex={block.tex} display />

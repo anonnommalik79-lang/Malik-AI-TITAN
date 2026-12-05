@@ -27,13 +27,17 @@ const TRAILING_NUMBER = /\d[\d\s.,]{0,23}$/u
  * back left the chat on «Думает…» until the whole answer existed. The stream
  * stops at the first computation the answer makes, and the checked final
  * snapshot takes over from there.
+ *
+ * A long document with amounts (a business plan with a budget) is not a
+ * calculation question: `longForm` lets its prose stream too, and it still
+ * stops at the first computation.
  */
-export function accuracyTokenGate(question: string, emit?: (chunk: string) => void): ((chunk: string) => void) | undefined {
+export function accuracyTokenGate(question: string, emit?: (chunk: string) => void, options: { longForm?: boolean } = {}): ((chunk: string) => void) | undefined {
   if (!emit) return undefined
   // Code literals are not answer assertions; keep existing code streaming.
   const code = /^(?:напиши|создай|сделай|исправь|write|create|build|fix)\s+.{0,40}(?:код|скрипт|компонент|сайт|code|script|component|website|react|html)/iu.test(question)
   if (code) return chunk => emit(chunk)
-  if (isComputationalQuestion(question)) return undefined
+  if (isComputationalQuestion(question) && !options.longForm) return undefined
   let held = false
   let pending = ""
   return chunk => {
