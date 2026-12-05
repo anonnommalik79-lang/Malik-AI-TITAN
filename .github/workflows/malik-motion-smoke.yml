@@ -56,6 +56,7 @@ jobs:
         working-directory: app/templates/sovereign-hub-ui
         env:
           MALIK_MOTION_STRICT: '1'
+          MALIK_MOTION_BUNDLED_RU: '1'
         run: node scripts/install-procedural-video.mjs
       - name: Render and decode real MP4
         run: |
@@ -108,6 +109,9 @@ jobs:
               finally:reader.close()
               subprocess.run([ff,'-v','error','-i',str(out),'-f','null','-'],check=True)
           PY
+      - name: Reject music-only or muted narration in decoded MP4
+        working-directory: app/templates/sovereign-hub-ui
+        run: .malik-motion/bin/python scripts/procedural-video/verify_motion_narration.py
       - name: Install route test dependencies
         working-directory: app/templates/sovereign-hub-ui
         run: npm ci --legacy-peer-deps --no-audit --no-fund
@@ -115,6 +119,10 @@ jobs:
         working-directory: app/templates/sovereign-hub-ui
         env:
           MALIK_MOTION_QA_OUTPUT: /tmp/motion-qa-output
+          MALIK_MOTION_BUNDLED_RU: '1'
+          MALIK_MOTION_QA_RUSSIAN: '1'
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
         run: |
           ROOT="$PWD/.malik-motion"
           export LD_LIBRARY_PATH="$ROOT/gl/usr/lib/x86_64-linux-gnu:$ROOT/gl/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"

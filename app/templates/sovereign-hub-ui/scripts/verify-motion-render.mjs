@@ -475,21 +475,42 @@ try {
   assert.equal((await assets.GET(new Request(watchUrl),watchCtx)).status,404)
   globalThis.__malikTestUser = owner
   console.log("PASS detailed watch fallback through queue and owner-only MP4", { elapsedMs:Date.now()-watchStart,format:watchJob.format })
-  if (process.env.MALIK_MOTION_PIPER_DIR) {
-    const voice = await api.POST(new Request(endpoint, {
-      method: "POST", body: JSON.stringify({
-        duration: 8, aspect: "16:9", delivery: "chat-job", requestId: randomUUID(),
-        narration: { locale: "en-US", voice: "female", captions: "cinematic" },
-        scenes: [
-          { kind: "orbit", caption: "An orbit", narration: "Gravity bends the path." },
-          { kind: "magnetar", caption: "A turning star", narration: "The star rotates." },
-        ],
-      }),
-    }))
-    assert.equal(voice.status, 202)
+  const russian = process.env.MALIK_MOTION_QA_RUSSIAN === "1"
+  if (russian || process.env.MALIK_MOTION_PIPER_DIR) {
+    const capabilities = await api.GET(new Request(endpoint))
+    assert.equal(capabilities.status, 200)
+    assert.ok((await capabilities.json()).configuredNarrationLocales.includes(russian ? "ru-RU" : "en-US"))
+    const lines = russian ? ["Модуль «Орёл» приближается к Луне.", "Нил Армстронг ступает на Луну."] : ["Gravity bends the path.", "The star rotates."]
+    if (russian) {
+      reply = () => JSON.stringify({ audio: "cinematic", scenes: [
+        { caption: "Модуль «Орёл»", world: { environment:"lunar",light:"night",framing:"wide",seed:1969 },
+          background: "0C111A", objects: [shape("rect",.55,.38,.10,.14,"BD9F59",{toY:.56,material:"steel"}),
+            shape("polygon",.55,.32,.13,.10,"CACAD0",{points:[[0,1],[.22,0],[.75,0],[1,1]],toY:.50}),
+            shape("particles",.55,.69,.19,.15,"C9BA9F",{count:16,opacity:.22,endOpacity:.80})], narration: lines[0] },
+        { caption: "Первый шаг", world: { environment:"lunar",light:"night",framing:"close",seed:1969 },
+          background:"111827",objects:[shape("ellipse",.44,.72,.35,.12,"060A12",{opacity:.65}),
+            shape("rect",.49,.47,.12,.37,"DCDFE6",{material:"fabric",toY:.56}),
+            shape("ellipse",.52,.64,.23,.12,"B8BFC4",{material:"fabric",toY:.73}),
+            shape("particles",.56,.72,.27,.13,"C9BA9F",{count:22,opacity:.08,endOpacity:.83})], narration: lines[1] },
+      ] })
+    }
+    const voice = russian ? await post("Видео кодом: реалистичная высадка «Аполлона-11», 16:9, русская озвучка мужским голосом и музыка.", 8)
+      : await api.POST(new Request(endpoint, {
+        method: "POST", body: JSON.stringify({
+          duration: 8, aspect: "16:9", delivery: "chat-job", requestId: randomUUID(),
+          narration: { locale: "en-US", voice: "female", captions: "cinematic" },
+          scenes: [
+            { kind: "orbit", caption: "An orbit", narration: lines[0] },
+            { kind: "magnetar", caption: "A turning star", narration: lines[1] },
+          ],
+        }),
+      }))
+    assert.equal(voice.status, 202, voice.status === 202 ? undefined : await voice.text())
     const receipt = await finish((await voice.json()).jobId)
     assert.equal(receipt.stage, "ready", receipt.error)
     assert.equal(receipt.narration.provider, "piper")
+    assert.equal(receipt.narration.locale, russian ? "ru-RU" : "en-US")
+    reply = undefined
     assert.equal(receipt.format.audio, true)
     assert.equal(receipt.storage, "instance")
     for (const [format, mime] of [["srt", "application/x-subrip"], ["vtt", "text/vtt"], ["ass", "text/x-ssa"]]) {
@@ -499,12 +520,18 @@ try {
       const ctx = { params: Promise.resolve({ id }) }
       const res = await assets.GET(request, ctx)
       assert.equal(res.headers.get("content-type"), mime)
-      assert.match(await res.text(), /Gravity bends the path/u)
+      assert.ok((await res.text()).includes(lines[0]))
       globalThis.__malikTestUser = "another-user"
       assert.equal((await assets.GET(request, ctx)).status, 404)
       globalThis.__malikTestUser = owner
     }
-    console.log("PASS real offline neural voice through the authenticated queue and owner-only SRT/VTT/ASS downloads")
+    const voiceUrl = new URL(receipt.videoUrl, endpoint)
+    const mp4 = await assets.GET(new Request(voiceUrl), { params: Promise.resolve({ id: voiceUrl.pathname.split("/").at(-1) }) })
+    assert.equal(mp4.status, 200)
+    const file = join(output, russian ? "lunar-russian-narration.mp4" : "english-narration.mp4")
+    await writeFile(file, Buffer.from(await mp4.arrayBuffer()))
+    execFileSync("ffmpeg", ["-v","error","-xerror","-i",file,"-f","null","-"])
+    console.log("PASS real offline neural voice, queue, decoded MP4 and owner-only SRT/VTT/ASS downloads", receipt.narration)
   }
   await writeFile(join(output, "metrics.json"), JSON.stringify(results, null, 2) + "\n")
 } finally {

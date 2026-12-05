@@ -11,6 +11,7 @@ test("the brief distinguishes explicit speech, silence, typography and aspect", 
   const quiet = motionBrief("Море без звука и без надписей, 16:9. Диктор не нужен.")
   assert.deepEqual(quiet, { aspect: "16:9", titles: false, music: false, scoreRequested: false })
   assert.ok(!motionBrief("Ролик с музыкой, без диктора").narration)
+  assert.equal(motionBrief("С озвучкой русского языка сделай один исторический ролик").narration?.locale, "ru-RU")
   assert.equal(motionBrief("Квадратное видео с озвучкой по-русски, без музыки").aspect, "1:1")
   assert.equal(motionBrief("Квадратное видео с озвучкой по-русски, без музыки").music, false)
   assert.equal(motionBrief("30 секунд, қазақша дыбыстау, әйел дауысы, музыка").narration?.locale, "kk-KZ")

@@ -77,6 +77,7 @@ def mix_track(ffmpeg, target, duration, times, score, narration):
     """Return only measured PCM cue intervals, in seconds relative to the video."""
     pcm = music(duration, score, times[1:-1])
     cues = []
+    speech = []
     for segment in (narration or {}).get("segments", []):
         scene = segment["scene"]
         file = segment["file"]
@@ -88,7 +89,10 @@ def mix_track(ffmpeg, target, duration, times, score, narration):
         first = round((scene_start + padding) * RATE)
         limit = round((scene_end - padding) * RATE)
         voice_path = target.parent / file
-        original, trimmed = load_voice(voice_path)
+        try:
+            original, trimmed = load_voice(voice_path)
+        except (OSError, EOFError, wave.Error, ValueError) as exc:
+            raise ValueError(f"MOTION_VOICE: shot {scene + 1}: narration PCM is missing or silent") from exc
         samples = fit_voice(ffmpeg, original, limit - first)
         if samples is None:
             raise ValueError(f"MOTION_VOICE: shot {scene + 1}: narration is longer than the shot; write a shorter complete sentence")
@@ -96,10 +100,11 @@ def mix_track(ffmpeg, target, duration, times, score, narration):
         samples *= min(.13 / max(rms, 1e-6), .89 / np.max(np.abs(samples)), 6.0)
         end = first + len(samples)
         blend_in, blend_out = max(0, first - round(.08 * RATE)), min(len(pcm), end + round(.18 * RATE))
-        pcm[blend_in:first] *= np.linspace(1, .24, first - blend_in)
-        pcm[first:end] *= .24
-        pcm[end:blend_out] *= np.linspace(.24, 1, blend_out - end)
+        pcm[blend_in:first] *= np.linspace(1, .16, first - blend_in)
+        pcm[first:end] *= .16
+        pcm[end:blend_out] *= np.linspace(.16, 1, blend_out - end)
         pcm[first:end] += samples
+        speech.append((scene, first, samples))
         start_time, end_time = first / RATE, end / RATE
         words = []
         boundaries = voice_path.with_suffix(".words.json")
@@ -116,7 +121,45 @@ def mix_track(ffmpeg, target, duration, times, score, narration):
     with wave.open(str(target), "wb") as wav:
         wav.setparams((1, 2, RATE, 0, "NONE", "not compressed"))
         wav.writeframes((pcm * 32767).astype("<i2").tobytes())
-    return cues
+    return cues, speech
+
+
+def verify_narration(ffmpeg, path, speech):
+    """Match each synthesized line to decoded AAC, not just the presence of audio."""
+    if not speech:
+        return
+    pcm = subprocess.run(
+        [ffmpeg, "-v", "error", "-xerror", "-threads", "1", "-i", str(path),
+         "-map", "0:a:0", "-vn", "-ac", "1", "-ar", str(RATE), "-f", "s16le", "pipe:1"],
+        capture_output=True, check=True, timeout=15,
+    ).stdout
+    decoded = np.frombuffer(pcm, dtype="<i2").astype(np.float64) / 32768
+    # Filter out the score's low bass and remove any DC. AAC can change
+    # peaks, so evaluate band energy and similarity on the whole sentence.
+    for scene, first, reference in speech:
+        actual = decoded[first:first + len(reference)]
+        if len(actual) == len(reference):
+            a, b = np.diff(actual), np.diff(reference)
+            energy = float(np.linalg.norm(b))
+            received = float(np.linalg.norm(a))
+            if energy > 0 and received >= .35 * energy and float(a @ b) >= .60 * received * energy:
+                chunk = RATE // 4
+                # Check strong quarter-second windows too: a largely intact
+                # sentence must not hide a dropped word-sized stretch.
+                threshold = .20 * energy / math.sqrt(max(1, len(b) / chunk))
+                lost = False
+                for offset in range(0, len(b) - chunk + 1, chunk):
+                    ac, bc = a[offset:offset + chunk], b[offset:offset + chunk]
+                    expected = float(np.linalg.norm(bc))
+                    if expected <= threshold:
+                        continue
+                    heard = float(np.linalg.norm(ac))
+                    if heard < .25 * expected or float(ac @ bc) < .33 * expected * heard:
+                        lost = True
+                        break
+                if not lost:
+                    continue
+        raise RuntimeError(f"MOTION_NARRATION_LOST: shot {scene + 1}")
 
 
 def timestamp(seconds, divider=","):

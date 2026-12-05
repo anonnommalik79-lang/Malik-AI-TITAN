@@ -31,5 +31,14 @@ if(run(python,["scripts/procedural-video/verify_cinematic.py"],{env:{...env,OPEN
   console.error("Malik Motion cinematic release gate failed");
   process.exit(1);
 }
+const voiceRoot=join(root,"voices-ru");
+if(process.env.MALIK_MOTION_BUNDLED_RU==="1"){
+  rmSync(join(voiceRoot,"ready"),{force:true});
+  if(run(python,["-m","pip","install","--disable-pip-version-check","piper-tts==1.9.0"]).status!==0
+    ||run(python,["scripts/procedural-video/install_russian_voice.py",voiceRoot],{env:{...env,OMP_NUM_THREADS:"1",OPENBLAS_NUM_THREADS:"1"}}).status!==0){
+    console.error("Malik Motion Russian voice install or synthesis check failed");
+    process.exit(1);
+  }
+}
 writeFileSync(join(root,"ready"),"skia-runtime-v1\n");
 console.log("Malik Motion Skia runtime verified");

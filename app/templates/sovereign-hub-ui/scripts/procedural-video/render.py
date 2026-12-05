@@ -15,7 +15,7 @@ from motion_draw import FONT, disc, ellipse, glow, line, paint, rect, rgb, ring,
 from motion_fx import EFFECTS, ton_frame
 from motion_timeline import draw_in_caption, draw_short_headline, motion_path, timeline_frames
 from motion_shots import SHOTS
-from motion_audio import STYLES, mix_track, write_captions
+from motion_audio import STYLES, mix_track, verify_narration, write_captions
 from motion_world import FRAMINGS, LIGHTS, MATERIALS, WORLDS, dial, draw_world, material_paint
 
 W,H=720,1280
@@ -500,9 +500,10 @@ def main():
     surface = skia.Surface(draw_w, draw_h)
     wav = out.with_suffix(".wav")
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+    speech = []
     if has_audio:
         event("composing")
-        cues = mix_track(ffmpeg, wav, duration, times, score, narration)
+        cues, speech = mix_track(ffmpeg, wav, duration, times, score, narration)
         if narration and not cues:
             raise RuntimeError("Requested speech did not produce any audible segments")
         if has_captions:
@@ -539,7 +540,9 @@ def main():
         raise RuntimeError("Invalid MP4 size")
     event("verifying")
     verify_mp4(ffmpeg, out, frame_count, width, height, fps, times, has_audio, realism)
-    event("verified", quality=quality, width=width, height=height, fps=fps, frames=frame_count, audio=has_audio, captions=has_captions)
+    verify_narration(ffmpeg, out, speech)
+    event("verified", quality=quality, width=width, height=height, fps=fps, frames=frame_count,
+          audio=has_audio, captions=has_captions, narration=bool(speech))
 
 
 if __name__ == "__main__":
