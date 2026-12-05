@@ -134,10 +134,15 @@ function parseProgram(raw: string) { return inspectProgram(raw).program }
 const watchSubject = /(?:наручн\p{L}*\s+час\p{L}*|механическ\p{L}*\s+(?:наручн\p{L}*\s+)?час\p{L}*|титанов\p{L}*\s+час\p{L}*|циферблат\p{L}*|\b(?:wristwatch|watch dial|mechanical watch|titanium watch)\b|қол\s*сағат)/iu
 const headphoneSubject = /(?:наушник\p{L}*|\bheadphones?\b|құлаққап)/iu
 
+export function isDetailedProductRequest(prompt: string) {
+  return (watchSubject.test(prompt) || headphoneSubject.test(prompt)) &&
+    !/(?:прост\p{L}*\s+схем|векторн\p{L}*|\b(?:simple diagram|vector illustration|flat vector)\b)/iu.test(prompt)
+}
+
 // A bounded, semantic composition from existing renderer capabilities. Never
 // substitute generic advertising or a diagram for an unsupported realistic subject.
 export function composeDetailedMotion(prompt: string, brief: MotionBrief = motionBrief(prompt)): MotionProgram | null {
-  if (!brief.realism || brief.narration) return null
+  if ((!brief.realism && !isDetailedProductRequest(prompt)) || brief.narration) return null
   const seed = Array.from(prompt).reduce((n, ch) => (n * 31 + ch.codePointAt(0)!) % 100001, 17)
   type Shape = z.infer<typeof object>
   type World = NonNullable<z.infer<typeof schema>["scenes"][number]["world"]>
@@ -166,7 +171,7 @@ export function composeDetailedMotion(prompt: string, brief: MotionBrief = motio
         shape("ellipse", .48,.40,squareW(.35),.07,"D9ECFF",{ material:"glass",opacity:.16,toX:.54,toY:.46 })
       ], .52,.48,1.22),
       shot(text[1], "studio", "studio", "macro", [
-        face(.50,.51,landscape?.83:.49),
+        face(.50,.51,landscape ? .83 : .49),
         shape("ellipse", .46,.32,squareW(.42),.09,"D2E9FF",{material:"glass",opacity:.14,toX:.56,toY:.39})
       ], .54,.52,1.23),
       shot(text[2], "studio", "studio", "close", [
@@ -269,7 +274,7 @@ async function planMotion(prompt: string, duration: number, userId: string, plan
   const briefIssue = (program: MotionProgram) => {
     if (brief.narration && !program.scenes.some(scene => scene.narration)) return "brief:scenes.narration"
     if (brief.realism && program.scenes.some(scene => !scene.world || scene.transition === "flash")) return "brief:scenes.world/transition"
-    if (brief.realism && watchSubject.test(prompt) && !program.scenes.some(scene => scene.objects.some(obj => obj.type === "dial"))) return "brief:watch-dial"
+    if (isDetailedProductRequest(prompt) && watchSubject.test(prompt) && !program.scenes.some(scene => scene.world?.environment === "studio" && scene.objects.some(obj => obj.type === "dial"))) return "brief:watch-dial"
     if (/три\s+(?:разных\s+)?плана|\bthree (?:distinct |different )?shots\b/iu.test(prompt) && program.scenes.length !== 3) return "brief:three-shots"
     return ""
   }

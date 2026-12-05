@@ -6,7 +6,7 @@ import { renderResponseBudgetBytes } from "@/lib/server/render-bandwidth"
 import { saveMediaAssetAsync } from "./asset-store"
 import { localMotionProgram } from "./motion-fallback"
 import { motionHdMemoryIsLow, motionRuntime, runMotion } from "./motion-runtime"
-import { composeDetailedMotion, planMotion } from "./motion-storyboard"
+import { composeDetailedMotion, isDetailedProductRequest, planMotion } from "./motion-storyboard"
 import { randomUUID } from "node:crypto"
 import { motionBrief, type MotionAspect, type MotionNarration } from "./motion-brief"
 import { MotionVoiceUnavailable, synthesizeMotionVoice, type MotionVoiceTrack } from "./motion-voice"
@@ -49,7 +49,7 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
   let mode: MotionMode = "manual"
   let program: { scenes: MotionInput["scenes"]; audio?: string } | null = { scenes: input.scenes }
   const trace = randomUUID()
-  const local = () => brief.realism ? composeDetailedMotion(prompt, brief) : localMotionProgram(prompt)
+  const local = () => brief.realism || isDetailedProductRequest(prompt) ? composeDetailedMotion(prompt, brief) : localMotionProgram(prompt)
   const plan = async (budget: number, repair?: string) => {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(budget)])
     try {
@@ -68,7 +68,7 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
       signal.throwIfAborted()
       program = local()
       mode = "local"
-      if (!program) throw new MotionError(brief.realism
+      if (!program) throw new MotionError(brief.realism || isDetailedProductRequest(prompt)
         ? "Не удалось получить детализированный сценарий для этого сюжета. Повторите запрос позже."
         : "ИИ-планировщики недоступны. Для этого сюжета пока нет локального сценария.")
       console.info("[Malik Motion] local storyboard", { trace, kind: program.scenes[0].kind, detailed: !!brief.realism })

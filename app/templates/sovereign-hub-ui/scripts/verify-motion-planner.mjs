@@ -92,7 +92,7 @@ try{
   assert.ok(watch.scenes[0].objects.some(o=>o.type==="dial"))
   assert.ok(watch.scenes[2].objects.some(o=>o.material==="glass"))
   assert.equal(watch.audio,"ambient")
-  const titanium=composeDetailedMotion("Фотореалистичная реклама матовых титановых часов 16:9 без музыки")
+  const titanium=composeDetailedMotion("Реклама матовых титановых часов 16:9 без музыки")
   assert.ok(titanium); assert.equal(titanium.audio,"silent")
   const headphones=composeDetailedMotion("Фотореалистичные керамические наушники 16:9")
   assert.ok(headphones.scenes[0].objects.some(o=>o.material==="ceramic"))
