@@ -96,6 +96,8 @@ try{
   assert.ok(titanium); assert.equal(titanium.audio,"silent")
   const headphones=composeDetailedMotion("Фотореалистичные керамические наушники 16:9")
   assert.ok(headphones.scenes[0].objects.some(o=>o.material==="ceramic"))
+  assert.ok(composeDetailedMotion("Studio ad for white ceramic headphones, 16:9").scenes[0].objects.some(o=>o.material==="ceramic"))
+  assert.ok(composeDetailedMotion("Студийные наушники из керамики, 16:9").scenes[0].objects.some(o=>o.material==="ceramic"))
   for(const [prompt,environment] of [["Фотореалистичный океан","ocean"],["Фотореалистичный город","city"],["Фотореалистичная спиральная галактика","galaxy"]]){
     assert.ok(composeDetailedMotion(prompt).scenes.every(s=>s.world.environment===environment))
   }

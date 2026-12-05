@@ -161,7 +161,7 @@ export function focusWithoutPan(field: HTMLTextAreaElement, options: { rise?: bo
     field.style.removeProperty("opacity")
     copy?.remove()
     void field.offsetHeight
-    win.getComputedStyle(field).transform
+    void win.getComputedStyle(field).transform
     field.style.removeProperty("transition")
   }
   active = { field, finish }
