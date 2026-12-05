@@ -110,7 +110,10 @@ jobs:
         working-directory: app/templates/sovereign-hub-ui
         env:
           MALIK_MOTION_QA_OUTPUT: /tmp/motion-qa-output
-        run: npm run test:motion-render
+        run: |
+          ROOT="$PWD/.malik-motion"
+          export LD_LIBRARY_PATH="$ROOT/gl/usr/lib/x86_64-linux-gnu:$ROOT/gl/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          npm run test:motion-render
       - uses: actions/upload-artifact@v4
         if: always()
         with:
