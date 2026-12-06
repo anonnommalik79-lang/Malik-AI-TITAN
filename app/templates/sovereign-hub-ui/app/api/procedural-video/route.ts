@@ -3,8 +3,8 @@ import { acquireMotionSlot, motionRuntime, readMotionBody } from "@/lib/media/mo
 import { motionErrorMessage, motionQualityIssue, renderMotion, saveMotionVideo } from "@/lib/media/motion-pipeline"
 import { cancelMotionJob, findMotionJob, motionCooldown, publicMotionJob, recordMotionCompletion, submitMotionJob } from "@/lib/media/motion-queue"
 import { MOTION_HD_MAX_SECONDS, requestsMotionHd, type MotionQuality } from "@/lib/media/motion-quality"
-import { MOTION_ASPECTS, motionAspect, type MotionAspect, type MotionNarration } from "@/lib/media/motion-brief"
-import { configuredMotionVoiceLocales } from "@/lib/media/motion-voice"
+import { MOTION_ASPECTS, motionAspect, motionBrief, type MotionAspect, type MotionNarration } from "@/lib/media/motion-brief"
+import { configuredMotionVoiceLocales, isMotionVoiceConfigured } from "@/lib/media/motion-voice"
 import { isValidMediaAssetId } from "@/lib/media/asset-store"
 
 export const runtime = "nodejs"
@@ -96,6 +96,16 @@ export async function POST(req: Request) {
   const requestedFps = /(?<!\d)(\d{1,3})\s*(?:fps|кадр\p{L}*\/с)(?!\p{L})/iu.exec(prompt)?.[1]
   const supportedFps = quality === "1080p" ? 15 : Math.min(18, Math.max(10, Math.floor(360 / duration)))
   if (requestedFps && Number(requestedFps) !== supportedFps) return json("Для выбранного формата доступно " + supportedFps + " FPS. Измените FPS в запросе или уберите это требование.", 422)
+  const requestedVoice = narration ?? motionBrief(prompt, aspect).narration
+  if (requestedVoice && !await isMotionVoiceConfigured(requestedVoice)) {
+    const locale = requestedVoice.locale
+    const gender = requestedVoice.voice === "female" ? "женский голос" : requestedVoice.voice === "male" ? "мужской голос" : ""
+    const label = [locale, gender].filter(Boolean).join(", ")
+    return Response.json({
+      ok: false, code: "MOTION_VOICE_UNAVAILABLE",
+      error: `Озвучка (${label}) сейчас недоступна. Попробуйте позже или измените запрос. Видео без запрошенного голоса не запущено.`,
+    }, { status: 503, headers: cache })
+  }
   const input = { prompt, duration, scenes, quality, aspect, narration }
   if (body?.delivery === "chat-job") {
     if (!isValidMediaAssetId(body.requestId)) return json("Некорректный идентификатор запроса.", 400)

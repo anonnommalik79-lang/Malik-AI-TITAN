@@ -179,6 +179,41 @@ const flight = {audio:"bright",scenes:[
 ]}
 
 try {
+  // Unavailable narration is a preflight decision, not a failed render or silent MP4.
+  const voiceEnvNames = ["MALIK_MOTION_AZURE_KEY", "MALIK_MOTION_PIPER_DIR", "MALIK_MOTION_KOKORO_KK_DIR", "MALIK_MOTION_BUNDLED_RU"]
+  const savedVoiceEnv = Object.fromEntries(voiceEnvNames.map(key => [key, process.env[key]]))
+  try {
+    voiceEnvNames.forEach(key => delete process.env[key])
+    const missingVoiceId = randomUUID()
+    const requests = [
+      () => post("Видео кодом с озвучкой руского языка про Қазақстан", 8, missingVoiceId),
+      () => api.POST(new Request(endpoint, { method: "POST", body: JSON.stringify({
+        prompt: "Видео кодом с голосом на русском", duration: 8,
+      }) })),
+      () => api.POST(new Request(endpoint, { method: "POST", body: JSON.stringify({
+        duration: 8, narration: { locale: "ru-RU" },
+        scenes: [{ kind: "orbit", caption: "Луна", narration: "Лунная орбита." }],
+      }) })),
+    ]
+    const beforeVoice = providerCalls.length
+    for (const request of requests) {
+      const rejected = await request()
+      assert.equal(rejected.status, 503)
+      const message = await rejected.json()
+      assert.equal(message.code, "MOTION_VOICE_UNAVAILABLE")
+      assert.match(message.error, /ru-RU/u)
+      assert.equal(message.jobId, undefined)
+    }
+    assert.equal((await api.GET(requestFor(missingVoiceId))).status, 404)
+    assert.equal(providerCalls.length, beforeVoice)
+    assert.deepEqual((await (await api.GET(new Request(endpoint))).json()).configuredNarrationLocales, [])
+    console.log("PASS missing voice is rejected before queues, providers and MP4 (chat, direct and manual)")
+  } finally {
+    for (const [key, value] of Object.entries(savedVoiceEnv)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
   const duplicate = join(scratch, "duplicate.json")
   const title = shape("text", .5, .8, .6, .05, "FFFFFF", { text: "Original title" })
   const circle = shape("circle", .43, .45, .55, .3, "FFB677")
@@ -494,7 +529,12 @@ try {
             shape("particles",.56,.72,.27,.13,"C9BA9F",{count:22,opacity:.08,endOpacity:.83})], narration: lines[1] },
       ] })
     }
-    const voice = russian ? await post("Видео кодом: реалистичная высадка «Аполлона-11», 16:9, русская озвучка мужским голосом и музыка.", 8)
+    if (russian && !savedVoiceEnv.MALIK_MOTION_PIPER_DIR && !savedVoiceEnv.MALIK_MOTION_AZURE_KEY) {
+      const rejectedFemale = await post("Лунная экспедиция с русской озвучкой женским голосом", 8)
+      assert.equal(rejectedFemale.status, 503)
+      assert.match((await rejectedFemale.json()).error, /женский голос/u)
+    }
+    const voice = russian ? await post("Видео кодом: реалистичная высадка «Аполлона-11», 16:9, с озвучкой руского языка и музыкой.", 8)
       : await api.POST(new Request(endpoint, {
         method: "POST", body: JSON.stringify({
           duration: 8, aspect: "16:9", delivery: "chat-job", requestId: randomUUID(),

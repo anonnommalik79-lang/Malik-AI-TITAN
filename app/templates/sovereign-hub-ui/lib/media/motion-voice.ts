@@ -111,11 +111,14 @@ async function installedVoice(options: MotionNarration) {
   }
 }
 
+export async function isMotionVoiceConfigured(options: MotionNarration): Promise<boolean> {
+  return Boolean(azureConfig() || await installedVoice(options))
+}
+
 export async function configuredMotionVoiceLocales(): Promise<MotionLocale[]> {
   const locales = Object.keys(azureVoices) as MotionLocale[]
-  if (azureConfig()) return locales
-  const local = await Promise.all(locales.map(locale => installedVoice({ locale, voice: "auto", pace: 1, captions: "none" })))
-  return locales.filter((_, index) => local[index])
+  const configured = await Promise.all(locales.map(locale => isMotionVoiceConfigured({ locale, voice: "auto", pace: 1, captions: "none" })))
+  return locales.filter((_, index) => configured[index])
 }
 
 export async function synthesizeMotionVoice(options: MotionNarration, scenes: readonly { narration?: string }[], runtime: MotionRuntime, dir: string, signal: AbortSignal): Promise<MotionVoiceTrack> {

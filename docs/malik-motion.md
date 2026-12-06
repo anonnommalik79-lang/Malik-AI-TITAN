@@ -31,7 +31,7 @@ The queue and rendered assets are scoped to the active Render instance. Replacin
 - Piper uses an installed `<locale>-<female|male>.onnx` model and its `.onnx.json` config in `MALIK_MOTION_PIPER_DIR`. With an absolute `MALIK_MOTION_PIPER_PYTHON` path it can use a dedicated environment. Install the optional alignment dependencies for word timings and confirm the selected voice's redistribution terms. [Piper voice licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/COMMERCIAL_USE.md).
 - Kazakh Kokoro uses an installed `config.json`, `kokoro_kazakh.pth` and `km_m1.pt` in `MALIK_MOTION_KOKORO_KK_DIR`. It provides one local male voice and requires at least 1.8 GB of available process memory. `MALIK_MOTION_KOKORO_PYTHON` can point to its dedicated CPU PyTorch environment. [TilLabs Kazakh checkpoint](https://huggingface.co/TilLabs/kokoro-tts-kazakh).
 
-An unavailable requested voice produces an explicit error when the configured free fallback is also unavailable. The mode ships without downloading models or changing provider secrets. `GET /api/procedural-video` reports `configuredNarrationLocales` based on configuration.
+If the requested language and voice are not configured, both queued and direct requests return `503 MOTION_VOICE_UNAVAILABLE` before starting a render or calling the storyboard model. An explicit female voice is never replaced with the bundled male voice. Configuration does not guarantee provider uptime: if synthesis or verification fails after admission, the job does not return a silent substitute. `GET /api/procedural-video` reports `configuredNarrationLocales` based on configuration.
 
 ## Verification and reproduction
 
