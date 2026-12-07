@@ -40,8 +40,8 @@ assert.ok(UNREADABLE.test("news.google.com"), "Google News redirect links are no
 assert.ok(!UNREADABLE.test("tengrinews.kz") && !UNREADABLE.test("google.com"), "real publishers are still read")
 assert.match(router, /pageCandidates = unique\.filter\([^\n]*!UNREADABLE_PAGE_HOSTS\.test\(source\.domain\)\)/)
 assert.match(router, /const FAST_READ_GRACE_MS = 1500/)
-assert.match(router, /const quick = mode === "fast" && !retail && !intent\.publicLookup && !intent\.lastOccurrence/,
-  "prices, public lookups and past editions keep waiting for their exact pages")
+assert.match(router, /const quick = mode === "fast" && !retail && !intent\.publicLookup && !intent\.lastOccurrence && !intent\.news && !intent\.window\r?\n/,
+  "prices, public lookups, past editions and news keep waiting for their exact pages")
 assert.match(router, /grace = setTimeout\(\(\) => settle\.abort\(\), FAST_READ_GRACE_MS\)/)
 
 const stream = /onToken: \(format \|\| attribution \|\| freshness\.needsSearch \|\| truthNeedsLiveEvidence\(focus\.searchText\)\) \? undefined : accuracyTokenGate\(focus\.searchText, emitToken, \{ longForm: wantsFullShape\(focus\.shapeText\) \}\)/

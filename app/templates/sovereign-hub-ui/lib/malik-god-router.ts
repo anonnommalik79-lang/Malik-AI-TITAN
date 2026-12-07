@@ -953,10 +953,13 @@ async function gatherSources(question: string, emit?: ResearchEmitter, activity?
     return opened
   }
   const read = async (candidates: SourceItem[], limit: number) => {
-    // Product prices, public lookups and past editions need their exact pages;
-    // every other quick answer stops waiting shortly after the first page.
+    // Product prices, public lookups, past editions and news need their exact
+    // pages (news is kept only with a publication date inside the asked
+    // period, and the date comes from the page: cutting three news pages short
+    // left «не удалось подтвердить события за период»). Every other quick
+    // answer stops waiting shortly after the first page.
     const settle = new AbortController()
-    const quick = mode === "fast" && !retail && !intent.publicLookup && !intent.lastOccurrence
+    const quick = mode === "fast" && !retail && !intent.publicLookup && !intent.lastOccurrence && !intent.news && !intent.window
     let grace: ReturnType<typeof setTimeout> | undefined
     const onRead = () => { if (quick && !grace) grace = setTimeout(() => settle.abort(), FAST_READ_GRACE_MS) }
     try {
