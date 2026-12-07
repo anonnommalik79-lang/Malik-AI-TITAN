@@ -38,6 +38,9 @@ jobs:
       - name: Check Malik Motion chat card metadata
         if: matrix.engine == 'chromium'
         run: node scripts/verify-chat-video-card-browser.mjs
+      - name: Check Motion Studio preserves the last export
+        if: matrix.engine == 'chromium'
+        run: node scripts/verify-motion-studio-browser.mjs
       - name: Start local dashboard
         env:
           # Public, synthetic identifier for SDK construction only. Do not

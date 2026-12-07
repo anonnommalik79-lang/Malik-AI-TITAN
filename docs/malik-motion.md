@@ -35,6 +35,8 @@ If the requested language and voice are not configured, both queued and direct r
 
 AI-generated narration must cover the main shots. The planner checks the weighted timeline before synthesis, and it can repair an incomplete plan once. Short opening or closing shots may be intentionally quiet. Manual storyboards keep their explicitly entered narration. The chat labels the language only when the finished MP4 has a verified narration receipt and audio; background music by itself does not count.
 
+The standalone Motion page keeps the previous export and download available during a new render and after a failed one. A valid new MP4 response replaces it. Object URLs are session-local; download a clip before leaving or reloading the page.
+
 ## Verification and reproduction
 
 Run from the Next.js app directory. The route test needs the Skia environment, FFmpeg and FFprobe. It drives the real render, queue, auth boundary and downloads using local provider and account fixtures. `MALIK_MOTION_QA_OUTPUT` retains its output.
