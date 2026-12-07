@@ -16,7 +16,7 @@ from motion_fx import EFFECTS, ton_frame
 from motion_timeline import draw_in_caption, draw_short_headline, motion_path, timeline_frames
 from motion_shots import SHOTS
 from motion_lunar_subjects import lunar_astronaut, lunar_lander
-from motion_audio import STYLES, mix_track, verify_narration, write_captions
+from motion_audio import CUT_SOUNDS, STYLES, mix_track, verify_narration, write_captions
 from motion_world import FRAMINGS, LIGHTS, MATERIALS, WORLDS, dial, draw_world, material_paint
 
 W,H=720,1280
@@ -461,6 +461,8 @@ def main():
             raise ValueError("Invalid scene")
         if not 1 <= len(scene["caption"]) <= 100:
             raise ValueError("Invalid caption")
+        if scene.get("cutSound") is not None and scene["cutSound"] not in CUT_SOUNDS:
+            raise ValueError(f"MOTION_SCENE: shot {index}: invalid cut accent")
         world = scene.get("world")
         if realism and (not world or scene["kind"] != "storyboard" or scene.get("transition") == "flash"):
             raise ValueError(f"MOTION_SCENE: shot {index}: realistic shots require a detailed world and a neutral transition")
@@ -508,7 +510,8 @@ def main():
     speech = []
     if has_audio:
         event("composing")
-        cues, speech = mix_track(ffmpeg, wav, duration, times, score, narration)
+        cues, speech = mix_track(ffmpeg, wav, duration, times, score, narration,
+                                  cut_sounds=[scene.get("cutSound") for scene in scenes[:-1]], fps=fps)
         if narration and not cues:
             raise RuntimeError("Requested speech did not produce any audible segments")
         if has_captions:

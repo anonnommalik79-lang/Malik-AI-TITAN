@@ -1,6 +1,7 @@
 """Regression for the decoded MP4 speech gate, without a provider or model."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
+import math
 import subprocess
 import wave
 
@@ -15,7 +16,31 @@ def wav(path, samples):
         out.writeframes((samples * 32767).astype("<i2").tobytes())
 
 
+def check_edit_accents():
+    cut, fps = 3.98, 24
+    prep = music(8, "cinematic", [cut], ["lead-in"], fps)
+    hit = music(8, "cinematic", [cut], ["impact"], fps)
+    breath = music(8, "cinematic", [cut], ["breath"], fps)
+    # Non-rendered frame times cannot fire an impact early.
+    edge = round(math.ceil(cut * fps) / fps * RATE)
+    assert np.array_equal(hit[:edge - RATE], prep[:edge - RATE])
+    assert np.max(np.abs(prep[edge-6000:edge-1500] - hit[edge-6000:edge-1500])) > .03
+    # All named accents suppress the old generic click; it must not leak
+    # between the planned cut and the first rendered frame of the next scene.
+    assert np.max(np.abs(prep[edge-6:edge] - hit[edge-6:edge])) < .0001
+    assert np.max(np.abs(prep[edge+250:edge+4000] - hit[edge+250:edge+4000])) > .04
+    assert np.linalg.norm(breath[edge-900:edge+900]) < .25 * np.linalg.norm(prep[edge-900:edge+900])
+    assert not np.any(music(8, "silent", [cut], ["impact"], fps))
+    legacy = music(8, "cinematic", [cut])
+    assert np.array_equal(legacy, music(8, "cinematic", [cut], [None], fps))
+    for name in ("lead-in", "impact", "breath"):
+        small = music(4, "cinematic", [1.98, 2.02], [name, name], 24)
+        assert np.all(np.isfinite(small)) and len(small) == 4 * RATE
+    print("PASS bounded lead-in, frame-aligned impact, score-only breath, and unchanged silence/legacy defaults")
+
+
 def main():
+    check_edit_accents()
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     with TemporaryDirectory() as dir:
         root = Path(dir)
@@ -49,6 +74,12 @@ def main():
 
         encode(ref)
         verify_narration(ffmpeg, mp4, speech)
+        for named in ("lead-in", "impact", "breath"):
+            edited = root / f"{named}.wav"
+            edited_cues, edited_speech = mix_track(ffmpeg, edited, 8, [0, 4, 8], "cinematic", track, [named], 24)
+            assert edited_cues == cues
+            encode(edited)
+            verify_narration(ffmpeg, mp4, edited_speech)
         altered = root / "altered.wav"
         wav(altered, music(8, "cinematic", [4]))
         encode(altered)

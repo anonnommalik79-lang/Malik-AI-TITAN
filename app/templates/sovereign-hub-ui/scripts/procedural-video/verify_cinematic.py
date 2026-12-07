@@ -12,6 +12,7 @@ import skia
 
 from render import DRAW_W, DRAW_H, frame, inspect_frames, verify_mp4
 from motion_timeline import draw_in_caption
+from motion_audio import RATE, music
 
 def scenes_for(kind, count):
     return [
@@ -33,7 +34,7 @@ def verify_transition_and_captions(ff, renderer, root):
     raw = root / "dissolve.json"
     artifact = root / "dissolve.mp4"
     raw.write_text(json.dumps({"duration": 4, "scenes": [
-        {"kind": "storyboard", "caption": "First scene", "background": "2F6088", "transition": "fade",
+        {"kind": "storyboard", "caption": "First scene", "background": "2F6088", "transition": "fade", "cutSound": "breath",
          "objects": [{"type": "circle", "x": .23, "toX": .67, "y": .46, "w": .36, "h": .4, "color": "B9E8FF"}]},
         {"kind": "storyboard", "caption": "Second scene", "background": "BF543E",
          "objects": [{"type": "rect", "x": .58, "toX": .28, "y": .48, "w": .42, "h": .38, "color": "FFD2AA"}]},
@@ -46,6 +47,14 @@ def verify_transition_and_captions(ff, renderer, root):
     scene_floor = min(frames[29].mean(), frames[45].mean())
     assert during.mean(axis=1).min() >= scene_floor - 6, "Transition dipped to dark instead of blending shots"
     assert np.abs(np.diff(during, axis=0)).mean(axis=1).max() < 13, "Transition has a visible step in luminance"
+
+    audio = subprocess.check_output([ff, "-v", "error", "-i", str(artifact), "-map", "0:a:0",
+                                     "-ar", str(RATE), "-ac", "1", "-f", "s16le", "-"])
+    mix = np.frombuffer(audio, "<i2").astype(float) / 32768
+    at_cut = slice(round(1.97 * RATE), round(2.03 * RATE))
+    baseline = music(4, "ambient", [2])
+    assert np.linalg.norm(mix[at_cut]) < .25 * np.linalg.norm(baseline[at_cut]), "Cut breath missing from the encoded MP4"
+    assert np.linalg.norm(mix[RATE:RATE+RATE//4]) > 2, "Music outside the cut breath unexpectedly silent"
 
     # A valid MP4 with the right dimensions, timing and audio can STILL ship a
     # single blank frame in the middle. Exercise the real production gate.
@@ -61,7 +70,7 @@ def verify_transition_and_captions(ff, renderer, root):
         assert "encoded frame 6" in str(error), error
     else:
         raise AssertionError("Single black encoded frame escaped the release gate")
-    print("PASS decoded dissolve, caption safe area, and rejection of one black encoded frame", flush=True)
+    print("PASS decoded dissolve and score breath, caption safe area, and rejection of one black encoded frame", flush=True)
 
 
 def run():

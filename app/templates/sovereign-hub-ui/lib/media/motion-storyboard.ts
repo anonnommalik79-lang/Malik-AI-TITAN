@@ -14,6 +14,7 @@ const lights = ["dawn", "day", "dusk", "night", "studio"] as const
 const framings = ["wide", "close", "macro"] as const
 const materials = ["steel", "ceramic", "glass", "stone", "wood", "fabric"] as const
 const transitions = ["fade", "cut", "wipe", "flash"] as const
+const cutSounds = ["lead-in", "impact", "breath"] as const
 const interpolation = ["linear", "smooth", "spline"] as const
 const keyframes = z.array(z.object({ at: fraction, x: fraction, y: fraction }).strict()).min(2).max(8)
   .refine(keys => keys[0].at === 0 && keys.at(-1)?.at === 1 && keys.every((key, index) => index === 0 || key.at > keys[index - 1].at))
@@ -46,6 +47,7 @@ const schema = z.object({
     }).strict().optional(),
     camera: z.object({ x: fraction, y: fraction, zoom: z.number().finite().min(1).max(1.5), keyframes: keyframes.optional(), interpolation: z.enum(interpolation).optional() }).strict().optional(),
     transition: z.enum(transitions).optional(),
+    cutSound: z.enum(cutSounds).optional(),
     objects: z.array(object).max(18),
   }).strict().refine(scene => {
     if (scene.objects.some(shape => shape.type === "lunar_lander" || shape.type === "lunar_astronaut")
@@ -85,6 +87,7 @@ const motionWireSchema = wireObject({
     })),
     camera: nullable(wireObject({ x: wireNumber, y: wireNumber, zoom: wireNumber, ...wirePath })),
     transition: nullable({ type: "string", enum: transitions }),
+    cutSound: nullable({ type: "string", enum: cutSounds }),
     objects: { type: "array", items: wireObject({
       type: { type: "string", enum: drawableTypes },
       x: wireNumber, y: wireNumber, w: wireNumber, h: wireNumber, color: wireString,
@@ -98,7 +101,7 @@ const motionWireSchema = wireObject({
   }) },
 })
 const nullableWireKeys = new Set(["toX", "toY", "endScale", "spin", "text", "rotation", "opacity", "endOpacity", "orbit", "count", "points", "keyframes", "interpolation", "material"])
-const nullableSceneKeys = new Set(["headline", "weight", "camera", "transition", "narration", "world"])
+const nullableSceneKeys = new Set(["headline", "weight", "camera", "transition", "cutSound", "narration", "world"])
 const stripWireNulls = (input: object, keys: Set<string>) =>
   Object.fromEntries(Object.entries(input).filter(([key, value]) => value !== null || !keys.has(key)))
 function normalizeWire(document: unknown) {
@@ -228,7 +231,7 @@ export function parseMotionStoryboard(raw: string) {
 
 const SYSTEM = `You direct original vertical 2D / projected 3D motion graphics for Malik Motion.
 Return ONE JSON object, { "scenes": [...], "audio": "ambient" | "pulse" | "bright" | "cinematic" | "silent" }.
-Use the requested number of visually distinct shots; otherwise 3 to 6 for a 15-30s video. Use a wide shot, a detail, then a different angle or a diagram when appropriate. An identical picture with different text fails visual QA. At least half the total playback time must have visible motion in the artwork itself, excluding text and transitions. Plan a visible action and a second layer of motion (camera, foreground or background) in each substantial shot, rather than relying on the transition to create movement. Do not use text-only animations. Draw the actual subjects with motion, using the user's language for brief readable text. Preserve the requested canvas aspect. For a Shorts/Reels/social explainer, build a visual story: hook, show the subject, reveal a cause/contrast, finish with a payoff. Use a short optional headline (max 54 chars) in the opening scene for the top of the frame; each scene caption is a different brief bottom beat. Keep objects and labels away from the headline and bottom safe zone; do not duplicate the caption in a text object. Change staging, not just text or color. Draw the subject with recognizable geometry and use foreground/background overlap when it clarifies the story. Use a vector arrow or path for comparisons, never as a substitute for the actual subject. Do not add watermarks or imitate a reference creator's identity. Keep important text short and in the safe area, with high contrast. Keep key graphics away from the outer 8% of the image. Use fade for connected ideas, wipe when revealing new information, and cut for a deliberate change in viewpoint.
+Use the requested number of visually distinct shots; otherwise 3 to 6 for a 15-30s video. Use a wide shot, a detail, then a different angle or a diagram when appropriate. An identical picture with different text fails visual QA. At least half the total playback time must have visible motion in the artwork itself, excluding text and transitions. Plan a visible action and a second layer of motion (camera, foreground or background) in each substantial shot, rather than relying on the transition to create movement. Do not use text-only animations. Draw the actual subjects with motion, using the user's language for brief readable text. Preserve the requested canvas aspect. For a Shorts/Reels/social explainer, build a visual story: hook, show the subject, reveal a cause/contrast, finish with a payoff. Use a short optional headline (max 54 chars) in the opening scene for the top of the frame; each scene caption is a different brief bottom beat. Keep objects and labels away from the headline and bottom safe zone; do not duplicate the caption in a text object. Change staging, not just text or color. Draw the subject with recognizable geometry and use foreground/background overlap when it clarifies the story. Use a vector arrow or path for comparisons, never as a substitute for the actual subject. Do not add watermarks or imitate a reference creator's identity. Keep important text short and in the safe area, with high contrast. Keep key graphics away from the outer 8% of the image. Vary pacing around the action: get to the hook quickly, linger on the decisive beat, and stop on the payoff. Cut on an action when continuing it from another angle: keep the object in a compatible screen position and moving in the same screen direction. Use fade for connected ideas; use a hard cut for a new viewpoint. On a scored video, optionally set cutSound on the OUTGOING shot for an important boundary: "lead-in" anticipates a reveal, "impact" punctuates a clear on-screen event, and "breath" drops the music briefly so the decisive moment can land without drowning out narration. Use at most one or two intentional accents, never on the last shot and never if the user wants silence. Omit cutSound on routine cuts.
 A scene has caption (1-100 chars), background (six hex digits), objects ordered back to front, optional weight (1-8 proportional duration), optional transition ("fade", "cut", "wipe", "flash"), and optional camera: {x,y,zoom} with normalized target and zoom 1-1.5.
 Each object has type (circle,ellipse,rect,ring,line,glow,text,polygon,particles,orb,wave,grid,starfield,ribbon,spiral,wireframe,flare,orbits,bars,arrow,path,dial,shadow,lunar_lander,lunar_astronaut), normalized x,y center and positive w,h, and color (six hex digits).
 Optional keys: toX,toY for movement; opacity,endOpacity (0-1); endScale (0.1-2); rotation and spin in degrees; orbit (0 to 0.4); count (3-64 for particles); points (2-24 normalized [x,y] pairs for an open path, at least 3 for a polygon; required for those types); text (required for text, max 80 chars: y is baseline, w is max width and h controls font).
