@@ -139,8 +139,6 @@ async function imageBytes(url: string, signal: AbortSignal): Promise<Buffer | nu
   return buffer.length > 200 && buffer.length < 25_000_000 ? buffer : null
 }
 
-const extOf = (mime: string) => mime.includes("png") ? "png" : mime.includes("webp") ? "webp" : "jpg"
-
 async function generateFrames(project: Project, owner: MontageOwner, dir: string, signal: AbortSignal, update: (u: MontageUpdate) => void, notes: string[]) {
   const scenes = project.edl.scenes
   const todo = scenes.map((scene, index) => ({ scene, index })).filter(({ scene }) => scene.source.kind === "generate")

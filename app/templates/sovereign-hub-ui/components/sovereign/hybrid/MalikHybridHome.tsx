@@ -1157,7 +1157,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
   const chooseTool = (id: ComposerToolId) => {
     setAttachmentError("")
     if (id === "image") { setImageCreatorOpen(true); return }
-    if (id === "montage") { setPrompt((current) => /^\/montage/iu.test(current.trim()) ? current : `/montage ${current}`.trimEnd() + " "); return }
+    if (id === "montage") { setPrompt((current) => /^\/montage\b/iu.test(current.trim()) ? current : `/montage ${current}`.trimEnd() + " "); return }
     if (id === "video-edit") { window.open("/video-editor", "_blank", "noopener,noreferrer"); return }
     if (id === "web") {
       const next = !webOn || deepResearch

@@ -3076,7 +3076,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
     if (id === "image") { setImageCreatorOpen(true); return }
     if (id === "montage") {
       // Malik Montage: prefix the draft and ask for the photos/videos to cut.
-      setPrompt((current) => /^\/montage/iu.test(current.trim()) ? current : `/montage ${current}`.trimEnd() + " ")
+      setPrompt((current) => /^\/montage\b/iu.test(current.trim()) ? current : `/montage ${current}`.trimEnd() + " ")
       allInputRef.current?.click()
       return
     }

@@ -133,12 +133,11 @@ export function repairMontageEdl(edl: MontageEdl, brief: MontageBrief, uploads: 
     return { ...scene, duration: Math.max(.8, duration), source: { ...scene.source, start, end } }
   })
   const cap = Math.min(MONTAGE_MAX_SECONDS, brief.seconds ? brief.seconds * 1.15 : MONTAGE_MAX_SECONDS)
-  let total = scenes.reduce((sum, scene) => sum + scene.duration, 0)
+  const total = scenes.reduce((sum, scene) => sum + scene.duration, 0)
   if (total > cap) {
     const k = cap / total
     scenes = scenes.map(scene => ({ ...scene, duration: Math.max(.8, scene.duration * k) }))
     fixes.push(`total ${total.toFixed(1)}s scaled to ${cap.toFixed(0)}s`)
-    total = cap
   }
   scenes = scenes.map((scene, index) => {
     const prev = scenes[index - 1]
