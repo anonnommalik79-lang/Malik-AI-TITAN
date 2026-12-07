@@ -1,3 +1,4 @@
+import type { MotionLocale } from "./motion-brief"
 import type { MotionCaptionUrls, MotionFormat, MotionQuality } from "./motion-quality"
 import type { MotionUpdate } from "./motion-pipeline"
 
@@ -40,7 +41,7 @@ export async function submitMotionWithRetry(options:Options){
 
 
 const ENDPOINT = "/api/procedural-video"
-type RenderedMotion = { videoUrl: string; previewUrl?: string; mode?: MotionUpdate["mode"]; bytes?: number; format?: MotionFormat; captionUrls?: MotionCaptionUrls }
+type RenderedMotion = { videoUrl: string; previewUrl?: string; mode?: MotionUpdate["mode"]; bytes?: number; format?: MotionFormat; captionUrls?: MotionCaptionUrls; narration?: { locale: MotionLocale } }
 
 export async function requestMotionVideo(options: {
   prompt: string

@@ -72,6 +72,23 @@ try{
   }}]
   const narrated = await planMotionStoryboard("16:9 қазақша дыбыстау", 8, "test", "owner", new AbortController().signal)
   assert.equal(narrated[0].narration, "Жұлдыздың жарығы кеңістікке таралады.")
+  const shot = (caption, narration, weight) => ({...plan.scenes[0], caption, narration, weight})
+  const opening = shot("Открытие", undefined, 1)
+  const middle = shot("Поворот", "Лунный модуль меняет курс.", 3)
+  const finish = shot("Посадка", "Опоры касаются поверхности Луны.", 3)
+  const longSilent = shot("Вторая половина", undefined, 6)
+  const prompt = "Сделай видео кодом с русской озвучкой"
+  const checkVoice = (shots, seconds = 12) => {
+    globalThis.motionProviders = [provider("groq", JSON.stringify({scenes: shots}))]
+    return planMotionStoryboard(prompt, seconds, "test", "owner", new AbortController().signal)
+  }
+  assert.ok(await checkVoice([opening, middle, finish]))
+  assert.ok(await checkVoice([middle, finish, opening]))
+  assert.equal(await checkVoice([middle, opening, finish]), null, "never drop an interior line")
+  assert.equal(await checkVoice([middle, finish, longSilent]), null, "weight, not shot count, determines coverage")
+  assert.equal(await checkVoice([opening, middle, opening], 6), null, "the two quiet edges cannot exceed one third combined")
+  assert.equal(await checkVoice([opening, middle, finish], 20), null, "reject a long unvoiced edge even with good total coverage")
+  console.log("PASS planned narration covers main shots and tolerates only brief quiet edges")
   const keyframes = [{ at: 0, x: .2, y: .5 }, { at: .5, x: .5, y: .2 }, { at: 1, x: .8, y: .5 }]
   const tracked = times => JSON.stringify({ scenes: [{ ...plan.scenes[0], objects: [{ ...shape, keyframes: times, interpolation: "spline" }, shape] }] })
   assert.deepEqual(parseMotionStoryboard(tracked(keyframes))[0].objects[0].keyframes, keyframes)

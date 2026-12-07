@@ -1,7 +1,8 @@
 "use client"
 
 import type { MotionMode, MotionStage } from "@/lib/media/motion-pipeline"
-import { isMotionCaptionUrl, type MotionCaptionUrls, type MotionFormat } from "@/lib/media/motion-quality"
+import { isMotionCaptionUrl, motionNarrationLabel, type MotionCaptionUrls, type MotionFormat } from "@/lib/media/motion-quality"
+import type { MotionLocale } from "@/lib/media/motion-brief"
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import dynamic from "next/dynamic"
 import { createPortal } from "react-dom"
@@ -258,6 +259,7 @@ export type InlineMediaGeneration = {
   motionMode?: MotionMode
   motionFormat?: MotionFormat
   motionCaptions?: MotionCaptionUrls
+  motionNarrationLocale?: MotionLocale
   jobId?: string
   statusUrl?: string
   error?: string
@@ -847,6 +849,8 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
   const poster = !posterFailed && isImageLikeUrl(liveMedia.thumbnailUrl) ? liveMedia.thumbnailUrl : undefined
   const seconds = metadata && Number.isFinite(metadata.duration) ? Math.floor(metadata.duration) : null
   const duration = seconds === null ? "" : Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
+  const narration = realVideo && motion && liveMedia.motionFormat?.audio === true
+    ? motionNarrationLabel(liveMedia.motionNarrationLocale) : undefined
   const shareVideo = async () => {
     try {
       const absolute = new URL(url, window.location.href).href
@@ -869,7 +873,7 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
         </span>
         <div className="min-w-0 flex-1">
           <p role="status" className="text-sm font-semibold leading-5">{heading}</p>
-          <p className="truncate text-xs text-zinc-400">{liveMedia.provider || "Malik AI"}{motion && liveMedia.motionMode === "local" ? " · локальный сценарий" : ""}</p>
+          <p className="truncate text-xs text-zinc-400">{liveMedia.provider || "Malik AI"}{motion && liveMedia.motionMode === "local" ? " · локальный сценарий" : ""}{narration ? " · " + narration : ""}</p>
         </div>
       </div>
 

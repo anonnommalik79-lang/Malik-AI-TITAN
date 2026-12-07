@@ -14,3 +14,12 @@ export type MotionCaptionUrls = Partial<Record<MotionCaptionFormat, string>>
 export function isMotionCaptionUrl(value: unknown, format: MotionCaptionFormat): value is string {
   return typeof value === "string" && /^\/api\/media\/asset\/[a-f0-9-]{36}\?file=motion\.(?:srt|vtt|ass)$/iu.test(value) && value.endsWith("." + format)
 }
+
+export function motionNarrationLabel(locale: unknown): string | undefined {
+  switch (locale) {
+    case "ru-RU": return "Русская озвучка"
+    case "kk-KZ": return "Казахская озвучка"
+    case "en-US":
+    case "en-GB": return "Английская озвучка"
+  }
+}

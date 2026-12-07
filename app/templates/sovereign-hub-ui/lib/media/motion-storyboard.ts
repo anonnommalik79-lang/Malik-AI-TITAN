@@ -245,6 +245,22 @@ const MODELS: Record<string, string> = {
 }
 const cooldowns = new Map<string, number>()
 
+function narrationCoverageIssue(scenes: MotionProgram["scenes"], duration: number) {
+  const first = scenes.findIndex(scene => Boolean(scene.narration))
+  if (first < 0) return "brief:scenes.narration missing; write a spoken line for each main shot"
+  const last = scenes.findLastIndex(scene => Boolean(scene.narration))
+  const weights = scenes.map(scene => scene.weight ?? 1)
+  const total = weights.reduce((sum, weight) => sum + weight, 0)
+  // Same weighted timeline used by render.py. A brief intro or outro can
+  // breathe; a silent middle or most of the story left unvoiced cannot.
+  const silent = weights.reduce((sum, weight, index) => sum + (scenes[index].narration ? 0 : weight), 0)
+  const tooLong = weights.some((weight, index) => !scenes[index].narration && weight * duration / total > 2.5)
+  if (3 * silent > total || tooLong || scenes.slice(first, last + 1).some(scene => !scene.narration)) {
+    return "brief:scenes.narration coverage; voice every main shot. Only a short opening or closing may omit speech"
+  }
+  return ""
+}
+
 async function planMotion(prompt: string, duration: number, userId: string, plan: AIPlan, signal: AbortSignal, repair?: string, brief: MotionBrief = motionBrief(prompt), requestId?: string) {
   signal.throwIfAborted()
   const rate = await checkUsageLimit({ userId, plan, task: "chat", allowLocalChatLimit: true })
@@ -261,7 +277,7 @@ async function planMotion(prompt: string, duration: number, userId: string, plan
     !brief.titles ? "Do not use text objects or headlines. The renderer will hide captions." : "",
     !brief.music ? "Set audio to silent." : "",
     brief.narration
-      ? "Write the real voice-over for the shots in " + brief.narration.locale + " using the scene narration field. Use a complete, short spoken sentence per shot, typically 1.6–2 words per second of that shot. A short quiet opening or end is allowed. Explain only the visible subject at that moment. Use natural punctuation and speakable numbers. Put no voice directions or vendor names in the narration."
+      ? "Write the real voice-over for the shots in " + brief.narration.locale + " using the scene narration field. Use a complete, short spoken sentence per shot, typically 1.6–2 words per second of that shot. Only the opening or closing may omit narration (up to 2.5 seconds per quiet shot and at most one third of the runtime in total). Do not leave silent gaps between voiced shots. Explain only the visible subject at that moment. Use natural punctuation and speakable numbers. Put no voice directions or vendor names in the narration."
       : "Omit narration, or set it to null when the wire schema requires the key.",
   ].filter(Boolean).join("\n")
   const query = `Duration: ${duration} seconds. User video brief:\n${prompt}${repair ? "\nFix this validation failure from the previous animation: " + repair : ""}`
@@ -272,7 +288,10 @@ async function planMotion(prompt: string, duration: number, userId: string, plan
   })
   const allowed = Array.isArray(request.metadata?.allowedProviders) ? request.metadata.allowedProviders as string[] : PROVIDERS
   const briefIssue = (program: MotionProgram) => {
-    if (brief.narration && !program.scenes.some(scene => scene.narration)) return "brief:scenes.narration"
+    if (brief.narration) {
+      const issue = narrationCoverageIssue(program.scenes, duration)
+      if (issue) return issue
+    }
     if (brief.realism && program.scenes.some(scene => !scene.world || scene.transition === "flash")) return "brief:scenes.world/transition"
     if (isDetailedProductRequest(prompt) && watchSubject.test(prompt) && !program.scenes.some(scene => scene.world?.environment === "studio" && scene.objects.some(obj => obj.type === "dial"))) return "brief:watch-dial"
     if (/три\s+(?:разных\s+)?плана|\bthree (?:distinct |different )?shots\b/iu.test(prompt) && program.scenes.length !== 3) return "brief:three-shots"

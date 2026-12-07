@@ -516,8 +516,13 @@ try {
     assert.equal(capabilities.status, 200)
     assert.ok((await capabilities.json()).configuredNarrationLocales.includes(russian ? "ru-RU" : "en-US"))
     const lines = russian ? ["Модуль «Орёл» приближается к Луне.", "Нил Армстронг ступает на Луну."] : ["Gravity bends the path.", "The star rotates."]
+    let narrationPlans = 0
     if (russian) {
-      reply = () => JSON.stringify({ audio: "cinematic", scenes: [
+      reply = body => {
+        const correction = body.messages.at(-1).content.includes("brief:scenes.narration coverage")
+        narrationPlans++
+        assert.equal(correction, narrationPlans === 2)
+        return JSON.stringify({ audio: "cinematic", scenes: [
         { caption: "Модуль «Орёл»", world: { environment:"lunar",light:"night",framing:"wide",seed:1969 },
           background: "0C111A", objects: [shape("rect",.55,.38,.10,.14,"BD9F59",{toY:.56,material:"steel"}),
             shape("polygon",.55,.32,.13,.10,"CACAD0",{points:[[0,1],[.22,0],[.75,0],[1,1]],toY:.50}),
@@ -526,8 +531,9 @@ try {
           background:"111827",objects:[shape("ellipse",.44,.72,.35,.12,"060A12",{opacity:.65}),
             shape("rect",.49,.47,.12,.37,"DCDFE6",{material:"fabric",toY:.56}),
             shape("ellipse",.52,.64,.23,.12,"B8BFC4",{material:"fabric",toY:.73}),
-            shape("particles",.56,.72,.27,.13,"C9BA9F",{count:22,opacity:.08,endOpacity:.83})], narration: lines[1] },
-      ] })
+            shape("particles",.56,.72,.27,.13,"C9BA9F",{count:22,opacity:.08,endOpacity:.83})], narration: correction ? lines[1] : undefined },
+        ] })
+      }
     }
     if (russian && !savedVoiceEnv.MALIK_MOTION_PIPER_DIR && !savedVoiceEnv.MALIK_MOTION_AZURE_KEY) {
       const rejectedFemale = await post("Лунная экспедиция с русской озвучкой женским голосом", 8)
@@ -550,6 +556,7 @@ try {
     assert.equal(receipt.stage, "ready", receipt.error)
     assert.equal(receipt.narration.provider, "piper")
     assert.equal(receipt.narration.locale, russian ? "ru-RU" : "en-US")
+    if (russian) assert.equal(narrationPlans, 2, "repair the incomplete plan exactly once before rendering")
     reply = undefined
     assert.equal(receipt.format.audio, true)
     assert.equal(receipt.storage, "instance")
@@ -560,7 +567,8 @@ try {
       const ctx = { params: Promise.resolve({ id }) }
       const res = await assets.GET(request, ctx)
       assert.equal(res.headers.get("content-type"), mime)
-      assert.ok((await res.text()).includes(lines[0]))
+      const captions = await res.text()
+      assert.ok(lines.every(line => captions.includes(line)))
       globalThis.__malikTestUser = "another-user"
       assert.equal((await assets.GET(request, ctx)).status, 404)
       globalThis.__malikTestUser = owner

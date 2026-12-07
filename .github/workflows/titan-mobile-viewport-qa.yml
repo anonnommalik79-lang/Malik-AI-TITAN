@@ -33,8 +33,11 @@ jobs:
           cache-dependency-path: app/templates/sovereign-hub-ui/package-lock.json
       - run: npm ci --legacy-peer-deps
       - run: node scripts/verify-mobile-viewport.mjs && node scripts/verify-chat-home.mjs
-      - run: npm install --no-save --legacy-peer-deps playwright@1.55.0
+      - run: npm install --no-save --legacy-peer-deps playwright@1.55.0 esbuild@0.25.12
       - run: npx playwright install --with-deps ${{ matrix.engine }}
+      - name: Check Malik Motion chat card metadata
+        if: matrix.engine == 'chromium'
+        run: node scripts/verify-chat-video-card-browser.mjs
       - name: Start local dashboard
         env:
           # Public, synthetic identifier for SDK construction only. Do not

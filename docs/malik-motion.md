@@ -33,6 +33,8 @@ The queue and rendered assets are scoped to the active Render instance. Replacin
 
 If the requested language and voice are not configured, both queued and direct requests return `503 MOTION_VOICE_UNAVAILABLE` before starting a render or calling the storyboard model. An explicit female voice is never replaced with the bundled male voice. Configuration does not guarantee provider uptime: if synthesis or verification fails after admission, the job does not return a silent substitute. `GET /api/procedural-video` reports `configuredNarrationLocales` based on configuration.
 
+AI-generated narration must cover the main shots. The planner checks the weighted timeline before synthesis, and it can repair an incomplete plan once. Short opening or closing shots may be intentionally quiet. Manual storyboards keep their explicitly entered narration. The chat labels the language only when the finished MP4 has a verified narration receipt and audio; background music by itself does not count.
+
 ## Verification and reproduction
 
 Run from the Next.js app directory. The route test needs the Skia environment, FFmpeg and FFprobe. It drives the real render, queue, auth boundary and downloads using local provider and account fixtures. `MALIK_MOTION_QA_OUTPUT` retains its output.
