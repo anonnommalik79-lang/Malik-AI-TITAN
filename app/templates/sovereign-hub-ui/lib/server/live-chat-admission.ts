@@ -10,14 +10,14 @@ import { isStructuredNonMediaRequest } from "@/lib/ai/artifact-intent"
 import { explicitlyRequestsPackagedProject } from "@/lib/chat-code-routing"
 import { selfBuildIntent } from "@/lib/selfbuild/intent"
 
-/** During a storage outage, only live text chat may use local admission. */
+/** During a storage outage, allow live text and read-only evidence retrieval, never durable actions. */
 export function canUseLocalLiveChat(body: Record<string, unknown>) {
   const original = String(body.originalQuestion || body.question || body.prompt || "")
   const normalized = layoutFixedChatBody(body, original) || body
   if (!canRetryChat(normalized) || body.media_b64 || body.isCodeRequest || skillChatRequest(normalized)) return false
   const prompt = String(normalized.originalQuestion || normalized.question || normalized.prompt || "")
   const intent = resolveConversationIntent({ prompt, messages: normalized.history || normalized.messages })
-  return intent.target === "text" && !intent.requiresTools && !detectScheduleIntent(prompt, "UTC")
+  return intent.target === "text" && (!intent.requiresTools || intent.requiresFreshData) && !detectScheduleIntent(prompt, "UTC")
 }
 
 /** New, self-contained website previews have no durable project dependency.

@@ -7,6 +7,7 @@ import { conversationFocus, conversationFocusInstruction, isContextDependent } f
 import { userContextBlocks } from "../lib/ai/client-context.ts"
 import { planIntelligenceEvidence, planIntelligenceTurn } from "../lib/ai/intelligence-engine.ts"
 import { shouldUseWeb } from "../lib/ai/web-search-policy.ts"
+import { publicLookupRequest } from "../lib/ai/public-lookup.ts"
 import { localRoleQuery, normalizeWebSearchQuery } from "../lib/ai/web-search-query.ts"
 import { analyzeResponseRequest, buildMalikResponseSystemPrompt } from "../lib/ai/response-intelligence.ts"
 import { planReferenceVisuals } from "../lib/ai/reference-visual-policy.ts"
@@ -33,6 +34,21 @@ function check(name, fn) {
 }
 
 const history = (...questions) => questions.flatMap((content) => [{ role: "user", content }, { role: "assistant", content: "…" }])
+
+check("ordinary questions and nudges are never public entity names", () => {
+  const earlier = [{ role: "user", content: "Какие мемы знаешь" }, { role: "assistant", content: "Не удалось сохранить задачу." }]
+  assert.equal(publicLookupRequest("Какие мемы знаешь"), undefined)
+  assert.equal(publicLookupRequest("кто такой Абай")?.kind, "person")
+  for (const prompt of ["ну", "Ну?", "чего блять"]) {
+    const plan = planIntelligenceTurn({ prompt, messages: earlier })
+    const { focus, freshness } = planIntelligenceEvidence({ prompt, messages: earlier, domain: plan.domain })
+    assert.equal(plan.intent.target, "text", prompt)
+    assert.equal(focus.anchor, earlier[0].content, prompt)
+    assert.equal(freshness.needsSearch, false, prompt)
+    assert.equal(freshness.publicLookup, undefined, prompt)
+    assert.match(conversationFocusInstruction(prompt, focus), /answer the pending question/)
+  }
+})
 
 check("a conversational understanding check keeps the subject, not the earlier tool", () => {
   const earlier = history("Найди в интернете, как устроены GPT Dots", "Переведи описание и сохрани в PDF")
