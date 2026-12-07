@@ -93,6 +93,11 @@ try{
   const tracked = times => JSON.stringify({ scenes: [{ ...plan.scenes[0], objects: [{ ...shape, keyframes: times, interpolation: "spline" }, shape] }] })
   assert.deepEqual(parseMotionStoryboard(tracked(keyframes))[0].objects[0].keyframes, keyframes)
   assert.equal(parseMotionStoryboard(tracked([keyframes[0], keyframes[2], keyframes[1]])), null)
+  const lunar = { caption: "Eagle and the crew", background: "0C111A",
+    world: { environment: "lunar", framing: "close", light: "night", seed: 1969 },
+    objects: [{ ...shape, type: "lunar_lander" }, { ...shape, type: "lunar_astronaut" }] }
+  assert.deepEqual(parseMotionStoryboard(JSON.stringify({scenes:[lunar]}))[0].objects.map(o=>o.type), ["lunar_lander","lunar_astronaut"])
+  assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{...lunar, world:{...lunar.world,environment:"city"}}]})), null)
   const coast = { caption: "Sunset coast", background: "113049", objects: [],
     world: { environment: "ocean", framing: "wide", light: "dusk", seed: 55 } }
   assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[coast]}))[0].world.environment, "ocean")

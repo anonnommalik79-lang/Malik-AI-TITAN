@@ -15,6 +15,7 @@ from motion_draw import FONT, disc, ellipse, glow, line, paint, rect, rgb, ring,
 from motion_fx import EFFECTS, ton_frame
 from motion_timeline import draw_in_caption, draw_short_headline, motion_path, timeline_frames
 from motion_shots import SHOTS
+from motion_lunar_subjects import lunar_astronaut, lunar_lander
 from motion_audio import STYLES, mix_track, verify_narration, write_captions
 from motion_world import FRAMINGS, LIGHTS, MATERIALS, WORLDS, dial, draw_world, material_paint
 
@@ -214,6 +215,10 @@ def storyboard(c, scene, u, t, seed, art_only, W, H, pixels):
                 rect(c, -w / 2, -h / 2, w, h, col, alpha)
         elif typ == "dial":
             dial(c, w, h, col, alpha, u)
+        elif typ == "lunar_lander":
+            lunar_lander(c, w, h, col, alpha, u)
+        elif typ == "lunar_astronaut":
+            lunar_astronaut(c, w, h, col, alpha, u)
         elif typ == "shadow":
             shade = paint(col, alpha)
             shade.setMaskFilter(skia.MaskFilter.MakeBlur(skia.BlurStyle.kNormal_BlurStyle, max(1, min(w, h) * .18)))

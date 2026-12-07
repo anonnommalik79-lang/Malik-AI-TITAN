@@ -524,14 +524,17 @@ try {
         assert.equal(correction, narrationPlans === 2)
         return JSON.stringify({ audio: "cinematic", scenes: [
         { caption: "Модуль «Орёл»", world: { environment:"lunar",light:"night",framing:"wide",seed:1969 },
-          background: "0C111A", objects: [shape("rect",.55,.38,.10,.14,"BD9F59",{toY:.56,material:"steel"}),
-            shape("polygon",.55,.32,.13,.10,"CACAD0",{points:[[0,1],[.22,0],[.75,0],[1,1]],toY:.50}),
-            shape("particles",.55,.69,.19,.15,"C9BA9F",{count:16,opacity:.22,endOpacity:.80})], narration: lines[0] },
+          background: "0C111A", camera:{x:.47,y:.50,zoom:1.09}, transition:"cut", objects: [
+            shape("shadow",.43,.746,.33,.09,"090A0B",{opacity:.28,endOpacity:.67,toX:.49}),
+            shape("lunar_lander",.43,.37,.30,.45,"B48639",{toX:.49,toY:.548,endScale:1.07}),
+            shape("particles",.48,.73,.35,.083,"D2C2A9",{count:25,opacity:.03,endOpacity:.40}),
+          ], narration: lines[0] },
         { caption: "Первый шаг", world: { environment:"lunar",light:"night",framing:"close",seed:1969 },
-          background:"111827",objects:[shape("ellipse",.44,.72,.35,.12,"060A12",{opacity:.65}),
-            shape("rect",.49,.47,.12,.37,"DCDFE6",{material:"fabric",toY:.56}),
-            shape("ellipse",.52,.64,.23,.12,"B8BFC4",{material:"fabric",toY:.73}),
-            shape("particles",.56,.72,.27,.13,"C9BA9F",{count:22,opacity:.08,endOpacity:.83})], narration: correction ? lines[1] : undefined },
+          background:"111827", camera:{x:.55,y:.49,zoom:1.10}, objects:[
+            shape("lunar_lander",.21,.52,.32,.49,"A77737",{opacity:.85}),
+            shape("shadow",.49,.785,.20,.047,"090A0B",{opacity:.68,toX:.63}),
+            shape("lunar_astronaut",.49,.56,.22,.52,"D7D8CD",{toX:.63,toY:.57}),
+          ], narration: correction ? lines[1] : undefined },
         ] })
       }
     }
@@ -579,6 +582,19 @@ try {
     const file = join(output, russian ? "lunar-russian-narration.mp4" : "english-narration.mp4")
     await writeFile(file, Buffer.from(await mp4.arrayBuffer()))
     execFileSync("ffmpeg", ["-v","error","-xerror","-i",file,"-f","null","-"])
+    if (russian) {
+      const samples = [1, 3, 5, 7]
+      const frames = samples.map(at => execFileSync("ffmpeg", ["-v","error","-ss",String(at),"-i",file,
+        "-frames:v","1","-vf","crop=iw:ih*.84:0:0,scale=80:45,format=gray","-f","rawvideo","-"]))
+      const delta = (a,b) => a.reduce((sum,x,index) => sum + Math.abs(x-b[index]),0) / a.length
+      assert.ok(frames.every(frame => frame.length === 80*45))
+      assert.ok(delta(frames[0],frames[1]) > 1.5 && delta(frames[2],frames[3]) > 1.5, "both lunar shots move above the captions")
+      assert.ok(delta(frames[1],frames[2]) > 4, "the lander and astronaut shots differ in the actual MP4")
+      for (const [name, at] of [["descent",2],["first-step",6]]) {
+        execFileSync("ffmpeg", ["-y","-v","error","-ss",String(at),"-i",file,"-frames:v","1",join(output,"lunar-"+name+".png")])
+      }
+      console.log("PASS rendered lunar subjects move within both shots and export distinct frames")
+    }
     console.log("PASS real offline neural voice, queue, decoded MP4 and owner-only SRT/VTT/ASS downloads", receipt.narration)
   }
   await writeFile(join(output, "metrics.json"), JSON.stringify(results, null, 2) + "\n")

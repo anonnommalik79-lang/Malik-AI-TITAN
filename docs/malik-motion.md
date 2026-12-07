@@ -37,6 +37,8 @@ AI-generated narration must cover the main shots. The planner checks the weighte
 
 The standalone Motion page keeps the previous export and download available during a new render and after a failed one. A valid new MP4 response replaces it. Object URLs are session-local; download a clip before leaving or reloading the page.
 
+The storyboard schema also offers two lunar-only procedural subjects, `lunar_lander` and `lunar_astronaut`. They render the separate cabin and foil stage, landing gear, visor, suit, backpack and moving limbs as code, without downloading any assets. Visual proportions are stylized, not exact engineering imagery; see [NASA’s Apollo 11 press-kit illustrations](https://science.nasa.gov/wp-content/uploads/2023/09/Apollo_11.pdf#page=13) for the historical reference.
+
 ## Verification and reproduction
 
 Run from the Next.js app directory. The route test needs the Skia environment, FFmpeg and FFprobe. It drives the real render, queue, auth boundary and downloads using local provider and account fixtures. `MALIK_MOTION_QA_OUTPUT` retains its output.
