@@ -197,7 +197,9 @@ def plan_timing(job, work):
         music = sound.score(total, job["music"].get("mood", "cinematic"), int(job["music"].get("seed", 1)))
         beats = sound.detect_beats(music)
         snapped = sound.snap_cuts(durations, beats, total)
-        if all(snapped[i] >= len(voices[i]) / sound.RATE + .35 for i in voices):
+        # A user's clip must never be stretched past its own footage to hit a beat.
+        clips_ok = all(snapped[i] <= durations[i] + 1e-3 for i, sc in enumerate(scenes) if sc["source"]["type"] == "video")
+        if clips_ok and all(snapped[i] >= len(voices[i]) / sound.RATE + .35 for i in voices):
             durations = snapped
     frames = [max(int(fps), int(round(d * fps))) for d in durations]
     for sc, n in zip(scenes, frames):
@@ -267,10 +269,18 @@ def render(job_path, out_dir):
         offset = starts[i] + .2
         if i in voices:
             given = v.get("words")
+            side = (Path(job["_dir"]) / v["file"]).with_suffix(".words.json")
+            if not given and side.is_file():
+                try:
+                    given = json.loads(side.read_text(encoding="utf-8"))
+                except (ValueError, OSError):
+                    given = None
             if given:
                 words += [(offset + float(a), offset + float(b), str(w)) for a, b, w in given]
             else:
                 words += sound.estimate_words(voices[i], v.get("text", ""), offset)
+        elif sc.get("clipWords"):
+            words += [(starts[i] + float(a), starts[i] + float(b), str(w)) for a, b, w in sc["clipWords"] if float(a) < sc["duration"]]
         elif sc.get("caption"):
             text = sc["caption"]
             ws = text.split()
@@ -306,6 +316,8 @@ def render(job_path, out_dir):
         if cached is None and reuse_dir:
             matches = list(reuse_dir.glob(f"scene-*-{h}.mp4"))
             cached = matches[0] if matches else None
+        if cached is None and target.exists():
+            cached = target  # same content hash already rendered into this folder
         if cached and cached.exists():
             if cached.resolve() != target.resolve():
                 shutil.copyfile(cached, target)

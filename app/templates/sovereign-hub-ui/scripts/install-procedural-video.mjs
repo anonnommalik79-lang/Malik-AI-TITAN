@@ -33,3 +33,10 @@ if(run(python,["scripts/procedural-video/verify_cinematic.py"],{env:{...env,OPEN
 }
 writeFileSync(join(root,"ready"),"skia-runtime-v1\n");
 console.log("Malik Motion Skia runtime verified");
+// Malik Montage shares the runtime. Its gate never blocks Motion: a failure only
+// leaves Montage switched off on this build (montageRuntime reads the marker).
+rmSync(join(root,"montage-ready"),{force:true});
+if(process.env.MALIK_MONTAGE_GATE!=="0"&&run(python,["scripts/montage/verify_montage.py"],{env:{...env,OPENBLAS_NUM_THREADS:"1",OMP_NUM_THREADS:"1",PYTHONIOENCODING:"utf-8"},timeout:600000}).status===0){
+  writeFileSync(join(root,"montage-ready"),"montage-v1\n");
+  console.log("Malik Montage renderer verified");
+}else console.error("Malik Montage render gate failed: Montage stays disabled on this build");

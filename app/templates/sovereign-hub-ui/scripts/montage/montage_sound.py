@@ -195,7 +195,17 @@ def riser(seconds=1.2, seed=9):
 SFX = {"whoosh": whoosh, "impact": impact, "riser": riser}
 
 
-def load_wav(path):
+def load_wav(path, ffmpeg=None):
+    path = Path(path)
+    if path.suffix.lower() != ".wav":
+        # Compressed narration (e.g. MP3 from ElevenLabs): decode with FFmpeg.
+        import imageio_ffmpeg
+        out = subprocess.run([ffmpeg or imageio_ffmpeg.get_ffmpeg_exe(), "-v", "error", "-nostdin", "-i", str(path), "-ac", "1",
+                              "-ar", str(RATE), "-f", "s16le", "pipe:1"], capture_output=True, timeout=60)
+        if out.returncode or len(out.stdout) < RATE // 10:
+            raise ValueError("Undecodable voice audio")
+        data = np.frombuffer(out.stdout, "<i2").astype(np.float64) / 32768
+        return _trim(data)
     with wave.open(str(path), "rb") as w:
         ch, width, rate, frames = w.getnchannels(), w.getsampwidth(), w.getframerate(), w.getnframes()
         if width != 2 or not 8000 <= rate <= 48000 or frames > rate * 120:
@@ -205,6 +215,10 @@ def load_wav(path):
         data = data.reshape(-1, ch).mean(1)
     if rate != RATE:
         data = np.interp(np.arange(int(len(data) * RATE / rate)) * rate / RATE, np.arange(len(data)), data)
+    return _trim(data)
+
+
+def _trim(data):
     active = np.flatnonzero(np.abs(data) > .01)
     if active.size < RATE * .05:
         raise ValueError("Silent voice")
@@ -315,7 +329,7 @@ def loudnorm(ffmpeg, src, dst, target=-14., peak=-1.):
     level, _ = measure_loudness(ffmpeg, stage)
     trim = 0. if level is None else max(-6., min(6., target - level))
     subprocess.run([ffmpeg, "-v", "error", "-nostdin", "-y", "-i", str(stage), "-af",
-                    f"volume={trim:.2f}dB,alimiter=limit={10 ** ((peak - 1.3) / 20):.4f}:level=false", "-ar", str(RATE), "-ac", "2",
+                    f"volume={trim:.2f}dB,alimiter=limit={10 ** ((peak - 2.0) / 20):.4f}:level=false", "-ar", str(RATE), "-ac", "2",
                     str(dst)], check=True, capture_output=True, timeout=120)
     stage.unlink(missing_ok=True)
 

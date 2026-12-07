@@ -119,6 +119,13 @@ services:
         sync: false
       - key: MEDIA_STORAGE_PUBLIC_BASE_URL
         sync: false
+      # Malik Montage: optional premium narration with word timings; free voices are used without it.
+      - key: ELEVENLABS_API_KEY
+        sync: false
+      - key: ELEVENLABS_VOICE_ID
+        sync: false
+      - key: MALIK_MONTAGE_MAX_UPLOAD_MB
+        value: "64"
       - key: MALIK_CODEX_PROVIDER_FALLBACK
         value: "0"
       - key: MALIK_CODEX_AUTO_MODE
