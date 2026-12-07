@@ -5,7 +5,7 @@
  * tests share it.
  */
 
-export type ComposerToolId = "upload" | "folder" | "library" | "draw" | "image" | "video-edit" | "web" | "deep" | "github" | "gmail"
+export type ComposerToolId = "upload" | "folder" | "library" | "draw" | "image" | "montage" | "video-edit" | "web" | "deep" | "github" | "gmail"
 export type ConnectorId = "github" | "gmail"
 export type ResearchMode = "off" | "web" | "deep"
 /** Mirrors /api/plugins/status, plus the two states the browser adds. */
@@ -16,7 +16,7 @@ export const CONNECTORS: ConnectorId[] = ["github", "gmail"]
 
 export const TOOL_GROUPS: Array<{ id: string; label: string; items: ComposerToolId[] }> = [
   { id: "add", label: "Добавить", items: ["upload", "folder", "library", "draw"] },
-  { id: "create", label: "Создать", items: ["image", "video-edit"] },
+  { id: "create", label: "Создать", items: ["image", "montage", "video-edit"] },
   { id: "mode", label: "Режим ответа", items: ["web", "deep"] },
   { id: "connect", label: "Подключения", items: ["github", "gmail"] },
 ]
@@ -27,7 +27,8 @@ export const TOOL_TEXT: Record<ComposerToolId, { label: string; description: str
   library: { label: "Из библиотеки", description: "Ваши сохранённые изображения Malik AI" },
   draw: { label: "Нарисовать", description: "Набросок или пометки поверх фото" },
   image: { label: "Создать изображение", description: "Студия: стиль, формат и качество" },
-  "video-edit": { label: "Монтаж видео", description: "Обрезать, склеить и скачать MP4" },
+  montage: { label: "Монтаж", description: "Ролик из фото и видео: переходы, музыка, голос, субтитры" },
+  "video-edit": { label: "Обрезать видео", description: "Обрезать, склеить и скачать MP4" },
   web: { label: "Поиск в сети", description: "Свежие данные с источниками" },
   deep: { label: "Глубокое исследование", description: "Много источников и подробный отчёт" },
   github: { label: "GitHub", description: "Репозитории, pull requests, issues и CI" },

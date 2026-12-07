@@ -200,6 +200,8 @@ import {
 } from "lucide-react"
 import { clientFetchWithTimeout } from "@/lib/api-client"
 import { resolveCodeVideo, isCodeVideoDiscussion } from "@/lib/ai/code-video-intent"
+import { resolveMontage } from "@/lib/ai/montage-intent"
+import { requestMontageVideo } from "@/lib/media/montage-client"
 import { requestMotionVideo } from "@/lib/media/motion-client"
 import type { MotionCaptionUrls, MotionFormat } from "@/lib/media/motion-quality"
 import { readInlineVideoResult } from "@/lib/media/media-url"
@@ -394,6 +396,11 @@ type InlineMediaGeneration = {
   motionMode?: MotionMode
   motionFormat?: MotionFormat
   motionCaptions?: MotionCaptionUrls
+  /** Malik Montage: job stage, project for follow-up edits, honest notes and subtitle files. */
+  montageStage?: string
+  montageProjectId?: string
+  montageNotes?: string[]
+  montageCaptions?: { srt?: string; vtt?: string }
   statusUrl?: string
   jobId?: string
   error?: string
@@ -6348,8 +6355,13 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
 
   // Resolve explicit Motion jobs before any studio, Canvas or project routing.
   const parsedMediaCommand = parseMediaCommand(cleanContent)
-  const codeVideo = !petroleumRoute.domain && !parsedMediaCommand && !attachments.length && !options?.forcedMedia ? resolveCodeVideo(cleanContent, carryContext ? conversationBase : []) : null
-  if (codeVideo) {
+  // Malik Montage first: it is the only video route that takes attached photos and videos.
+  const montageTurn = !petroleumRoute.domain && !parsedMediaCommand && !options?.forcedMedia
+    ? resolveMontage(cleanContent, { attachmentKinds: attachments.map((item) => item.kind), history: carryContext ? conversationBase : [] })
+    : null
+  const codeVideo = !montageTurn && !petroleumRoute.domain && !parsedMediaCommand && !attachments.length && !options?.forcedMedia ? resolveCodeVideo(cleanContent, carryContext ? conversationBase : []) : null
+  const videoJob = codeVideo || montageTurn
+  if (videoJob) {
     closeBuildPreview()
     setIsGeneratingTerminal(false)
     setMobilePreviewOpen(false)
@@ -6363,7 +6375,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   // explicit request for a file). Questions, single deliverables, long
   // briefs and numbered task lists are answered by the model in the chat.
   // Signed-in accounts only: projects are stored per account.
-  if (!codeVideo && !codeMode && !flashSelected && !petroleumAnalytic && !attachments.length && !options?.skipSuperflow && routeWorkRequest(cleanContent, { mode: turnWorkspaceMode, signedIn: !guestMode && Boolean(workOSUser?.email), attachmentKinds: attachments.map((item) => item.kind) }).route === "flow") {
+  if (!videoJob && !codeMode && !flashSelected && !petroleumAnalytic && !attachments.length && !options?.skipSuperflow && routeWorkRequest(cleanContent, { mode: turnWorkspaceMode, signedIn: !guestMode && Boolean(workOSUser?.email), attachmentKinds: attachments.map((item) => item.kind) }).route === "flow") {
     const flowChatId = branchChatId || activeChatId || crypto.randomUUID()
     const reference: SuperflowRef = { clientRequestId: newRequestId("sf"), goal: cleanContent, workspaceMode: turnWorkspaceMode }
     const userTurn: Message = { id: crypto.randomUUID(), role: "user", content: cleanContent, timestamp: new Date() }
@@ -6419,7 +6431,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
 
   // «Создай трек про лето» is a job for the music studio: it opens with the
   // request written in. Lyrics and advice stay in the chat.
-  if (!codeVideo && !codeMode && turnWorkspaceMode !== "work" && !attachments.length && !options?.forcedMedia && !petroleumRoute.domain && isMusicCreationRequest(cleanContent)) {
+  if (!videoJob && !codeMode && turnWorkspaceMode !== "work" && !attachments.length && !options?.forcedMedia && !petroleumRoute.domain && isMusicCreationRequest(cleanContent)) {
     try {
       window.sessionStorage.setItem("malik.music.handoff", JSON.stringify({ prompt: cleanContent }))
     } catch {
@@ -6433,7 +6445,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   // chat reply: the topic is handed across and the studio starts the plan
   // itself. Questions *about* presentations stay in the chat — see
   // isPresentationCreationRequest for where that line is drawn.
-  if (!codeVideo && !codeMode && turnWorkspaceMode !== "work" && !attachments.length && (isPresentationCreationRequest(cleanContent) || petroleumRoute.explicit && isPresentationCreationRequest(stripPetroleumToken(cleanContent)))) {
+  if (!videoJob && !codeMode && turnWorkspaceMode !== "work" && !attachments.length && (isPresentationCreationRequest(cleanContent) || petroleumRoute.explicit && isPresentationCreationRequest(stripPetroleumToken(cleanContent)))) {
     try {
       window.sessionStorage.setItem("malik.presentation.handoff", JSON.stringify({
         topic: presentationTopic(stripPetroleumToken(cleanContent)),
@@ -6453,7 +6465,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     ...(message.attachments || []).map(attachment => attachment.kind === "image" ? attachment.url : undefined),
     message.generatedMedia?.kind === "image" && message.generatedMedia.status === "ready" ? message.generatedMedia.url : undefined,
   ]).filter(url => url?.startsWith("/api/chat/flash-image/")).at(-1)?.split("/").at(-1) : undefined
-  const implicitGeneratedImage = Boolean(codeVideo) || !carryContext || flashSelected || attachments.some((item) => item.kind === "image")
+  const implicitGeneratedImage = Boolean(videoJob) || !carryContext || flashSelected || attachments.some((item) => item.kind === "image")
     ? null
     : await latestGeneratedImageAttachment(conversationBase, cleanContent)
   const requestAttachments = implicitGeneratedImage
@@ -6468,7 +6480,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   const apiRequestAttachments = expandVideoAnalysisAttachments(requestAttachments)
 
   const memoryIntent = detectMalikMemoryIntent(cleanContent)
-  const actionPlan = memoryIntent || codeVideo ? null : createMalikActionPlan({
+  const actionPlan = memoryIntent || videoJob ? null : createMalikActionPlan({
     prompt: cleanContent,
     mode: turnAiMode,
     attachmentKinds: attachments.map((item) => item.kind),
@@ -6490,20 +6502,21 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     payload: routeDecision,
   })
 
-  if (!codeVideo && !codeMode && !petroleumAnalytic && routeDecision.shouldRouteBeforeSend && routeDecision.action === "open-view") {
+  if (!videoJob && !codeMode && !petroleumAnalytic && routeDecision.shouldRouteBeforeSend && routeDecision.action === "open-view") {
     safeOpenView(routeDecision.targetView, "intent")
-  } else if (!codeVideo && !codeMode && !petroleumAnalytic && routeDecision.shouldRouteBeforeSend && routeDecision.action === "open-codex") {
+  } else if (!videoJob && !codeMode && !petroleumAnalytic && routeDecision.shouldRouteBeforeSend && routeDecision.action === "open-codex") {
     setCodexOpen(true)
   }
 
   const followsCode = carryContext && Boolean(shortFollowUp(cleanContent))
     && resolveConversationIntent({ prompt: cleanContent, messages: conversationBase, attachments: requestAttachments }).target === "code"
   const runtimePlan = buildSovereignRuntimePlan(cleanContent, requestAttachments, petroleumAnalytic ? "fast" : turnAiMode)
-  if (petroleumAnalytic || codeVideo) { runtimePlan.responseMode = "chat"; runtimePlan.isProjectRequest = false }
+  if (petroleumAnalytic || videoJob) { runtimePlan.responseMode = "chat"; runtimePlan.isProjectRequest = false }
+  if (montageTurn) { runtimePlan.status = "draft"; runtimePlan.techStack = ["Malik Montage", "Video", "Inline chat"]; runtimePlan.canvasReason = "Montage renders directly in chat, never in Canvas." }
   if (codeVideo) { runtimePlan.status = "draft"; runtimePlan.techStack = ["Malik Motion", "Video", "Inline chat"]; runtimePlan.canvasReason = "Motion renders directly in chat, never in Canvas." }
   const mode = runtimePlan.responseMode
   const isProjReq = runtimePlan.isProjectRequest
-  const isCodeReq = !codeVideo && (mode === "code" || (!petroleumAnalytic && followsCode))
+  const isCodeReq = !videoJob && (mode === "code" || (!petroleumAnalytic && followsCode))
   const isArtifactRequest = isChatArtifactCreationRequest(cleanContent)
   // MALIK_CHAT_PREVIEW_CLOSE_V3
   if (!isProjReq) {
@@ -6523,7 +6536,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   // сгенерируй как я говорю» points back at the picture already asked for.
   const mediaTurn: Pick<MediaTurn, "kind" | "prompt"> | null = options?.forcedMedia
     || (petroleumRoute.domain || parsedMediaCommand ? null : resolveMediaTurn(cleanContent, carryContext ? conversationBase : [], requestAttachments.length > 0))
-  const requestedInlineMediaKind = codeVideo ? "video" : flashImage ? "image" : petroleumAnalytic ? null : petroleumRoute.domain && petroleumRoute.engine === "image" ? "image" : petroleumRoute.domain && petroleumRoute.engine === "video" ? "video" : forcedImageEdit
+  const requestedInlineMediaKind = videoJob ? "video" : flashImage ? "image" : petroleumAnalytic ? null : petroleumRoute.domain && petroleumRoute.engine === "image" ? "image" : petroleumRoute.domain && petroleumRoute.engine === "video" ? "video" : forcedImageEdit
     ? "image"
     : mediaTurn?.kind || detectInlineMediaGenerationRequest(cleanContent, requestAttachments, activeAiMode)
   const editingImage = flashSelected ? flashImage === "edit" : forcedImageEdit || (
@@ -6532,9 +6545,9 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   )
   // Asked for is done: the request itself is the consent, and the composer
   // already shows what a picture costs.
-  const inlineMediaKind = codeVideo ? "video" : isCodeVideoDiscussion(cleanContent) ? null : (codeMode && !options?.forcedMedia) || (!options?.forcedMedia && !parsedMediaCommand && isStructuredNonMediaRequest(cleanContent)) || (flashSelected && asksWhichModelGeneratedImage(cleanContent)) ? null : requestedInlineMediaKind
+  const inlineMediaKind = videoJob ? "video" : isCodeVideoDiscussion(cleanContent) ? null : (codeMode && !options?.forcedMedia) || (!options?.forcedMedia && !parsedMediaCommand && isStructuredNonMediaRequest(cleanContent)) || (flashSelected && asksWhichModelGeneratedImage(cleanContent)) ? null : requestedInlineMediaKind
   // Shown in the chat card: without the slash command.
-  const inlineMediaPrompt = codeVideo?.prompt || (parsedMediaCommand ? parsedMediaCommand.prompt || cleanContent : mediaTurn?.prompt || cleanContent)
+  const inlineMediaPrompt = codeVideo?.prompt || montageTurn?.request || (parsedMediaCommand ? parsedMediaCommand.prompt || cleanContent : mediaTurn?.prompt || cleanContent)
   // Sent to the API: the server-side cost guard only accepts prompts that carry
   // the command, so a mode-selected request gets the prefix added here.
   const inlineMediaApiPrompt = parsedMediaCommand
@@ -6630,6 +6643,12 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
   }
 
   const mediaSeed = inlineMediaKind ? createInlineMediaSeed(inlineMediaKind, inlineMediaPrompt) : undefined
+  if (mediaSeed && montageTurn) {
+    mediaSeed.provider = "Malik Montage"
+    mediaSeed.progress = 0
+    mediaSeed.indeterminate = false
+    mediaSeed.montageStage = "queued"
+  }
   if (mediaSeed && codeVideo) {
     mediaSeed.provider = "Malik Motion"
     mediaSeed.progress = undefined
@@ -6984,7 +7003,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
 
   if (inlineMediaKind && assistantMessage.generatedMedia) {
     const flashImageRequest = flashSelected && inlineMediaKind === "image"
-    const mediaController = flashImageRequest || codeVideo ? new AbortController() : undefined
+    const mediaController = flashImageRequest || videoJob ? new AbortController() : undefined
     if (mediaController) {
       activeStreamAbortRef.current = mediaController
       setStreamAbortable(true)
@@ -6994,6 +7013,39 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     let videoProvider: string | undefined
     try {
       setIsGeneratingTerminal(false)
+      if (montageTurn) {
+        const result = await requestMontageVideo({
+          request: montageTurn.request,
+          projectId: montageTurn.kind === "edit" ? montageTurn.projectId : undefined,
+          attachments,
+          signal: mediaController?.signal,
+          onUpdate: (job) => patchInlineMedia({
+            status: job.stage === "queued" ? "queued" : job.stage === "script" ? "thinking" : "rendering",
+            montageStage: job.stage,
+            progress: Math.round((job.progress || 0) * 100),
+            indeterminate: false,
+            thumbnailUrl: job.previewUrl,
+          }),
+        })
+        mediaActivity.finish(mediaCall, { status: "ready", ready: true, bytes: result.bytes, mode: result.mode })
+        applyExecution(mediaActivity.settle("completed"))
+        finalizeInlineMedia({
+          ...assistantMessage.generatedMedia,
+          status: "ready",
+          provider: "Malik Montage",
+          url: result.videoUrl,
+          thumbnailUrl: result.previewUrl,
+          montageStage: "ready",
+          montageProjectId: result.projectId,
+          montageNotes: result.notes,
+          montageCaptions: { srt: result.srtUrl, vtt: result.vttUrl },
+          motionFormat: result.format?.width ? { quality: "standard", width: Number(result.format.width), height: Number(result.format.height), fps: Number(result.format.fps),
+            frames: Math.round(Number(result.format.duration || 0) * Number(result.format.fps || 0)), audio: true } : undefined,
+          progress: 100,
+          indeterminate: false,
+        })
+        return
+      }
       if (codeVideo) {
         const result = await requestMotionVideo({
           prompt: codeVideo.prompt,
@@ -7276,13 +7328,13 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
     } catch (error) {
       const failedMedia: InlineMediaGeneration = {
         ...assistantMessage.generatedMedia,
-        ...(codeVideo ? { provider: "Malik Motion", indeterminate: false } : inlineMediaKind === "video" && videoProvider ? { provider: videoProvider } : {}),
+        ...(montageTurn ? { provider: "Malik Montage", indeterminate: false } : codeVideo ? { provider: "Malik Motion", indeterminate: false } : inlineMediaKind === "video" && videoProvider ? { provider: videoProvider } : {}),
         status: "failed",
         progress: 100,
         error: mediaController?.signal.aborted && mediaController.signal.reason === "user"
           ? "Остановлено пользователем." : error instanceof Error ? error.message : "Unknown media generation error",
       }
-      if (!codeVideo) setErrorNotification(buildInlineMediaAssistantText(failedMedia))
+      if (!videoJob) setErrorNotification(buildInlineMediaAssistantText(failedMedia))
       mediaActivity.finish(mediaCall, undefined, "failed", failedMedia.error)
       applyExecution(mediaActivity.settle("failed"))
       finalizeInlineMedia(failedMedia)

@@ -618,6 +618,7 @@ function HomeComposer({
     else if (id === "folder") folderInputRef.current?.click()
     else if (id === "library") setLibraryOpen(true)
     else if (id === "draw") setDrawingOpen(true)
+    else if (id === "montage") { onChooseTool(id); allInputRef.current?.click() }
     else onChooseTool(id)
   }
 
@@ -1156,6 +1157,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
   const chooseTool = (id: ComposerToolId) => {
     setAttachmentError("")
     if (id === "image") { setImageCreatorOpen(true); return }
+    if (id === "montage") { setPrompt((current) => /^\/montage/iu.test(current.trim()) ? current : `/montage ${current}`.trimEnd() + " "); return }
     if (id === "video-edit") { window.open("/video-editor", "_blank", "noopener,noreferrer"); return }
     if (id === "web") {
       const next = !webOn || deepResearch

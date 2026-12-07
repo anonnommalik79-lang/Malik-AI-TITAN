@@ -258,6 +258,11 @@ export type InlineMediaGeneration = {
   motionMode?: MotionMode
   motionFormat?: MotionFormat
   motionCaptions?: MotionCaptionUrls
+  /** Malik Montage: stage of the job, project for follow-up edits, honest notes and subtitle files. */
+  montageStage?: string
+  montageProjectId?: string
+  montageNotes?: string[]
+  montageCaptions?: { srt?: string; vtt?: string }
   jobId?: string
   statusUrl?: string
   error?: string
@@ -843,7 +848,14 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
     verifying: "Проверяю видео и звук",
     repairing: "Исправляю сцены после проверки",
   }
-  const heading = motion && pending ? motionStages[liveMedia.motionStage ?? "queued"] ?? title : title
+  const montage = liveMedia.provider === "Malik Montage"
+  const montageSteps = [["script", "Сценарий"], ["frames", "Кадры"], ["voice", "Голос"], ["montage", "Монтаж"], ["verify", "Проверка"]] as const
+  const montageHeadings: Record<string, string> = {
+    queued: "Ожидаю свободный рендер", script: "Пишу сценарий и монтажный лист", frames: "Готовлю кадры",
+    voice: "Записываю голос", montage: "Монтирую сцены", verify: "Проверяю видео и звук",
+  }
+  const montageIndex = Math.max(0, montageSteps.findIndex(([id]) => id === liveMedia.montageStage))
+  const heading = montage && pending ? montageHeadings[liveMedia.montageStage || "queued"] ?? title : motion && pending ? motionStages[liveMedia.motionStage ?? "queued"] ?? title : title
   const poster = !posterFailed && isImageLikeUrl(liveMedia.thumbnailUrl) ? liveMedia.thumbnailUrl : undefined
   const seconds = metadata && Number.isFinite(metadata.duration) ? Math.floor(metadata.duration) : null
   const duration = seconds === null ? "" : Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0")
@@ -900,7 +912,7 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
           </div>
           {playFailed && <p role="alert" className="mt-2 text-sm text-zinc-400">Плеер не смог открыть файл. <a href={url} target="_blank" rel="noopener noreferrer" className="underline">Открыть видео отдельно</a>.</p>}
           <div className="malik-video-card__actions mt-3 flex flex-wrap items-center gap-2 bg-black">
-            <a href={url} download={motion ? "malik-motion.mp4" : undefined} target="_blank" rel="noopener noreferrer" className="malik-video-card__download inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-3.5 text-xs font-semibold text-black">
+            <a href={url} download={motion ? "malik-motion.mp4" : montage ? "malik-montage.mp4" : undefined} target="_blank" rel="noopener noreferrer" className="malik-video-card__download inline-flex min-h-10 items-center gap-2 rounded-xl bg-white px-3.5 text-xs font-semibold text-black">
               <Download className="h-4 w-4" /> Скачать
             </a>
             <button type="button" onClick={() => void shareVideo()} className="malik-video-card__share inline-flex min-h-10 items-center gap-2 rounded-xl border border-white/15 bg-black px-3.5 text-xs font-medium text-zinc-100">
@@ -913,8 +925,42 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
                   className="inline-flex min-h-10 items-center rounded-xl border border-white/15 px-3 text-xs text-zinc-100">{kind.toUpperCase()}</a>
               ) : null
             }) : null}
+            {montage ? (["srt", "vtt"] as const).map(kind => {
+              const href = liveMedia.montageCaptions?.[kind]
+              return href ? (
+                <a key={kind} href={href} download={"malik-montage." + kind} aria-label={"Скачать субтитры " + kind.toUpperCase()}
+                  className="inline-flex min-h-10 items-center rounded-xl border border-white/15 px-3 text-xs text-zinc-100">{kind.toUpperCase()}</a>
+              ) : null
+            }) : null}
           </div>
+          {montage ? (
+            <div className="malik-montage-notes mt-2 space-y-1 text-xs leading-5 text-zinc-400">
+              {(liveMedia.montageNotes || []).map(note => <p key={note}>{note}</p>)}
+              <p>Можно править фразой: «сделай короче», «поменяй музыку», «убери субтитры», «третью сцену замени», «добавь мой логотип».</p>
+            </div>
+          ) : null}
         </>
+      ) : montage ? (
+        <div data-malik-montage-progress="1" className="overflow-hidden rounded-2xl border border-white/10 bg-black">
+          {poster ? <img src={poster} alt="Кадр будущего ролика" onError={() => setPosterFailed(true)} className="block max-h-[36dvh] w-full object-contain" /> : null}
+          <div className="space-y-3 p-3.5">
+            <div role="progressbar" aria-label="Монтаж ролика" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(liveMedia.progress || 0)} className="h-1 overflow-hidden rounded-full bg-white/10">
+              <div className="h-full rounded-full bg-white transition-[width] duration-500" style={{ width: `${Math.max(3, Math.min(100, liveMedia.progress || 0))}%` }} />
+            </div>
+            <ol className="flex items-start" aria-label="Этапы монтажа">
+              {montageSteps.map(([id, label], index) => (
+                <li key={id} className="relative flex min-w-0 flex-1 flex-col items-center gap-1.5 text-center">
+                  {index > 0 && <div className={cn("absolute right-1/2 top-[11px] h-px w-full", index <= montageIndex ? "bg-zinc-400" : "bg-white/10")} />}
+                  <span aria-current={index === montageIndex ? "step" : undefined} className={cn("relative z-10 grid h-6 w-6 place-items-center rounded-full border text-[10px] tabular-nums", index < montageIndex ? "border-white bg-white text-black" : index === montageIndex ? "border-white bg-black text-white" : "border-zinc-700 bg-black text-zinc-500")}>
+                    {index < montageIndex ? <Check className="h-3 w-3" /> : index + 1}
+                  </span>
+                  <span className={cn("px-1 text-[10px] leading-4 sm:text-xs", index <= montageIndex ? "text-zinc-100" : "text-zinc-500")}>{label}</span>
+                </li>
+              ))}
+            </ol>
+            <p className="text-xs leading-5 text-zinc-400">{waiting ? "Ожидаю свободный слот рендера." : `Готово ${Math.round(liveMedia.progress || 0)}%. Ролик появится здесь, можно продолжать переписку.`}</p>
+          </div>
+        </div>
       ) : motion ? (
         poster ? (
           <img src={poster} alt="Кадр из анимации" onError={() => setPosterFailed(true)}
@@ -3028,6 +3074,12 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
     if (id === "library") { setLibraryOpen(true); return }
     if (id === "draw") { setDrawingOpen(true); return }
     if (id === "image") { setImageCreatorOpen(true); return }
+    if (id === "montage") {
+      // Malik Montage: prefix the draft and ask for the photos/videos to cut.
+      setPrompt((current) => /^\/montage/iu.test(current.trim()) ? current : `/montage ${current}`.trimEnd() + " ")
+      allInputRef.current?.click()
+      return
+    }
     if (id === "video-edit") { window.open("/video-editor", "_blank", "noopener,noreferrer"); return }
     if (id === "web" || id === "deep") {
       // A mode for the next answer, switched in place: the draft stays.
