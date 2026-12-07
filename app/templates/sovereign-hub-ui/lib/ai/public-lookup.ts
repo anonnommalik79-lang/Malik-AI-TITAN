@@ -42,6 +42,8 @@ export function publicLookupRequest(prompt: string): PublicLookup | undefined {
     /^(?:исследуй|проанализируй|суммируй)\s/iu.test(term) ||
     /\s(?:талда|зертте|қорытындыла)$/iu.test(term)
   )) return
+  // An unframed interrogative is a question, not the name of a public entity.
+  if (!person && !word && !topic && !handle && /^(?:каки[ехм]|каков[аыо]?|какую|какого|какому|каком|чего|чем|чему|откуда|котор\p{L}*|қандай|қанша)(?:\s|$)/iu.test(term)) return
   // Bare request placeholders (including after "look up") are not named entities.
   if (!person && !word && !topic && /^(?:факт(?:ы)?|информаци[яю]|facts?|information|ақпарат)$/iu.test(term)) return
   if (!person && !word && !topic && !handle && (term.split(" ").length > 3 || /\b(?:is|are|was|were|am)\b/iu.test(term))) return

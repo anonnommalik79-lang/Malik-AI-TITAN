@@ -13,7 +13,7 @@ type Turn = { role?: unknown; content?: unknown }
 import { isBareContextTurn, isContextEdit, shortFollowUp } from "./short-follow-up"
 export { shortFollowUp, type ShortFollowUp } from "./short-follow-up"
 import { NO_WEB } from "./freshness-intent"
-import { isCasualConversationTurn, isConversationalReaction, isNumberReaction, isUnderstandingCheck, normalizeColloquial } from "./colloquial"
+import { isCasualConversationTurn, isConversationNudge, isConversationalReaction, isNumberReaction, isUnderstandingCheck, normalizeColloquial } from "./colloquial"
 import { publicLookupRequest } from "./public-lookup"
 export { isNumberReaction } from "./colloquial"
 
@@ -188,7 +188,7 @@ export function conversationFocusInstruction(prompt: string, focus: Conversation
     "CONVERSATION FOCUS:",
     `- The latest message «${clip(prompt)}» continues the conversation. The question it builds on was «${clip(focus.anchor)}».`,
     focus.searchText !== prompt ? `- Resolved topic for this turn: «${clip(focus.searchText)}».` : "",
-    isConversationalReaction(prompt) ? "- Conversation reaction: respond briefly and naturally. Do not look up the phrase, restart work, create an artifact, or repeat the previous answer." : "",
+    isConversationNudge(prompt) ? "- Conversational nudge: read the previous user question and assistant turn. If it failed or was unanswered, answer the pending question directly in chat. Otherwise clarify or continue naturally. Never look up the nudge as a name, repeat a completed answer, or restart a tool action." : isConversationalReaction(prompt) ? "- Conversation reaction: respond briefly and naturally. Do not look up the phrase, restart work, create an artifact, or repeat the previous answer." : "",
     isUnderstandingCheck(prompt) ? "- Check of understanding: briefly say what you understood from the latest exchange. Do not translate the phrase, restart an earlier task or treat this as a request for a lookup or a visual." : "",
     "- Resolve what it refers to (a person, an item, an ordinal such as «третий», «они», «он») from the conversation, then answer only the latest message about that subject.",
     isNumberReaction(prompt) ? "- This is a question about why the previous number seems small or large. Explain it with a meaningful comparison and show the scale. A standalone repetition of the number does not answer the question." : "",

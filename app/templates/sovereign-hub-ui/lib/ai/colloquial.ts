@@ -38,6 +38,11 @@ const REACTION_EN = /^(?:(?:ah|oh|wow|yeah)[,\s]+)?(?:great\s+job|good\s+job|nic
 const CASUAL_GREETING = /^(?:пр[ие]вет(?:ик)?|доброе\s+утро|с[аә]лем|salam|hi|hello|hey)(?:[,\s]+(?:бро|брат|малик|bro|malik|бауырым))?$/iu
 const REACTION_DECORATION = /(?:[.!,?…]+|(?:👍|👏|🙏|🔥|❤|✅|🙂|😄|😂|🎉)\uFE0F?)[\s]*$/u
 
+/** A closed conversational nudge is not an entity or a new task. */
+export function isConversationNudge(prompt: string): boolean {
+  return /^(?:(?:ну|ну\s+и|и\s+что|и\s+где\s+ответ|чего|что|ч[её]|что\s+это)(?:[,\s]+(?:бл(?:ять|я|ин)|блядь))?|so|well|huh|what\s+the\s+hell)[\s?!.,…]*$/iu.test(String(prompt || "").trim())
+}
+
 /** Whole casual turns, not prefixes of tasks or standalone subject names. */
 function casualTurnKind(prompt: string): "greeting" | "reaction" | undefined {
   const raw = String(prompt || "").trim()
@@ -48,7 +53,7 @@ function casualTurnKind(prompt: string): "greeting" | "reaction" | undefined {
   }
   if (!text) return /^(?:(?:👍|👏|🙏|🔥|❤|✅|🙂|😄|😂|🎉)\uFE0F?\s*){1,5}$/u.test(raw) ? "reaction" : undefined
   if (CASUAL_GREETING.test(text)) return "greeting"
-  if (REACTION_RU.test(text) || REACTION_KK.test(text) || REACTION_EN.test(text)) return "reaction"
+  if (isConversationNudge(text) || REACTION_RU.test(text) || REACTION_KK.test(text) || REACTION_EN.test(text)) return "reaction"
 }
 
 export const isCasualConversationTurn = (prompt: string) => casualTurnKind(prompt) !== undefined
