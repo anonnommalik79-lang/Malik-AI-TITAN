@@ -17,7 +17,12 @@ export function canUseLocalLiveChat(body: Record<string, unknown>) {
   if (!canRetryChat(normalized) || body.media_b64 || body.isCodeRequest || skillChatRequest(normalized)) return false
   const prompt = String(normalized.originalQuestion || normalized.question || normalized.prompt || "")
   const intent = resolveConversationIntent({ prompt, messages: normalized.history || normalized.messages })
-  return intent.target === "text" && !intent.requiresTools && !detectScheduleIntent(prompt, "UTC")
+  // A text answer may need fresh web data («новости за неделю»). That research
+  // is read-only, so it still streams live while durable storage is down - it
+  // is only not resumable after the tab closes. For a text target
+  // requiresTools means exactly that; anything that changes state (Work,
+  // media, code, sites, schedules) stays durable-only.
+  return intent.target === "text" && !detectScheduleIntent(prompt, "UTC")
 }
 
 /** New, self-contained website previews have no durable project dependency.
