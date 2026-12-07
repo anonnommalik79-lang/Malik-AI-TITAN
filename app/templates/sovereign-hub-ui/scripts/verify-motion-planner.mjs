@@ -97,6 +97,36 @@ try{
   assert.equal(await checkVoice([opening, middle, opening], 6), null, "the two quiet edges cannot exceed one third combined")
   assert.equal(await checkVoice([opening, middle, finish], 20), null, "reject a long unvoiced edge even with good total coverage")
   console.log("PASS planned narration covers main shots and tolerates only brief quiet edges")
+  const {motionStoryMinimum}=await import(pathToFileURL(join(root,"motion-brief.ts")).href)
+  for(const short of ["Кира Великий: начало","Кира Великий","Сделай видео про Киру Великого","Astra: The Beginning","Арман: басталуы"]){
+    assert.equal(motionStoryMinimum(short,10),3,short)
+    assert.equal(motionStoryMinimum(short,8),2,short)
+  }
+  for(const single of ["Кира Великий: начало — один план","простая схема: начало","Ocean sunset","Синий шар"]){
+    assert.equal(motionStoryMinimum(single,10),0,single)
+  }
+  const genericOrb = {...plan.scenes[0], caption:"Кира Великий: начало",objects:[{...shape,type:"orb"}, {...shape,type:"particles"}]}
+  const storyShots=[
+    {...plan.scenes[0],caption:"Зал",background:"0C161C",world:{environment:"city",light:"dawn",framing:"wide",seed:17}},
+    {...plan.scenes[0],caption:"Выбор",background:"182533",objects:[{...shape,type:"rect",material:"steel"}, {...shape,type:"ellipse"}]},
+    {...plan.scenes[0],caption:"Новый путь",background:"72604F",world:{environment:"alpine",light:"dawn",framing:"wide",seed:18}},
+  ]
+  let storyCalls=0
+  globalThis.motionProviders=[{id:"groq",healthCheck:()=>({configured:true}),sendMessage:async request=>{
+    storyCalls++
+    assert.match(request.messages[0].content,/short story title is a complete creative brief/)
+    if(storyCalls===2)assert.match(request.messages.at(-1).content,/brief:story-shots/)
+    return {success:true,output:JSON.stringify({scenes:storyCalls===1?[genericOrb]:storyShots})}
+  }}]
+  assert.equal((await planMotionStoryboard("Кира Великий",10,"test","owner",new AbortController().signal)).length,3)
+  assert.equal(storyCalls,2)
+  for(const weak of [[genericOrb,genericOrb,genericOrb],storyShots.map((s,i)=>({...s,weight:i===0?8:1}))]){
+    globalThis.motionProviders=[provider("groq",JSON.stringify({scenes:weak}))]
+    assert.equal(await planMotionStoryboard("Кира Великий: начало",10,"test","owner",new AbortController().signal),null)
+  }
+  globalThis.motionProviders=[provider("groq",JSON.stringify({scenes:[genericOrb]}))]
+  assert.ok(await planMotionStoryboard("Кира Великий: начало — один план",10,"test","owner",new AbortController().signal))
+  console.log("PASS short names and story titles: repair a single orb, reject repeated decoration or lopsided pacing, honor explicit single take")
   const keyframes = [{ at: 0, x: .2, y: .5 }, { at: .5, x: .5, y: .2 }, { at: 1, x: .8, y: .5 }]
   const tracked = times => JSON.stringify({ scenes: [{ ...plan.scenes[0], objects: [{ ...shape, keyframes: times, interpolation: "spline" }, shape] }] })
   assert.deepEqual(parseMotionStoryboard(tracked(keyframes))[0].objects[0].keyframes, keyframes)

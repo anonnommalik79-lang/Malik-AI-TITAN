@@ -477,6 +477,58 @@ try {
   assert.ok(!rejected.videoUrl)
   console.log("PASS an explicit photorealism request cannot become a flat fallback MP4")
 
+  // Reproduce the screenshot failure: a plausible 10s MP4 with an
+  // opening title and a generic yellow orb, but no actual story.
+  const plainIntro = {audio:"ambient",scenes:[shot("Кира Великий: начало","151414",[
+    shape("orb",.5,.47,.26,.22,"F8C729",{toX:.59}),
+    shape("particles",.5,.49,.55,.56,"DDC9A1",{count:26}),
+  ])]}
+  let titleAttempts = 0
+  const cloak=(x,y,w,h,opts={})=>shape("polygon",x,y,w,h,"7E382F",{
+    points:[[.38,0],[.7,.09],[.95,.76],[.79,.96],[.1,1],[.12,.76]],...opts,
+  })
+  const titleStory={audio:"cinematic",scenes:[
+    shot("Кира входит в город","2C4249",[
+      cloak(.38,.58,.15,.26,{toX:.57}),shape("ellipse",.38,.445,.071,.065,"DFC7A2",{toX:.57}),
+    ],{world:{environment:"city",light:"dawn",framing:"wide",seed:289},transition:"cut"}),
+    shot("Печать раскрывает путь","422A1C",[
+      shape("rect",.52,.54,.70,.37,"8F785B",{material:"wood",toX:.47}),
+      shape("ellipse",.56,.5,.28,.17,"B75E35",{material:"ceramic",spin:48,toX:.47}),
+      shape("rect",.55,.5,.08,.055,"E4BE71",{material:"steel",spin:48,toX:.46}),
+    ],{world:{environment:"studio",light:"studio",framing:"macro",seed:289},transition:"cut",cutSound:"breath"}),
+    shot("Кира выбирает дорогу","9D694C",[
+      cloak(.56,.52,.19,.29,{toX:.68,toY:.56}),shape("ellipse",.56,.36,.082,.074,"DFC7A2",{toX:.68,toY:.40}),
+    ],{world:{environment:"alpine",light:"dusk",framing:"wide",seed:412},transition:"cut"}),
+  ]}
+  reply = body => {
+    titleAttempts++
+    if (titleAttempts === 2) assert.match(body.messages.at(-1).content,/brief:story-shots/)
+    return JSON.stringify(titleAttempts === 1 ? plainIntro : titleStory)
+  }
+  const titled = await finish((await (await post("Кира Великий",10)).json()).jobId)
+  assert.equal(titled.stage,"ready",titled.error)
+  assert.equal(titled.mode,"ai")
+  assert.equal(titled.format.frames,180)
+  assert.equal(titleAttempts,2)
+  const titledUrl=new URL(titled.videoUrl,"http://localhost")
+  const titledAsset=await assets.GET(new Request(titledUrl),{params:Promise.resolve({id:titledUrl.pathname.split("/").at(-1)})})
+  assert.equal(titledAsset.status,200)
+  const titledFile=join(output,"short-title-three-scenes.mp4")
+  await writeFile(titledFile,Buffer.from(await titledAsset.arrayBuffer()))
+  const titledStills=[1.66,5,8.33].map(t=>execFileSync("ffmpeg",[
+    "-v","error","-ss",String(t),"-i",titledFile,"-frames:v","1","-vf","crop=iw:ih*.68:0:ih*.14,scale=36:64,format=gray","-f","rawvideo","-",
+  ]))
+  for (let i=1;i<titledStills.length;i++) for(const older of titledStills.slice(0,i)){
+    const difference=titledStills[i].reduce((sum,v,p)=>sum+Math.abs(v-older[p]),0)/older.length
+    assert.ok(difference>9,"short title scenes must differ above the subtitle band")
+  }
+  reply = () => JSON.stringify(plainIntro)
+  const badTitle = await finish((await (await post("Кира Великий: начало",10)).json()).jobId)
+  assert.equal(badTitle.stage,"failed")
+  assert.match(badTitle.error,/Черновой ролик не отправлен/u)
+  assert.ok(!badTitle.videoUrl)
+  console.log("PASS short title: repair orb to three distinct decoded scenes; unrepaired intro is never published")
+
   // Provider HTTP failures are fixtures, but queue, renderer, storage and
   // downloaded MP4 below are real. No TTS is requested or mocked.
   reply = undefined

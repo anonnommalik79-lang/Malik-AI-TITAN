@@ -41,6 +41,20 @@ function narrationLocale(prompt: string): MotionLocale {
   return /[әіңғүұқөһ]/iu.test(prompt) ? "kk-KZ" : /\p{Script=Cyrillic}/u.test(prompt) ? "ru-RU" : "en-US"
 }
 
+// A short title with a story beat is a valid brief, not a request for a
+// title card. Explicit continuous shots, logo loops and diagrams opt out.
+export function motionStoryMinimum(prompt: string, duration: number): number {
+  if (duration < 6) return 0
+  if (/\b(?:single shot|one shot|one take|seamless loop|logo reveal|diagram)\b|один\s+(?:кадр|план|дубль)|без\s+склеек|схем[ау]|петл[яю]|бір\s+кадр/iu.test(prompt)) return 0
+  const titleBeat = /[:—–]\s*(?:начало|падение|возвращение|финал|путь|the beginning|the return|origin|finale|басталуы|оралуы)(?!\p{L})/iu
+  const story = /(?<!\p{L})(?:сюжет\p{L}*|мини[- ]?фильм|расскажи\s+истори\p{L}*|история\s+про|трейлер\p{L}*|story\s+about|short\s+film|trailer|шағын\s+фильм|оқиға\s+туралы)(?!\p{L})/iu
+  const bareTitle = prompt.replace(/^\s*(?:(?:сделай|создай|нарисуй)\s+)?(?:видео|ролик|анимацию)\s*(?:кодом\s*)?(?:про\s+|о\s+|[:—–]\s*)?/iu, "").trim()
+  const namedSubject = /^[«"“]?\p{Lu}[\p{L}-]{1,24}\s+(?:(?:the\s+)?(?:Great|Brave|Wise|Conqueror)|[Вв]елик(?:ий|ая|ого|ую|ом)|[Мм]удр(?:ый|ая|ого|ую|ом)|[Хх]рабр(?:ый|ая|ого|ую|ом))[»"”]?[.!]?$/u
+  return titleBeat.test(prompt) || story.test(prompt) || namedSubject.test(bareTitle)
+    ? duration >= 9 ? 3 : 2
+    : 0
+}
+
 export function motionBrief(prompt: string, aspect?: MotionAspect): MotionBrief {
   const quiet = noSound.test(prompt)
   const titles = !noText.test(prompt)
