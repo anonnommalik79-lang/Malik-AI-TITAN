@@ -4,6 +4,7 @@
 import assert from "node:assert/strict"
 import fs from "node:fs"
 import { resolveCodeVideo, isCodeVideoDiscussion } from "@/lib/ai/code-video-intent"
+import { resolveMontage } from "@/lib/ai/montage-intent"
 import {
   assessExecution,
   createOpeningCheck,
@@ -67,12 +68,15 @@ check("Malik Motion bypasses Canvas and its mobile preview even for a mixed prom
     "Видео предназначено для фоновой презентации на странице регистрации Malik AI.",
   ].join("\n\n")
   assert.equal(resolveCodeVideo(brief)?.duration, 25)
+  assert.equal(resolveMontage(brief, {}), null, "an explicit Malik Motion brief never becomes a Montage job")
   assert.equal(resolveCodeVideo("Создай сайт регистрации с анимациями и видеофоном"), null)
   const dashboard = fs.readFileSync(new URL("../components/sovereign/dashboard.tsx", import.meta.url), "utf8")
   const send = dashboard.slice(dashboard.indexOf("const handleSendMessage = useCallback("))
   assert.ok(send.indexOf("const codeVideo =") >= 0 && send.indexOf("const codeVideo =") < send.indexOf("const routeDecision = detectIntentAndRoute"))
-  assert.ok(send.includes("!codeVideo && !codeMode && !petroleumAnalytic && routeDecision.shouldRouteBeforeSend"))
-  assert.ok(send.includes('if (petroleumAnalytic || codeVideo) { runtimePlan.responseMode = "chat"; runtimePlan.isProjectRequest = false }'))
+  // Motion and Montage are both video jobs: neither opens Canvas or a project view.
+  assert.ok(send.includes("const videoJob = codeVideo || montageTurn") && send.indexOf("const videoJob =") < send.indexOf("const routeDecision = detectIntentAndRoute"))
+  assert.ok(send.includes("!videoJob && !codeMode && !petroleumAnalytic && routeDecision.shouldRouteBeforeSend"))
+  assert.ok(send.includes('if (petroleumAnalytic || videoJob) { runtimePlan.responseMode = "chat"; runtimePlan.isProjectRequest = false }'))
   assert.ok(send.includes("!motionTurn && (!!generatedCode || isGeneratingTerminal)"))
   assert.ok(send.includes("mobilePreviewOpen && !motionTurn"))
   assert.ok(send.includes("await requestMotionVideo({"))
