@@ -6,7 +6,17 @@ export const dynamic = "force-dynamic"
 
 export async function GET(request: Request) {
   const user = await resolveMediaUser(request)
-  const status = await getImageCreditStatus({ userId: user.userId, plan: user.plan })
+  let status: Awaited<ReturnType<typeof getImageCreditStatus>>
+  try {
+    status = await getImageCreditStatus({ userId: user.userId, plan: user.plan })
+  } catch {
+    // The usage database is unreachable: say so instead of crashing with 500.
+    // Clients keep their last known credits; generation keeps its own checks.
+    return Response.json({ ok: false, error: "USAGE_STORAGE_UNAVAILABLE", message: "Счётчик кредитов временно недоступен." }, {
+      status: 503,
+      headers: { "Cache-Control": "no-store, max-age=0", "Retry-After": "30" },
+    })
+  }
 
   return Response.json({
     ok: true,
