@@ -223,7 +223,11 @@ function renderJob(project: Project, frameFor: (index: number) => string | null,
         source = { type: "title", background: src.kind === "title" ? src.background || "glow" : project.brief.style === "space" ? "space" : "glow",
           colors: project.brief.style === "space" ? ["05070F", "3A4CFF", "8A3CFF", "1FA0B8"] : [] }
       }
-      const text = scene.text || (src.kind === "generate" && !frameFor(index) && scene.line ? { title: scene.line.split(/[.!?]/u)[0].slice(0, 60), style: "glow" as const } : undefined)
+      // A shot whose frame could not be generated becomes a designed card. Its line is
+      // already in the captions; only without captions does it get a short title.
+      const fallbackTitle = src.kind === "generate" && !frameFor(index) && scene.line && project.edl.captions === "none"
+        ? { title: scene.line.split(/[.!?,—]/u)[0].split(/\s+/u).slice(0, 5).join(" ").slice(0, 40), style: "glow" as const } : undefined
+      const text = scene.text || fallbackTitle
       return {
         source, duration: scene.duration,
         camera: { move: scene.camera || "zoom_in", strength: scene.strength ?? .12, shake: scene.shake ? [.05] : [] },
@@ -365,6 +369,8 @@ export async function runMontage(input: MontageInput, owner: MontageOwner, signa
   })
   signal.throwIfAborted()
   update({ stage: "verify", progress: .96 })
+  // The full report is read from disk: a long progress line may arrive split.
+  try { report = JSON.parse(await readFile(join(/* turbopackIgnore: true */ renderDir, "report.json"), "utf8")) } catch { /* keep the streamed copy */ }
   const manifest = JSON.parse(await readFile(join(/* turbopackIgnore: true */ renderDir, "manifest.json"), "utf8")) as { hashes: Record<string, string> }
   project.hashes = manifest.hashes
   await saveProject(project)
