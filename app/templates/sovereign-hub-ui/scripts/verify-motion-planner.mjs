@@ -98,11 +98,11 @@ try{
   assert.equal(await checkVoice([opening, middle, finish], 20), null, "reject a long unvoiced edge even with good total coverage")
   console.log("PASS planned narration covers main shots and tolerates only brief quiet edges")
   const {motionStoryMinimum}=await import(pathToFileURL(join(root,"motion-brief.ts")).href)
-  for(const short of ["Кира Великий: начало","Кира Великий","Сделай видео про Киру Великого","Astra: The Beginning","Арман: басталуы"]){
+  for(const short of ["Кира Великий: начало","Кира Великий","кира великий","Сделай видео про Киру Великого","Аполлон-11","Apollo 11","Жанна д’Арк","Jeanne d'Arc","Astra: The Beginning","Арман: басталуы"]){
     assert.equal(motionStoryMinimum(short,10),3,short)
     assert.equal(motionStoryMinimum(short,8),2,short)
   }
-  for(const single of ["Кира Великий: начало — один план","простая схема: начало","Ocean sunset","Синий шар"]){
+  for(const single of ["Кира Великий: начало — один план","Кира Великий: начало, один непрерывный план","простая схема: начало","Ocean sunset","Синий шар","iPhone 16","Аполлон-11 — один план","Аполлон-13","Видеокарта RTX 5090"]){
     assert.equal(motionStoryMinimum(single,10),0,single)
   }
   const genericOrb = {...plan.scenes[0], caption:"Кира Великий: начало",objects:[{...shape,type:"orb"}, {...shape,type:"particles"}]}
@@ -118,7 +118,7 @@ try{
     if(storyCalls===2)assert.match(request.messages.at(-1).content,/brief:story-shots/)
     return {success:true,output:JSON.stringify({scenes:storyCalls===1?[genericOrb]:storyShots})}
   }}]
-  assert.equal((await planMotionStoryboard("Кира Великий",10,"test","owner",new AbortController().signal)).length,3)
+  assert.equal((await planMotionStoryboard("кира великий",10,"test","owner",new AbortController().signal)).length,3)
   assert.equal(storyCalls,2)
   for(const weak of [[genericOrb,genericOrb,genericOrb],storyShots.map((s,i)=>({...s,weight:i===0?8:1}))]){
     globalThis.motionProviders=[provider("groq",JSON.stringify({scenes:weak}))]
@@ -134,6 +134,23 @@ try{
   const lunar = { caption: "Eagle and the crew", background: "0C111A",
     world: { environment: "lunar", framing: "close", light: "night", seed: 1969 },
     objects: [{ ...shape, type: "lunar_lander" }, { ...shape, type: "lunar_astronaut" }] }
+  let apolloAttempts = 0
+  const wrongApollo = storyShots.map(scene => ({...scene, caption:"Apollo 11"}))
+  const lunarBackdropOnly = [{...lunar,objects:[]}, ...storyShots.slice(1)]
+  const tinyLander = [{...lunar,objects:[{...lunar.objects[0],w:.01,h:.01}]}, ...storyShots.slice(1)]
+  for (const shots of [wrongApollo, lunarBackdropOnly, tinyLander]) {
+    globalThis.motionProviders=[provider("groq",JSON.stringify({scenes:shots}))]
+    assert.equal(await planMotionStoryboard("Аполлон-11",10,"test","owner",new AbortController().signal),null)
+  }
+  globalThis.motionProviders=[{id:"groq",healthCheck:()=>({configured:true}),sendMessage:async request=>{
+    apolloAttempts++
+    if(apolloAttempts===2)assert.match(request.messages.at(-1).content,/brief:apollo-subject/)
+    return {success:true,output:JSON.stringify({scenes:apolloAttempts===1?wrongApollo:[...storyShots.slice(0,2),lunar]})}
+  }}]
+  const apollo=await planMotionStoryboard("Apollo 11",10,"test","owner",new AbortController().signal)
+  assert.equal(apolloAttempts,2)
+  assert.equal(apollo[2].objects[0].type,"lunar_lander")
+  console.log("PASS bare Apollo 11 title: repair wrong artwork; reject captions, empty lunar backdrops and tiny stand-ins")
   assert.deepEqual(parseMotionStoryboard(JSON.stringify({scenes:[lunar]}))[0].objects.map(o=>o.type), ["lunar_lander","lunar_astronaut"])
   assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{...lunar, world:{...lunar.world,environment:"city"}}]})), null)
   const coast = { caption: "Sunset coast", background: "113049", objects: [],

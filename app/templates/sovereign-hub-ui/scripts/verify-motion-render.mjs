@@ -505,7 +505,7 @@ try {
     if (titleAttempts === 2) assert.match(body.messages.at(-1).content,/brief:story-shots/)
     return JSON.stringify(titleAttempts === 1 ? plainIntro : titleStory)
   }
-  const titled = await finish((await (await post("Кира Великий",10)).json()).jobId)
+  const titled = await finish((await (await post("кира великий",10)).json()).jobId)
   assert.equal(titled.stage,"ready",titled.error)
   assert.equal(titled.mode,"ai")
   assert.equal(titled.format.frames,180)
