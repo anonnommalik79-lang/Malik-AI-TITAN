@@ -263,7 +263,8 @@ await check("completed chat video has pure-black chrome without changing the pla
   assert.match(rule, /\.malik-video-card__download\s*\{\s*background: #fff !important;\s*color: #000 !important;/)
   assert.ok(mobile.includes("section:not(:where(.malik-md *, .malik-video-card)):nth-of-type(2)"))
   assert.match(view, /<video key=\{url\} src=\{url\} poster=\{poster\} controls playsInline preload="metadata"/)
-  assert.match(view, /download=\{motion \? "malik-motion\.mp4" : undefined\}/)
+  // Motion and Montage downloads keep their own file names; other videos keep the server's.
+  assert.match(view, /download=\{motion \? "malik-motion\.mp4" : montage \? "malik-montage\.mp4" : undefined\}/)
 })
 if (failures) { console.error(`\n${failures} check(s) failed`); process.exit(1) }
 console.log("\nall video studio and fresh-answer checks passed")
