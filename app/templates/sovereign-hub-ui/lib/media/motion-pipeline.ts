@@ -8,7 +8,7 @@ import { localMotionProgram } from "./motion-fallback"
 import { motionHdMemoryIsLow, motionRuntime, runMotion } from "./motion-runtime"
 import { composeDetailedMotion, isDetailedProductRequest, planMotion } from "./motion-storyboard"
 import { randomUUID } from "node:crypto"
-import { motionBrief, type MotionAspect, type MotionNarration } from "./motion-brief"
+import { motionBrief, motionStoryMinimum, type MotionAspect, type MotionNarration } from "./motion-brief"
 import { MotionVoiceUnavailable, synthesizeMotionVoice, type MotionVoiceTrack } from "./motion-voice"
 import { MOTION_CAPTION_MIME, MOTION_HD_MAX_SECONDS, MOTION_HD_MIN_BUDGET, type MotionCaptionFormat, type MotionCaptionUrls, type MotionFormat, type MotionQuality } from "./motion-quality"
 
@@ -49,7 +49,9 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
   let mode: MotionMode = "manual"
   let program: { scenes: MotionInput["scenes"]; audio?: string } | null = { scenes: input.scenes }
   const trace = randomUUID()
-  const local = () => brief.realism || isDetailedProductRequest(prompt) ? composeDetailedMotion(prompt, brief) : localMotionProgram(prompt)
+  const storyMinimum = motionStoryMinimum(prompt, duration)
+  // Template fallback does not know an arbitrary story title or its events.
+  const local = () => storyMinimum ? null : brief.realism || isDetailedProductRequest(prompt) ? composeDetailedMotion(prompt, brief) : localMotionProgram(prompt)
   const plan = async (budget: number, repair?: string) => {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(budget)])
     try {
@@ -68,6 +70,7 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
       signal.throwIfAborted()
       program = local()
       mode = "local"
+      if (!program && storyMinimum) throw new MotionError("Не удалось собрать несколько разных сцен по сюжету. Черновой ролик не отправлен; попробуйте ещё раз.")
       if (!program) throw new MotionError(brief.realism || isDetailedProductRequest(prompt)
         ? "Не удалось получить детализированный сценарий для этого сюжета. Повторите запрос позже."
         : "ИИ-планировщики недоступны. Для этого сюжета пока нет локального сценария.")

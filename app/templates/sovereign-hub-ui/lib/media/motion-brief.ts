@@ -41,6 +41,33 @@ function narrationLocale(prompt: string): MotionLocale {
   return /[әіңғүұқөһ]/iu.test(prompt) ? "kk-KZ" : /\p{Script=Cyrillic}/u.test(prompt) ? "ru-RU" : "en-US"
 }
 
+function storyTitle(prompt: string): string {
+  return prompt.normalize("NFC")
+    .replace(/^\s*(?:(?:сделай|создай|нарисуй)\s+)?(?:видео|ролик|анимацию)(?!\p{L})\s*(?:кодом\s*)?(?:про\s+|о\s+|[:—–]\s*)?/iu, "")
+    .trim().replace(/^[«"“]\s*|[.!]+$/gu, "").replace(/\s*[»"”]$/u, "").trim()
+}
+
+// Only the unqualified mission title; a request about mission control or a
+// rocket model may legitimately have no lunar surface scene.
+export function isBareApolloLandingTitle(prompt: string): boolean {
+  return /^(?:apollo|аполлон)[\s\p{Dash_Punctuation}]+11$/iu.test(storyTitle(prompt))
+}
+
+// A short title with a story beat is a valid brief, not a request for a
+// title card. Explicit continuous shots, logo loops and diagrams opt out.
+export function motionStoryMinimum(prompt: string, duration: number): number {
+  if (duration < 6) return 0
+  if (/\b(?:single shot|one shot|one take|seamless loop|logo reveal|diagram)\b|один\s+(?:непрерывн(?:ый|ым)\s+)?(?:кадр|план|дубль)|без\s+склеек|схем[ау]|петл[яю]|бір\s+кадр/iu.test(prompt)) return 0
+  const titleBeat = /[:—–]\s*(?:начало|падение|возвращение|финал|путь|the beginning|the return|origin|finale|басталуы|оралуы)(?!\p{L})/iu
+  const story = /(?<!\p{L})(?:сюжет\p{L}*|мини[- ]?фильм|расскажи\s+истори\p{L}*|история\s+про|трейлер\p{L}*|story\s+about|short\s+film|trailer|шағын\s+фильм|оқиға\s+туралы)(?!\p{L})/iu
+  const title = storyTitle(prompt)
+  const namedSubject = /^\p{L}[\p{L}-]{1,24}\s+(?:(?:the\s+)?(?:Great|Brave|Wise|Conqueror)|Велик(?:ий|ая|ого|ую|ом)|Мудр(?:ый|ая|ого|ую|ом)|Храбр(?:ый|ая|ого|ую|ом))$/iu
+  const elidedSurname = /^\p{L}[\p{L}-]{1,24}\s+[dд]['’ʼ]\p{L}[\p{L}-]{1,24}$/iu
+  return titleBeat.test(prompt) || story.test(prompt) || namedSubject.test(title) || elidedSurname.test(title) || isBareApolloLandingTitle(prompt)
+    ? duration >= 9 ? 3 : 2
+    : 0
+}
+
 export function motionBrief(prompt: string, aspect?: MotionAspect): MotionBrief {
   const quiet = noSound.test(prompt)
   const titles = !noText.test(prompt)

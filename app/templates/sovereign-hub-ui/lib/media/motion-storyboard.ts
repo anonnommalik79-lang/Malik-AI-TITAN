@@ -3,7 +3,7 @@ import { providersForTask } from "@/lib/ai/providers"
 import { applyFreeModeRequest } from "@/lib/ai/free-mode"
 import { checkUsageLimit, recordChatUsage } from "@/lib/limits/rate-limit"
 import type { AIPlan, AIRequest, AIResponse } from "@/lib/ai/types"
-import { motionBrief, type MotionBrief } from "./motion-brief"
+import { isBareApolloLandingTitle, motionBrief, motionStoryMinimum, type MotionBrief } from "./motion-brief"
 
 const fraction = z.number().finite().min(0).max(1)
 const color = z.string().transform(value => value.replace(/^#/, "")).pipe(z.string().regex(/^[0-9A-Fa-f]{6}$/))
@@ -273,9 +273,13 @@ async function planMotion(prompt: string, duration: number, userId: string, plan
     console.warn("[Malik Motion] planner quota", rate.code)
     return null
   }
+  const minimumStoryShots = motionStoryMinimum(prompt, duration)
+  const needsApolloSubject = minimumStoryShots > 0 && isBareApolloLandingTitle(prompt)
   const director = [
     SYSTEM,
     "Frame the artwork for a " + brief.aspect + " canvas; compose normalized positions for that aspect.",
+    minimumStoryShots ? `A short story title is a complete creative brief. Make at least ${minimumStoryShots} distinct story shots within the requested duration. Infer a visual premise without inventing real-world facts about an unknown name; if unspecified, stage an illustrative fictional scene or a silhouette, not a biography. Show subject/setting, a visible event or choice, and a consequence or reveal. The requested subject or its recognizable setting must appear in the artwork, not merely the caption; use recurring subject details or a visibly connected setting across cuts, varying action, angle and staging. No title card or floating abstract orb in place of a character or event. Keep the opening moving; balance shot weights so one shot cannot dominate the clip.` : "",
+    needsApolloSubject ? "Anchor this Apollo 11 mission story with at least one lunar surface shot showing the Eagle lander or a lunar astronaut rendered in the artwork, not just in a caption. Other scenes can show earlier or later mission beats." : "",
     "A scene can render a detailed world: {environment, light, framing, seed}. Environments: alpine (textured ridges and snow), clouds (layered density and parallax), earth (mapped globe), lunar (craters and Earthrise), solar (layered planets), galaxy (structured dusty spiral), ocean (lit waves), city (layered facades), studio (product lighting). Light: dawn/day/dusk/night/studio. Framing: wide/close/macro. Seed: integer 0–100000, keep it stable between views of the same world. Use an empty objects array when a world already draws the requested subject. To draw any foreground subject, compose silhouettes and details in screen space. Optional material: steel/ceramic/glass/stone/wood/fabric on solid shapes. The dial has a metal case and moving hands. The shadow primitive draws a blurred contact shadow. Use minimal typography and omit technical scene numbers.",
     brief.realism ? "Every scene MUST use a world appropriate to the subject. A studio world must have a visible constructed subject with materials or a dial. For physical environments use the textured world itself as the subject; do not cover it with flat primitive stand-ins. Plan distant, medium and close geometry, meaningful light, and stable material detail. Skip flash transitions." : "Use detailed worlds when they serve the topic, and keep diagrams and intentional minimalism clean.",
     "For Apollo-era lunar surface scenes only, choose lunar_lander for the broad Eagle-style cabin with foil stage, two dark windows and articulated-looking landing gear; choose lunar_astronaut for a suited astronaut with a visor, pack and animated stride. Use these built-in procedural silhouettes instead of stacking generic primitives into blocky stand-ins. Use a lunar world. In 16:9 use roughly w=.28/h=.42 for a wide lander shot and w=.20/h=.55 for an astronaut close shot; adjust these to the requested aspect and composition. Do not add these subjects to unrelated scenes.",
@@ -298,6 +302,21 @@ async function planMotion(prompt: string, duration: number, userId: string, plan
       const issue = narrationCoverageIssue(program.scenes, duration)
       if (issue) return issue
     }
+    if (minimumStoryShots) {
+      const { scenes } = program
+      if (scenes.length < minimumStoryShots) return `brief:story-shots; show at least ${minimumStoryShots} different story shots, not a single intro or title card`
+      if (needsApolloSubject && !scenes.some(scene => scene.world?.environment === "lunar" && scene.objects.some(obj =>
+        (obj.type === "lunar_lander" || obj.type === "lunar_astronaut")
+        && obj.w * obj.h >= .015 && Math.max(obj.opacity ?? 1, obj.endOpacity ?? obj.opacity ?? 1) >= .25))) {
+        return "brief:apollo-subject; show the Eagle lander or a lunar astronaut on the lunar surface, not an unrelated scene or caption"
+      }
+      const weights = scenes.map(scene => scene.weight ?? 1)
+      if (Math.max(...weights) > .64 * weights.reduce((sum, weight) => sum + weight, 0)) return "brief:story-pacing; spread the action across the shots"
+      const tangible = scenes.filter(scene => scene.world || scene.objects.some(obj =>
+        ["rect", "ellipse", "polygon", "path", "dial", "lunar_lander", "lunar_astronaut"].includes(obj.type)
+        && obj.w * obj.h >= .015 && Math.max(obj.opacity ?? 1, obj.endOpacity ?? obj.opacity ?? 1) >= .25))
+      if (tangible.length < minimumStoryShots - 1) return "brief:story-subject; show constructed subjects or physical settings, not floating orbs, text and particles"
+    }
     if (brief.realism && program.scenes.some(scene => !scene.world || scene.transition === "flash")) return "brief:scenes.world/transition"
     if (isDetailedProductRequest(prompt) && watchSubject.test(prompt) && !program.scenes.some(scene => scene.world?.environment === "studio" && scene.objects.some(obj => obj.type === "dial"))) return "brief:watch-dial"
     if (/три\s+(?:разных\s+)?плана|\bthree (?:distinct |different )?shots\b/iu.test(prompt) && program.scenes.length !== 3) return "brief:three-shots"
@@ -319,7 +338,7 @@ async function planMotion(prompt: string, duration: number, userId: string, plan
       const attempt = AbortSignal.any([signal, batch.signal, AbortSignal.timeout(provider.id === "groq" ? 21000 : 9000)])
       const generate = (input: AIRequest, plain = false) => {
         const strict = provider.id === "groq" && !plain
-        const wireInstruction = "\nUse exactly the provided JSON schema. All keys are required; set unused fields to null. Use 3-6 distinct shots (six when explicitly requested). Use no extra objects if the world already provides the requested subject, or 4-8 coordinated shapes when constructing foreground art. Return the complete program."
+        const wireInstruction = "\nUse exactly the provided JSON schema. All keys are required; set unused fields to null. Use 3-6 distinct shots unless the brief requests a different shot count or continuous take. Use no extra objects if the world already provides the requested subject, or 4-8 coordinated shapes when constructing foreground art. Return the complete program."
         const messages = strict ? input.messages?.map(message => message.role === "system" ? { ...message, content: message.content + wireInstruction } : message) : input.messages
         return boundedCompletion(provider.sendMessage({
           ...input, messages, model: MODELS[provider.id], signal: attempt,
