@@ -14,7 +14,7 @@ try{
     export const checkUsageLimit=async x=>{globalThis.motionQuota=x;return {ok:globalThis.motionAllowed,code:"TEST_LIMIT"}}
     export const recordChatUsage=async (...args)=>{globalThis.motionUsage=args}
   `)
-  const {parseMotionStoryboard,planMotionStoryboard,boundedCompletion}=await import(pathToFileURL(target).href)
+  const {parseMotionStoryboard,planMotionStoryboard,boundedCompletion,composeDetailedMotion}=await import(pathToFileURL(target).href)
   const shape={type:"circle",x:0.4,y:0.4,w:0.2,h:0.2,color:"#FFAABB",toX:0.7}
   const plan={scenes:[{caption:"TON 618",background:"001122",objects:Array.from({length:8},()=>({...shape}))}]}
   const json=JSON.stringify(plan)
@@ -48,10 +48,12 @@ try{
   globalThis.motionProviders=[{id:"groq",healthCheck:()=>({configured:true}),sendMessage:async request=>{
     const shotSchema = request.metadata.motionSchema.properties.scenes.items.properties
     assert.ok(shotSchema.headline && shotSchema.camera && shotSchema.transition && shotSchema.weight)
+    assert.deepEqual(shotSchema.cutSound.anyOf[0].enum, ["lead-in","impact","breath"])
+    assert.match(request.messages[0].content, /Cut on an action/)
     assert.ok(shotSchema.objects.items.properties.type.enum.includes("path"))
     assert.ok(shotSchema.objects.items.properties.points)
     return {success:true,output:JSON.stringify({scenes:[{caption:"Pour gently",headline:"From bean to cup",background:"301D29",
-      weight:null,transition:"wipe",camera:{x:.52,y:.55,zoom:1.15},objects:[
+      weight:null,transition:"wipe",cutSound:"impact",camera:{x:.52,y:.55,zoom:1.15},objects:[
         {...strictShape,type:"path",points:[[.2,0],[.9,.8]],rotation:null,opacity:.8},
         {...strictShape,type:"arrow",x:.7,rotation:45,points:null,opacity:null}
       ]}]})}
@@ -59,6 +61,12 @@ try{
   const expressive = (await planMotionStoryboard("Brew coffee",12,"test","owner",new AbortController().signal))[0]
   assert.equal(expressive.headline,"From bean to cup"); assert.equal(expressive.weight,undefined)
   assert.equal(expressive.camera.zoom,1.15); assert.equal(expressive.transition,"wipe")
+  assert.equal(expressive.cutSound,"impact")
+  const beat = cutSound => parseMotionStoryboard(JSON.stringify({scenes:[{ ...plan.scenes[0], cutSound }]}))
+  assert.equal(beat(null)[0].cutSound,undefined)
+  assert.equal(beat("lead-in")[0].cutSound,"lead-in")
+  assert.equal(beat("breath")[0].cutSound,"breath")
+  assert.equal(beat("external-track"),null)
   assert.equal(expressive.objects[0].points.length,2); assert.equal(expressive.objects[1].points,undefined)
   assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{caption:"Broken",background:"301D29",objects:[
     {...shape,type:"polygon",points:[[0,0],[1,1]]},shape]}]})),null)
@@ -72,10 +80,32 @@ try{
   }}]
   const narrated = await planMotionStoryboard("16:9 қазақша дыбыстау", 8, "test", "owner", new AbortController().signal)
   assert.equal(narrated[0].narration, "Жұлдыздың жарығы кеңістікке таралады.")
+  const shot = (caption, narration, weight) => ({...plan.scenes[0], caption, narration, weight})
+  const opening = shot("Открытие", undefined, 1)
+  const middle = shot("Поворот", "Лунный модуль меняет курс.", 3)
+  const finish = shot("Посадка", "Опоры касаются поверхности Луны.", 3)
+  const longSilent = shot("Вторая половина", undefined, 6)
+  const prompt = "Сделай видео кодом с русской озвучкой"
+  const checkVoice = (shots, seconds = 12) => {
+    globalThis.motionProviders = [provider("groq", JSON.stringify({scenes: shots}))]
+    return planMotionStoryboard(prompt, seconds, "test", "owner", new AbortController().signal)
+  }
+  assert.ok(await checkVoice([opening, middle, finish]))
+  assert.ok(await checkVoice([middle, finish, opening]))
+  assert.equal(await checkVoice([middle, opening, finish]), null, "never drop an interior line")
+  assert.equal(await checkVoice([middle, finish, longSilent]), null, "weight, not shot count, determines coverage")
+  assert.equal(await checkVoice([opening, middle, opening], 6), null, "the two quiet edges cannot exceed one third combined")
+  assert.equal(await checkVoice([opening, middle, finish], 20), null, "reject a long unvoiced edge even with good total coverage")
+  console.log("PASS planned narration covers main shots and tolerates only brief quiet edges")
   const keyframes = [{ at: 0, x: .2, y: .5 }, { at: .5, x: .5, y: .2 }, { at: 1, x: .8, y: .5 }]
   const tracked = times => JSON.stringify({ scenes: [{ ...plan.scenes[0], objects: [{ ...shape, keyframes: times, interpolation: "spline" }, shape] }] })
   assert.deepEqual(parseMotionStoryboard(tracked(keyframes))[0].objects[0].keyframes, keyframes)
   assert.equal(parseMotionStoryboard(tracked([keyframes[0], keyframes[2], keyframes[1]])), null)
+  const lunar = { caption: "Eagle and the crew", background: "0C111A",
+    world: { environment: "lunar", framing: "close", light: "night", seed: 1969 },
+    objects: [{ ...shape, type: "lunar_lander" }, { ...shape, type: "lunar_astronaut" }] }
+  assert.deepEqual(parseMotionStoryboard(JSON.stringify({scenes:[lunar]}))[0].objects.map(o=>o.type), ["lunar_lander","lunar_astronaut"])
+  assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[{...lunar, world:{...lunar.world,environment:"city"}}]})), null)
   const coast = { caption: "Sunset coast", background: "113049", objects: [],
     world: { environment: "ocean", framing: "wide", light: "dusk", seed: 55 } }
   assert.equal(parseMotionStoryboard(JSON.stringify({scenes:[coast]}))[0].world.environment, "ocean")
@@ -86,6 +116,26 @@ try{
   assert.equal(realistic[0].world.environment, "ocean")
   globalThis.motionProviders=[provider("groq",json)]
   assert.equal(await planMotionStoryboard("Фотореалистичный космос",8,"test","owner",new AbortController().signal), null)
+  const watch = composeDetailedMotion("Фотореалистичный CGI механических наручных часов. 16:9. Три разных плана. Музыка. Без диктора. Без надписей.")
+  assert.ok(watch); assert.equal(watch.scenes.length,3)
+  assert.ok(watch.scenes.every(s=>s.world.environment==="studio"))
+  assert.ok(watch.scenes[0].objects.some(o=>o.type==="dial"))
+  assert.ok(watch.scenes[2].objects.some(o=>o.material==="glass"))
+  assert.equal(watch.audio,"ambient")
+  const titanium=composeDetailedMotion("Реклама матовых титановых часов 16:9 без музыки")
+  assert.ok(titanium); assert.equal(titanium.audio,"silent")
+  const headphones=composeDetailedMotion("Фотореалистичные керамические наушники 16:9")
+  assert.ok(headphones.scenes[0].objects.some(o=>o.material==="ceramic"))
+  assert.ok(composeDetailedMotion("Studio ad for white ceramic headphones, 16:9").scenes[0].objects.some(o=>o.material==="ceramic"))
+  assert.ok(composeDetailedMotion("Студийные наушники из керамики, 16:9").scenes[0].objects.some(o=>o.material==="ceramic"))
+  for(const [prompt,environment] of [["Фотореалистичный океан","ocean"],["Фотореалистичный город","city"],["Фотореалистичная спиральная галактика","galaxy"]]){
+    assert.ok(composeDetailedMotion(prompt).scenes.every(s=>s.world.environment===environment))
+  }
+  assert.equal(composeDetailedMotion("Фотореализм про TON 618"),null)
+  assert.equal(composeDetailedMotion("Фотореалистичные часы с озвучкой"),null)
+  assert.equal(composeDetailedMotion("Нарисуй простую схему"),null)
+  const nullableFields = JSON.stringify({scenes:[{...plan.scenes[0],objects:[{...shape,endOpacity:null,orbit:null,count:null},shape]}]})
+  assert.ok(parseMotionStoryboard(nullableFields))
   globalThis.motionAllowed=false;calls=[]
   assert.equal(await planMotionStoryboard("TON 618",15,"test","owner",new AbortController().signal),null)
   assert.deepEqual(calls,[])

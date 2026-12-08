@@ -20,7 +20,7 @@ const fixture = await build({
       import { createRoot } from "react-dom/client"
       import { flushSync } from "react-dom"
       import { isRealVideoUrl, isImageLikeUrl, isDataSvgUrl } from "./lib/media/media-url"
-      import { isMotionCaptionUrl } from "./lib/media/motion-quality"
+      import { isMotionCaptionUrl, motionNarrationLabel } from "./lib/media/motion-quality"
       const Check = () => null, X = Check, Video = Check, Download = Check, Share = Check, Loader2 = Check
       const ImageGenerationMotion = Check
       const cn = (...parts) => parts.join(" ")
@@ -48,9 +48,20 @@ try {
   assert.match(await page.getByRole("alert").textContent(), /не вернул ссылку на видео/)
   assert.equal(await page.locator("[data-malik-video-motion]").getAttribute("aria-busy"), "false")
 
+  for (const variant of [
+    { id: "music", motionFormat: { audio: true } },
+    { id: "missing-track", motionFormat: { audio: false }, motionNarrationLocale: "ru-RU" },
+    { id: "unknown-locale", motionFormat: { audio: true }, motionNarrationLocale: "unknown" },
+  ]) {
+    await page.evaluate(media => window.setMedia({
+      kind: "video", provider: "Malik Motion", status: "ready", url: "/rendered.mp4", ...media,
+    }), variant)
+    assert.equal(await page.getByText(/озвучка/).count(), 0)
+  }
+
   await page.evaluate(() => window.setMedia({
     id: "available", kind: "video", provider: "Malik Motion", status: "ready", url: "/rendered.mp4",
-    motionFormat: { fps: 15 }, motionCaptions: {
+    motionFormat: { fps: 15, audio: true }, motionNarrationLocale: "ru-RU", motionCaptions: {
       vtt: "/api/media/asset/321dc618-8f08-4eb4-8565-a4dafb1ae555?file=motion.vtt",
       ass: "https://elsewhere.example/motion.ass",
     },
@@ -64,6 +75,7 @@ try {
   await page.getByText("1080×1920", { exact: true }).waitFor()
   assert.equal(await page.getByText("1920p", { exact: true }).count(), 0)
   assert.equal(await page.getByText("15 FPS", { exact: true }).count(), 1)
+  assert.equal(await page.getByText("Malik Motion · Русская озвучка", { exact: true }).count(), 1)
   assert.equal(await page.getByRole("link", { name: "Скачать субтитры VTT" }).getAttribute("download"), "malik-motion.vtt")
   assert.equal(await page.getByRole("link", { name: "Скачать субтитры ASS" }).count(), 0)
   if (sample) {
@@ -72,7 +84,7 @@ try {
   }
   await page.setViewportSize({ width: 1440, height: 900 })
   assert.equal(await page.getByRole("link", { name: "Скачать субтитры VTT" }).isVisible(), true)
-  console.log("PASS missing final MP4 is terminal; portrait metadata displays the actual pixel dimensions")
+  console.log("PASS missing final MP4 is terminal; portrait metadata displays pixel dimensions and only confirmed narration gets a language badge")
 } finally {
   await browser.close()
 }

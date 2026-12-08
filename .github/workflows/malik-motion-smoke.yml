@@ -17,13 +17,19 @@ on:
       - 'app/templates/sovereign-hub-ui/package.json'
       - 'app/templates/sovereign-hub-ui/app/api/procedural-video/**'
       - '.github/workflows/malik-motion-smoke.yml'
+  pull_request:
+    paths:
+      - 'app/templates/sovereign-hub-ui/lib/media/motion-*.ts'
+      - 'app/templates/sovereign-hub-ui/scripts/verify-motion-*.mjs'
+      - 'app/templates/sovereign-hub-ui/scripts/procedural-video/**'
+      - '.github/workflows/malik-motion-smoke.yml'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -40,11 +46,17 @@ jobs:
       - name: Verify narration routing
         working-directory: app/templates/sovereign-hub-ui
         run: node --experimental-strip-types --no-warnings --import ./scripts/ts-resolve.mjs scripts/verify-motion-voice.mjs
-      - run: sudo apt-get update
+      - name: Install FFmpeg and FFprobe for end-to-end verification
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          command -v ffmpeg
+          command -v ffprobe
       - name: Install production-compatible Skia runtime
         working-directory: app/templates/sovereign-hub-ui
         env:
           MALIK_MOTION_STRICT: '1'
+          MALIK_MOTION_BUNDLED_RU: '1'
         run: node scripts/install-procedural-video.mjs
       - name: Render and decode real MP4
         run: |
@@ -97,6 +109,30 @@ jobs:
               finally:reader.close()
               subprocess.run([ff,'-v','error','-i',str(out),'-f','null','-'],check=True)
           PY
+      - name: Reject music-only or muted narration in decoded MP4
+        working-directory: app/templates/sovereign-hub-ui
+        run: .malik-motion/bin/python scripts/procedural-video/verify_motion_narration.py
+      - name: Install route test dependencies
+        working-directory: app/templates/sovereign-hub-ui
+        run: npm ci --legacy-peer-deps --no-audit --no-fund
+      - name: Queue to real MP4 regression (provider fixtures)
+        working-directory: app/templates/sovereign-hub-ui
+        env:
+          MALIK_MOTION_QA_OUTPUT: /tmp/motion-qa-output
+          MALIK_MOTION_BUNDLED_RU: '1'
+          MALIK_MOTION_QA_RUSSIAN: '1'
+          OMP_NUM_THREADS: '1'
+          OPENBLAS_NUM_THREADS: '1'
+        run: |
+          ROOT="$PWD/.malik-motion"
+          export LD_LIBRARY_PATH="$ROOT/gl/usr/lib/x86_64-linux-gnu:$ROOT/gl/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+          npm run test:motion-render
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: motion-route-evidence
+          path: /tmp/motion-qa-output
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         with:
           name: malik-motion-test

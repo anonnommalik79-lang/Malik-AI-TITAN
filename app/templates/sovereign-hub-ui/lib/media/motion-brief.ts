@@ -17,8 +17,8 @@ export type MotionBrief = {
   narration?: MotionNarration
 }
 
-const narrationWords = /(?<!\p{L})(?:озвуч\p{L}*|закадров\p{L}*\s+голос\p{L}*|диктор\p{L}*|voice[ -]?over|narrat(?:ion|or|e|ed|ing)|spoken narration|дыбыста\p{L}*|дауыста\p{L}*)(?!\p{L})/iu
-const noNarration = /(?:без\s+(?:диктор\p{L}*|озвуч\p{L}*|закадрового\s+голоса)|(?:no|without)\s+(?:voice[ -]?over|narration|narrator|speech)|дикторсыз|дауыссыз)/iu
+const narrationWords = /(?<!\p{L})(?:озвуч\p{L}*|закадров\p{L}*\s+голос\p{L}*|с\s+(?:(?:рус+к\p{L}*|мужск\p{L}*|женск\p{L}*)\s+)?голосом|диктор\p{L}*|voice[ -]?over|narrat(?:ion|or|e|ed|ing)|spoken narration|дыбыста\p{L}*|дауыста\p{L}*)(?!\p{L})/iu
+const noNarration = /(?:без\s+(?:(?:любого|закадрового)\s+)?(?:диктор\p{L}*|озвуч\p{L}*|голоса)|(?:no|without)\s+(?:voice[ -]?over|narration|narrator|speech)|дикторсыз|дауыссыз)/iu
 const noSound = /(?:без\s+звук\p{L}*|\b(?:silent video|no sound|no audio|without (?:any )?(?:sound|audio))\b|дыбыссыз)/iu
 const noText = /(?:без\s+(?:(?:любых|всех)\s+)?(?:текста|надписей)|\b(?:no|without) (?:any )?(?:on[ -]screen )?(?:text|titles|lettering)\b|мәтінсіз|жазусыз)/iu
 const noCaptions = /(?:без\s+субтитр\p{L}*|\b(?:no|without) (?:captions|subtitles)\b|субтитрсіз)/iu
@@ -36,7 +36,7 @@ export function motionAspect(prompt: string): MotionAspect {
 function narrationLocale(prompt: string): MotionLocale {
   if (/\b(?:en-gb|british english|british (?:voice|narrator|accent))\b|британск\p{L}*\s+акцент/iu.test(prompt)) return "en-GB"
   if (/\b(?:kk-kz|kazakh(?:-language)?)\b|по[- ]казахски|на\s+казахском|казахск(?:ая|ую|ой)\s+(?:озвуч|речь)|қазақша|қазақ\s+тілінде/iu.test(prompt)) return "kk-KZ"
-  if (/\b(?:ru-ru|russian(?:-language)?)\b|по[- ]русски|на\s+русском|русск(?:ая|ую|ой)\s+(?:озвуч|речь)|орысша|орыс\s+тілінде/iu.test(prompt)) return "ru-RU"
+  if (/\b(?:ru-ru|russian(?:-language)?)\b|по[- ]рус+ки|на\s+рус+ком|рус+кого\s+языка|рус+к(?:ая|ую|ой)\s+(?:озвуч|речь)|рус+ким\s+голосом|орысша|орыс\s+тілінде/iu.test(prompt)) return "ru-RU"
   if (/\b(?:en-us|english(?:-language)?)\b|по[- ]английски|на\s+английском|ағылшынша|ағылшын\s+тілінде/iu.test(prompt)) return "en-US"
   return /[әіңғүұқөһ]/iu.test(prompt) ? "kk-KZ" : /\p{Script=Cyrillic}/u.test(prompt) ? "ru-RU" : "en-US"
 }

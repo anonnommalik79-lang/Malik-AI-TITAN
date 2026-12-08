@@ -1,5 +1,5 @@
 import { access, writeFile } from "node:fs/promises"
-import { dirname, isAbsolute, join } from "node:path"
+import { dirname, isAbsolute, join, resolve } from "node:path"
 import type { MotionLocale, MotionNarration } from "./motion-brief"
 import { runMotion, type MotionRuntime } from "./motion-runtime"
 
@@ -79,15 +79,24 @@ async function azureNarration(track: MotionVoiceTrack, config: NonNullable<Retur
 }
 
 async function installedVoice(options: MotionNarration) {
-  const piperRoot = process.env.MALIK_MOTION_PIPER_DIR
-  if (piperRoot && isAbsolute(piperRoot)) {
+  const configuredRoot = process.env.MALIK_MOTION_PIPER_DIR
+  const bundledRoot = resolve(/* turbopackIgnore: true */ process.cwd(), ".malik-motion", "voices-ru")
+  const piperRoots: Array<{ root: string; bundled: boolean }> = []
+  if (configuredRoot && isAbsolute(configuredRoot)) piperRoots.push({ root: configuredRoot, bundled: false })
+  if (options.locale === "ru-RU" && options.voice !== "female" && process.env.MALIK_MOTION_BUNDLED_RU === "1") {
+    try {
+      await access(join(/* turbopackIgnore: true */ bundledRoot, "ready"))
+      piperRoots.push({ root: bundledRoot, bundled: true })
+    } catch { /* The install did not complete. Do not advertise the voice. */ }
+  }
+  for (const { root: piperRoot, bundled } of piperRoots) {
     const genders = options.voice === "auto" ? ["female", "male"] : [options.voice]
     for (const gender of genders) {
       const voice = options.locale + "-" + gender
       const model = join(/* turbopackIgnore: true */ piperRoot, voice + ".onnx")
       try {
         await Promise.all([access(model), access(model + ".json")])
-        return { provider: "piper" as const, model, voice }
+        return { provider: "piper" as const, model, voice, bundled }
       } catch { /* The requested voice is optional on this instance. */ }
     }
   }
@@ -102,11 +111,14 @@ async function installedVoice(options: MotionNarration) {
   }
 }
 
+export async function isMotionVoiceConfigured(options: MotionNarration): Promise<boolean> {
+  return Boolean(azureConfig() || await installedVoice(options))
+}
+
 export async function configuredMotionVoiceLocales(): Promise<MotionLocale[]> {
   const locales = Object.keys(azureVoices) as MotionLocale[]
-  if (azureConfig()) return locales
-  const local = await Promise.all(locales.map(locale => installedVoice({ locale, voice: "auto", pace: 1, captions: "none" })))
-  return locales.filter((_, index) => local[index])
+  const configured = await Promise.all(locales.map(locale => isMotionVoiceConfigured({ locale, voice: "auto", pace: 1, captions: "none" })))
+  return locales.filter((_, index) => configured[index])
 }
 
 export async function synthesizeMotionVoice(options: MotionNarration, scenes: readonly { narration?: string }[], runtime: MotionRuntime, dir: string, signal: AbortSignal): Promise<MotionVoiceTrack> {
@@ -136,7 +148,7 @@ export async function synthesizeMotionVoice(options: MotionNarration, scenes: re
     const timeout = local.provider === "kokoro-kk" ? 88_000 : 38_000
     try {
       await runMotion({
-        ...runtime, python: python && isAbsolute(python) ? python : runtime.python,
+        ...runtime, python: !("bundled" in local && local.bundled) && python && isAbsolute(python) ? python : runtime.python,
         script: join(/* turbopackIgnore: true */ dirname(runtime.script), "motion_voice_worker.py"),
       }, [], timeout, JSON.stringify({ ...local, segments, pace: options.pace, align: options.captions === "karaoke" }), signal, { cwd: dir, onEvent: () => {} })
       return { ...shared, provider: local.provider, voice: local.voice }

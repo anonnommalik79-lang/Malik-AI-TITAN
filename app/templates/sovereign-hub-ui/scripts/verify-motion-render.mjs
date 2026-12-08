@@ -179,6 +179,41 @@ const flight = {audio:"bright",scenes:[
 ]}
 
 try {
+  // Unavailable narration is a preflight decision, not a failed render or silent MP4.
+  const voiceEnvNames = ["MALIK_MOTION_AZURE_KEY", "MALIK_MOTION_PIPER_DIR", "MALIK_MOTION_KOKORO_KK_DIR", "MALIK_MOTION_BUNDLED_RU"]
+  const savedVoiceEnv = Object.fromEntries(voiceEnvNames.map(key => [key, process.env[key]]))
+  try {
+    voiceEnvNames.forEach(key => delete process.env[key])
+    const missingVoiceId = randomUUID()
+    const requests = [
+      () => post("Видео кодом с озвучкой руского языка про Қазақстан", 8, missingVoiceId),
+      () => api.POST(new Request(endpoint, { method: "POST", body: JSON.stringify({
+        prompt: "Видео кодом с голосом на русском", duration: 8,
+      }) })),
+      () => api.POST(new Request(endpoint, { method: "POST", body: JSON.stringify({
+        duration: 8, narration: { locale: "ru-RU" },
+        scenes: [{ kind: "orbit", caption: "Луна", narration: "Лунная орбита." }],
+      }) })),
+    ]
+    const beforeVoice = providerCalls.length
+    for (const request of requests) {
+      const rejected = await request()
+      assert.equal(rejected.status, 503)
+      const message = await rejected.json()
+      assert.equal(message.code, "MOTION_VOICE_UNAVAILABLE")
+      assert.match(message.error, /ru-RU/u)
+      assert.equal(message.jobId, undefined)
+    }
+    assert.equal((await api.GET(requestFor(missingVoiceId))).status, 404)
+    assert.equal(providerCalls.length, beforeVoice)
+    assert.deepEqual((await (await api.GET(new Request(endpoint))).json()).configuredNarrationLocales, [])
+    console.log("PASS missing voice is rejected before queues, providers and MP4 (chat, direct and manual)")
+  } finally {
+    for (const [key, value] of Object.entries(savedVoiceEnv)) {
+      if (value === undefined) delete process.env[key]
+      else process.env[key] = value
+    }
+  }
   const duplicate = join(scratch, "duplicate.json")
   const title = shape("text", .5, .8, .6, .05, "FFFFFF", { text: "Original title" })
   const circle = shape("circle", .43, .45, .55, .3, "FFB677")
@@ -442,21 +477,90 @@ try {
   assert.ok(!rejected.videoUrl)
   console.log("PASS an explicit photorealism request cannot become a flat fallback MP4")
 
-  if (process.env.MALIK_MOTION_PIPER_DIR) {
-    const voice = await api.POST(new Request(endpoint, {
-      method: "POST", body: JSON.stringify({
-        duration: 8, aspect: "16:9", delivery: "chat-job", requestId: randomUUID(),
-        narration: { locale: "en-US", voice: "female", captions: "cinematic" },
-        scenes: [
-          { kind: "orbit", caption: "An orbit", narration: "Gravity bends the path." },
-          { kind: "magnetar", caption: "A turning star", narration: "The star rotates." },
-        ],
-      }),
-    }))
-    assert.equal(voice.status, 202)
+  // Provider HTTP failures are fixtures, but queue, renderer, storage and
+  // downloaded MP4 below are real. No TTS is requested or mocked.
+  reply = undefined
+  const watchPrompt = "/motion Создай фотореалистичный CGI-ролик механических наручных часов. Длительность 8 секунд, формат 16:9. Сделай три разных плана. Сначала покажи часы целиком в мягком студийном свете. Затем плавно приблизь камеру к циферблату, чтобы были видны фактура металла, деления и движение секундной стрелки. В финале покажи часы сбоку, чтобы свет скользил по стеклу и корпусу. Добавь тихую атмосферную музыку. Без диктора. Без надписей и логотипов. Покажи ход рендера и верни готовый MP4 с плеером и кнопкой скачивания прямо в чате."
+  const watchIntent = resolveCodeVideo(watchPrompt)
+  assert.ok(watchIntent)
+  assert.equal(watchIntent.duration, 8)
+  const watchStart = Date.now()
+  const watchPost = await post(watchIntent.prompt, watchIntent.duration)
+  assert.equal(watchPost.status, 202)
+  const watchJob = await finish((await watchPost.json()).jobId)
+  assert.equal(watchJob.stage, "ready", watchJob.error)
+  assert.equal(watchJob.mode, "local")
+  assert.equal(watchJob.narration, undefined)
+  const watchUrl = new URL(watchJob.videoUrl, endpoint)
+  const watchCtx = {params:Promise.resolve({id:watchUrl.pathname.split("/").at(-1)})}
+  const watchDownload = await assets.GET(new Request(watchUrl), watchCtx)
+  assert.equal(watchDownload.status, 200)
+  const watchFile = join(output,"mechanical-watch.mp4")
+  await writeFile(watchFile, Buffer.from(await watchDownload.arrayBuffer()))
+  const watchStreams = JSON.parse(execFileSync("ffprobe", ["-v","error","-show_streams","-of","json",watchFile])).streams
+  assert.equal(watchStreams[0].codec_name,"h264")
+  assert.equal(+watchStreams[0].duration,8)
+  assert.equal(watchStreams[0].width * 9,watchStreams[0].height * 16)
+  assert.equal(+watchStreams[0].nb_frames,watchJob.format.frames)
+  assert.equal(watchStreams[1].codec_name,"aac")
+  assert.ok(Math.abs(+watchStreams[1].duration-8)<.1)
+  execFileSync("ffmpeg",["-v","error","-xerror","-i",watchFile,"-f","null","-"])
+  for (const [index,at] of [1.3,4,6.7].entries()) execFileSync("ffmpeg",["-y","-v","error","-ss",String(at),"-i",watchFile,"-frames:v","1",join(output,"watch-shot-"+(index+1)+".png")])
+  globalThis.__malikTestUser = "another-user"
+  assert.equal((await assets.GET(new Request(watchUrl),watchCtx)).status,404)
+  globalThis.__malikTestUser = owner
+  console.log("PASS detailed watch fallback through queue and owner-only MP4", { elapsedMs:Date.now()-watchStart,format:watchJob.format })
+  const russian = process.env.MALIK_MOTION_QA_RUSSIAN === "1"
+  if (russian || process.env.MALIK_MOTION_PIPER_DIR) {
+    const capabilities = await api.GET(new Request(endpoint))
+    assert.equal(capabilities.status, 200)
+    assert.ok((await capabilities.json()).configuredNarrationLocales.includes(russian ? "ru-RU" : "en-US"))
+    const lines = russian ? ["Модуль «Орёл» приближается к Луне.", "Нил Армстронг ступает на Луну."] : ["Gravity bends the path.", "The star rotates."]
+    let narrationPlans = 0
+    if (russian) {
+      reply = body => {
+        const correction = body.messages.at(-1).content.includes("brief:scenes.narration coverage")
+        narrationPlans++
+        assert.equal(correction, narrationPlans === 2)
+        return JSON.stringify({ audio: "cinematic", scenes: [
+        { caption: "Модуль «Орёл»", world: { environment:"lunar",light:"night",framing:"wide",seed:1969 },
+          background: "0C111A", camera:{x:.47,y:.50,zoom:1.09}, transition:"cut", objects: [
+            shape("shadow",.43,.746,.33,.09,"090A0B",{opacity:.28,endOpacity:.67,toX:.49}),
+            shape("lunar_lander",.43,.37,.30,.45,"B48639",{toX:.49,toY:.548,endScale:1.07}),
+            shape("particles",.48,.73,.35,.083,"D2C2A9",{count:25,opacity:.03,endOpacity:.40}),
+          ], narration: lines[0] },
+        { caption: "Первый шаг", world: { environment:"lunar",light:"night",framing:"close",seed:1969 },
+          background:"111827", camera:{x:.55,y:.49,zoom:1.10}, objects:[
+            shape("lunar_lander",.21,.52,.32,.49,"A77737",{opacity:.85}),
+            shape("shadow",.49,.785,.20,.047,"090A0B",{opacity:.68,toX:.63}),
+            shape("lunar_astronaut",.49,.56,.22,.52,"D7D8CD",{toX:.63,toY:.57}),
+          ], narration: correction ? lines[1] : undefined },
+        ] })
+      }
+    }
+    if (russian && !savedVoiceEnv.MALIK_MOTION_PIPER_DIR && !savedVoiceEnv.MALIK_MOTION_AZURE_KEY) {
+      const rejectedFemale = await post("Лунная экспедиция с русской озвучкой женским голосом", 8)
+      assert.equal(rejectedFemale.status, 503)
+      assert.match((await rejectedFemale.json()).error, /женский голос/u)
+    }
+    const voice = russian ? await post("Видео кодом: реалистичная высадка «Аполлона-11», 16:9, с озвучкой руского языка и музыкой.", 8)
+      : await api.POST(new Request(endpoint, {
+        method: "POST", body: JSON.stringify({
+          duration: 8, aspect: "16:9", delivery: "chat-job", requestId: randomUUID(),
+          narration: { locale: "en-US", voice: "female", captions: "cinematic" },
+          scenes: [
+            { kind: "orbit", caption: "An orbit", narration: lines[0] },
+            { kind: "magnetar", caption: "A turning star", narration: lines[1] },
+          ],
+        }),
+      }))
+    assert.equal(voice.status, 202, voice.status === 202 ? undefined : await voice.text())
     const receipt = await finish((await voice.json()).jobId)
     assert.equal(receipt.stage, "ready", receipt.error)
     assert.equal(receipt.narration.provider, "piper")
+    assert.equal(receipt.narration.locale, russian ? "ru-RU" : "en-US")
+    if (russian) assert.equal(narrationPlans, 2, "repair the incomplete plan exactly once before rendering")
+    reply = undefined
     assert.equal(receipt.format.audio, true)
     assert.equal(receipt.storage, "instance")
     for (const [format, mime] of [["srt", "application/x-subrip"], ["vtt", "text/vtt"], ["ass", "text/x-ssa"]]) {
@@ -466,12 +570,32 @@ try {
       const ctx = { params: Promise.resolve({ id }) }
       const res = await assets.GET(request, ctx)
       assert.equal(res.headers.get("content-type"), mime)
-      assert.match(await res.text(), /Gravity bends the path/u)
+      const captions = await res.text()
+      assert.ok(lines.every(line => captions.includes(line)))
       globalThis.__malikTestUser = "another-user"
       assert.equal((await assets.GET(request, ctx)).status, 404)
       globalThis.__malikTestUser = owner
     }
-    console.log("PASS real offline neural voice through the authenticated queue and owner-only SRT/VTT/ASS downloads")
+    const voiceUrl = new URL(receipt.videoUrl, endpoint)
+    const mp4 = await assets.GET(new Request(voiceUrl), { params: Promise.resolve({ id: voiceUrl.pathname.split("/").at(-1) }) })
+    assert.equal(mp4.status, 200)
+    const file = join(output, russian ? "lunar-russian-narration.mp4" : "english-narration.mp4")
+    await writeFile(file, Buffer.from(await mp4.arrayBuffer()))
+    execFileSync("ffmpeg", ["-v","error","-xerror","-i",file,"-f","null","-"])
+    if (russian) {
+      const samples = [1, 3, 5, 7]
+      const frames = samples.map(at => execFileSync("ffmpeg", ["-v","error","-ss",String(at),"-i",file,
+        "-frames:v","1","-vf","crop=iw:ih*.84:0:0,scale=80:45,format=gray","-f","rawvideo","-"]))
+      const delta = (a,b) => a.reduce((sum,x,index) => sum + Math.abs(x-b[index]),0) / a.length
+      assert.ok(frames.every(frame => frame.length === 80*45))
+      assert.ok(delta(frames[0],frames[1]) > 1.5 && delta(frames[2],frames[3]) > 1.5, "both lunar shots move above the captions")
+      assert.ok(delta(frames[1],frames[2]) > 4, "the lander and astronaut shots differ in the actual MP4")
+      for (const [name, at] of [["descent",2],["first-step",6]]) {
+        execFileSync("ffmpeg", ["-y","-v","error","-ss",String(at),"-i",file,"-frames:v","1",join(output,"lunar-"+name+".png")])
+      }
+      console.log("PASS rendered lunar subjects move within both shots and export distinct frames")
+    }
+    console.log("PASS real offline neural voice, queue, decoded MP4 and owner-only SRT/VTT/ASS downloads", receipt.narration)
   }
   await writeFile(join(output, "metrics.json"), JSON.stringify(results, null, 2) + "\n")
 } finally {

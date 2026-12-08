@@ -6,7 +6,8 @@ import { renderResponseBudgetBytes } from "@/lib/server/render-bandwidth"
 import { saveMediaAssetAsync } from "./asset-store"
 import { localMotionProgram } from "./motion-fallback"
 import { motionHdMemoryIsLow, motionRuntime, runMotion } from "./motion-runtime"
-import { planMotion } from "./motion-storyboard"
+import { composeDetailedMotion, isDetailedProductRequest, planMotion } from "./motion-storyboard"
+import { randomUUID } from "node:crypto"
 import { motionBrief, type MotionAspect, type MotionNarration } from "./motion-brief"
 import { MotionVoiceUnavailable, synthesizeMotionVoice, type MotionVoiceTrack } from "./motion-voice"
 import { MOTION_CAPTION_MIME, MOTION_HD_MAX_SECONDS, MOTION_HD_MIN_BUDGET, type MotionCaptionFormat, type MotionCaptionUrls, type MotionFormat, type MotionQuality } from "./motion-quality"
@@ -47,11 +48,12 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
   ensureMotionHeadroom(quality)
   let mode: MotionMode = "manual"
   let program: { scenes: MotionInput["scenes"]; audio?: string } | null = { scenes: input.scenes }
-  const local = () => brief.realism ? null : localMotionProgram(prompt)
+  const trace = randomUUID()
+  const local = () => brief.realism || isDetailedProductRequest(prompt) ? composeDetailedMotion(prompt, brief) : localMotionProgram(prompt)
   const plan = async (budget: number, repair?: string) => {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(budget)])
     try {
-      return await planMotion(prompt, duration, owner.userId, owner.plan, deadline, repair, brief)
+      return await planMotion(prompt, duration, owner.userId, owner.plan, deadline, repair, brief, trace)
     } catch {
       signal.throwIfAborted()
       console.warn("[Malik Motion] planner infrastructure failure")
@@ -66,10 +68,10 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
       signal.throwIfAborted()
       program = local()
       mode = "local"
-      if (!program) throw new MotionError(brief.realism
+      if (!program) throw new MotionError(brief.realism || isDetailedProductRequest(prompt)
         ? "Не удалось получить детализированный сценарий для этого сюжета. Повторите запрос позже."
         : "ИИ-планировщики недоступны. Для этого сюжета пока нет локального сценария.")
-      console.info("[Malik Motion] local storyboard", program.scenes[0].kind)
+      console.info("[Malik Motion] local storyboard", { trace, kind: program.scenes[0].kind, detailed: !!brief.realism })
     }
   }
 
@@ -84,6 +86,7 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
   const maxBytes = renderResponseBudgetBytes()
   let format: MotionFormat | undefined
   let captioned = false
+  let verifiedNarration = false
   let preparedSpeech: { key: string; track: MotionVoiceTrack } | undefined
   try {
     for (let attempt = 0; ; attempt++) {
@@ -115,6 +118,7 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
                   Number.isSafeInteger(event.fps) && event.fps > 0 && event.frames === duration * event.fps && typeof event.audio === "boolean") {
                 format = { quality, width: event.width, height: event.height, fps: event.fps, frames: event.frames, audio: event.audio }
                 captioned = event.captions === true
+                verifiedNarration = event.narration === true
               }
               if (stage === "preview" && previews && !preview) {
                 preview = readFile(join(dir, "video.png")).then(async buffer => {
@@ -133,6 +137,9 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
         })
         break
       } catch (error) {
+        if (error instanceof Error && /^RuntimeError: MOTION_NARRATION_LOST: shot [1-8]$/m.test(error.message)) {
+          throw new MotionError("Дикторская речь не сохранилась в MP4. Ролик без запрошенной озвучки не отправлен.")
+        }
         const diagnostic = sceneFailure(error)
         if (!diagnostic || mode !== "ai" || attempt > 1 || deadline.aborted) throw error
         console.warn("[Malik Motion] generated scene failed QA", diagnostic)
@@ -157,6 +164,7 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
       throw new Error("Invalid MP4 dimensions")
     }
     if ((brief.narration || brief.scoreRequested) && !format.audio) throw new MotionError("В MP4 отсутствует запрошенная аудиодорожка.")
+    if (brief.narration && !verifiedNarration) throw new MotionError("В MP4 не удалось подтвердить дикторскую речь.")
     const captions = captioned ? Object.fromEntries(await Promise.all(captionFormats.map(async kind =>
       [kind, await readFile(join(dir, "motion." + kind))] as const,
     ))) as Record<MotionCaptionFormat, Buffer> : undefined

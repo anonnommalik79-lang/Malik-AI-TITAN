@@ -5,12 +5,18 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { motionBrief } from "../lib/media/motion-brief.ts"
 import { isMotionCaptionUrl, requestsMotionHd } from "../lib/media/motion-quality.ts"
-import { synthesizeMotionVoice } from "../lib/media/motion-voice.ts"
+import { isMotionVoiceConfigured, synthesizeMotionVoice } from "../lib/media/motion-voice.ts"
 
 test("the brief distinguishes explicit speech, silence, typography and aspect", () => {
   const quiet = motionBrief("Море без звука и без надписей, 16:9. Диктор не нужен.")
   assert.deepEqual(quiet, { aspect: "16:9", titles: false, music: false, scoreRequested: false })
   assert.ok(!motionBrief("Ролик с музыкой, без диктора").narration)
+  assert.equal(motionBrief("С озвучкой русского языка сделай один исторический ролик").narration?.locale, "ru-RU")
+  assert.equal(motionBrief("С озвучкой руского языка сделай видео о Қазақстане").narration?.locale, "ru-RU")
+  assert.equal(motionBrief("Ролик с голосом на русском").narration?.locale, "ru-RU")
+  assert.equal(motionBrief("Сделай видео с русским голосом").narration?.locale, "ru-RU")
+  assert.ok(!motionBrief("Видео с музыкой, но без голоса").narration)
+  assert.ok(!motionBrief("Видео с музыкой без озвучки по-русски").narration)
   assert.equal(motionBrief("Квадратное видео с озвучкой по-русски, без музыки").aspect, "1:1")
   assert.equal(motionBrief("Квадратное видео с озвучкой по-русски, без музыки").music, false)
   assert.equal(motionBrief("30 секунд, қазақша дыбыстау, әйел дауысы, музыка").narration?.locale, "kk-KZ")
@@ -52,7 +58,10 @@ test("F0 language/voice routing escapes SSML and skips unverified billing or reg
     }
     await assert.rejects(synthesizeMotionVoice(options, [text], runtime, dir, new AbortController().signal), /недоступна/u)
     assert.equal(calls.length, 0)
+    assert.equal(await isMotionVoiceConfigured(options), false)
     process.env.MALIK_MOTION_AZURE_TIER = "F0"
+    assert.equal(await isMotionVoiceConfigured(options), true)
+    assert.equal(calls.length, 0)
     for (const [gender, expected] of [["female", "kk-KZ-AigulNeural"], ["male", "kk-KZ-DauletNeural"]]) {
       const track = await synthesizeMotionVoice({ ...options, voice: gender }, [text], runtime, dir, new AbortController().signal)
       assert.equal(track.voice, expected)

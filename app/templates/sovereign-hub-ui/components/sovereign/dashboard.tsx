@@ -202,6 +202,7 @@ import { clientFetchWithTimeout } from "@/lib/api-client"
 import { resolveCodeVideo, isCodeVideoDiscussion } from "@/lib/ai/code-video-intent"
 import { requestMotionVideo } from "@/lib/media/motion-client"
 import type { MotionCaptionUrls, MotionFormat } from "@/lib/media/motion-quality"
+import type { MotionLocale } from "@/lib/media/motion-brief"
 import { readInlineVideoResult } from "@/lib/media/media-url"
 import type { MotionMode, MotionStage } from "@/lib/media/motion-pipeline"
 import { isExplicitImageGenerationRequest, isExplicitImageEditRequest, isExplicitVideoGenerationRequest, isReferenceImageRequest, isTextOnlyMediaDiscussion } from "@/lib/ai/image-intent"
@@ -394,6 +395,7 @@ type InlineMediaGeneration = {
   motionMode?: MotionMode
   motionFormat?: MotionFormat
   motionCaptions?: MotionCaptionUrls
+  motionNarrationLocale?: MotionLocale
   statusUrl?: string
   jobId?: string
   error?: string
@@ -7019,6 +7021,7 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
           motionMode: result.mode,
           motionFormat: result.format,
           motionCaptions: result.captionUrls,
+          motionNarrationLocale: result.narration?.locale,
           motionStage: "ready",
           indeterminate: false,
         })
