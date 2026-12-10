@@ -1575,6 +1575,41 @@ export type MaxInput = {
 }
 
 export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetch; lanes?: MaxLane[]; claude?: typeof runClaudePremium } = {}): Promise<StrictMalikResult> {
+  // Do not consume Muse quota in ordinary races, panels or explicit single-model calls.
+  if (deps.lanes || deps.fetcher || deps.claude || input.resumeFrom || input.attachments?.length || process.env.MALIK_MUSE_ENABLED !== "1") return runMalikMaxPrimary(input, deps)
+  let emitted = false
+  const started = Date.now()
+  try {
+    return await runMalikMaxPrimary({ ...input, onToken: chunk => { if (chunk) emitted = true; input.onToken?.(chunk) } }, deps)
+  } catch (error) {
+    input.signal?.throwIfAborted()
+    // Preserve user quotas, policy/authorization errors, and partial streams.
+    const code = error instanceof MalikModelRouteError ? error.code : ""
+    if (emitted || /BUDGET|QUOTA|AUTH|FORBIDDEN|POLICY|CANCEL/i.test(code) || (input.maxTokens !== undefined && (!Number.isFinite(input.maxTokens) || input.maxTokens <= 0))) throw error
+    const remaining = input.wallMs === undefined ? 45_000 : input.wallMs - (Date.now() - started)
+    if (remaining < 1000) throw error
+    try {
+      const { runMuseEmber } = await import("./hidden-gemini-multimodal")
+      const task = input.taskPrompt || input.prompt
+      const coding = isCodeRequest(task) || requiresCodeDelivery(task)
+      const rescue = await runMuseEmber({
+        prompt: input.prompt, systemPrompt: input.systemPrompt + (coding ? "\nReturn complete runnable code; no placeholders or omitted files." : ""),
+        history: input.history, temperature: input.temperature, maxTokens: Math.min(input.maxTokens ?? (coding ? 16_000 : 8_000), coding ? 48_000 : 32_000),
+        timeoutMs: remaining, signal: input.signal,
+      })
+      const incomplete = assessAnswerCompletion(rescue.content, { finishReason: rescue.finishReason, codeIncomplete: coding && codeAnswerNeedsMore(rescue.content, task) }) || undefined
+      if (!visibleFinalText(rescue.content)) throw new Error("MUSE_EMPTY")
+      input.signal?.throwIfAborted()
+      input.onToken?.(rescue.content)
+      return { content: rescue.content, provider: rescue.provider, model: rescue.model, selectedModelId: "malik-max", latencyMs: Date.now() - started, usage: rescue.usage, incomplete }
+    } catch {
+      input.signal?.throwIfAborted()
+      throw error
+    }
+  }
+}
+
+async function runMalikMaxPrimary(input: MaxInput, deps: { fetcher?: typeof fetch; lanes?: MaxLane[]; claude?: typeof runClaudePremium } = {}): Promise<StrictMalikResult> {
   input.signal?.throwIfAborted()
   const started = Date.now()
   const taskPrompt = input.taskPrompt || input.prompt
