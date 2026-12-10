@@ -1597,7 +1597,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
         history: input.history, temperature: input.temperature, maxTokens: Math.min(input.maxTokens ?? (coding ? 16_000 : 8_000), coding ? 48_000 : 32_000),
         timeoutMs: remaining, signal: input.signal,
       })
-      const incomplete = assessAnswerCompletion(rescue.content, { finishReason: rescue.finishReason, codeIncomplete: coding && codeAnswerNeedsMore(rescue.content, task) }) || undefined
+      const incomplete = assessAnswerCompletion(rescue.content, { interrupted: false, finishReason: rescue.finishReason, codeIncomplete: coding && codeAnswerNeedsMore(rescue.content, task), missing: missingBriefItems(task, rescue.content), markerMissing: briefMissingMarker(task, rescue.content) }) || undefined
       if (!visibleFinalText(rescue.content)) throw new Error("MUSE_EMPTY")
       input.signal?.throwIfAborted()
       input.onToken?.(rescue.content)
