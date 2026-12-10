@@ -1,10 +1,10 @@
 import "server-only"
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto"
-import { Pool, type PoolConfig } from "pg"
+import { Pool, type PoolConfig, type QueryResultRow } from "pg"
 
 const MAX_BYTES = 8 * 1024 * 1024
-type Database = { fingerprint: string; pool: Pool; schema?: Promise<void>; schemaRetryAt?: number; schemaFailures?: number }
+type Database = { fingerprint: string; pool: Pool; schema?: Promise<void>; schemaRetryAt?: number; schemaFailures?: number; quotaBlockedUntil?: number }
 const runtime = globalThis as typeof globalThis & { __malikHistoryDatabase?: Database }
 const secret = () => (process.env.FOUNDER_HISTORY_SECRET || process.env.WORKOS_COOKIE_PASSWORD || "").trim()
 const connection = () => (process.env.FOUNDER_DATABASE_URL || process.env.PRIVATE_STATE_DATABASE_URL || process.env.DATABASE_URL || "").trim()
@@ -53,6 +53,7 @@ export function historySchemaRetryDelay(code: string, failures: number) {
 
 async function ready() {
   const db = database()
+  if ((db.quotaBlockedUntil || 0) > Date.now()) throw Object.assign(new Error("HISTORY_DATABASE_QUOTA_COOLDOWN"), { code: "53000" })
   if (db.schemaRetryAt && Date.now() >= db.schemaRetryAt) {
     db.schema = undefined
     db.schemaRetryAt = undefined
@@ -107,6 +108,25 @@ async function ready() {
   return db.pool
 }
 
+/** A quota exhausted after schema initialization must not trigger a DB storm.
+ * Do not fabricate empty data, rerun an ambiguous write or switch databases.
+ */
+async function quotaAwareQuery<T extends QueryResultRow = QueryResultRow>(pool: Pool, sql: string, values: unknown[]) {
+  const db = runtime.__malikHistoryDatabase
+  if (db?.pool === pool && (db.quotaBlockedUntil || 0) > Date.now()) {
+    throw Object.assign(new Error("HISTORY_DATABASE_QUOTA_COOLDOWN"), { code: "53000" })
+  }
+  try { return await pool.query<T>(sql, values) }
+  catch (error) {
+    const code = String((error as { code?: unknown })?.code || "")
+    if (db?.pool === pool && /^(?:53000|53100|53400)$/u.test(code)) {
+      db.quotaBlockedUntil = Date.now() + historySchemaRetryDelay(code, 1)
+      console.warn("[MALIK HISTORY] database resource quota unavailable", code)
+    }
+    throw error
+  }
+}
+
 export async function readPostgresAudit(ownerHash: string) {
   const pool = await ready()
   // Fetch bounded batches to avoid a single unbounded pg result allocation.
@@ -115,7 +135,7 @@ export async function readPostgresAudit(ownerHash: string) {
   // Preserve PostgreSQL's microseconds exactly so a keyset page cannot repeat.
   let last: { cursor_time: string; request_id: string } | undefined
   for (;;) {
-    const page = await pool.query<{ encrypted_payload: string; cursor_time: string; request_id: string }>(
+    const page = await quotaAwareQuery<{ encrypted_payload: string; cursor_time: string; request_id: string }>(pool, 
       `SELECT encrypted_payload, created_at::text AS cursor_time, request_id FROM malik_founder_audit_v1
        WHERE owner_hash=$1 ${last ? "AND (created_at,request_id)>($2::timestamptz,$3)" : ""}
        ORDER BY created_at,request_id LIMIT 250`, last ? [ownerHash, last.cursor_time, last.request_id] : [ownerHash])
@@ -131,7 +151,7 @@ export async function readPostgresAudit(ownerHash: string) {
 export async function writePostgresAudit(ownerHash: string, id: string, createdAt: string, status: string, payload: string) {
   if (Buffer.byteLength(payload) > MAX_BYTES) throw new Error("HISTORY_RECORD_TOO_LARGE")
   const pool = await ready()
-  await pool.query(`INSERT INTO malik_founder_audit_v1 (owner_hash,request_id,created_at,status,encrypted_payload)
+  await quotaAwareQuery(pool, `INSERT INTO malik_founder_audit_v1 (owner_hash,request_id,created_at,status,encrypted_payload)
     VALUES ($1,$2,$3,$4,$5) ON CONFLICT (owner_hash,request_id) DO UPDATE
     SET status=EXCLUDED.status,encrypted_payload=EXCLUDED.encrypted_payload,updated_at=now()
     WHERE malik_founder_audit_v1.status='pending' OR EXCLUDED.status<>'pending'`,
@@ -142,7 +162,7 @@ export async function writePostgresAudit(ownerHash: string, id: string, createdA
 export async function deletePostgresAuditCanary(ownerHash: string, id: string) {
   if (!id.startsWith("health-")) throw new Error("INVALID_HISTORY_CANARY")
   const pool = await ready()
-  await pool.query("DELETE FROM malik_founder_audit_v1 WHERE owner_hash=$1 AND request_id=$2", [ownerHash, id])
+  await quotaAwareQuery(pool, "DELETE FROM malik_founder_audit_v1 WHERE owner_hash=$1 AND request_id=$2", [ownerHash, id])
 }
 
 function seal(value: unknown, keyHash: string) {
@@ -166,7 +186,7 @@ function open<T>(payload: string, keyHash: string): T {
 
 export async function readPostgresPrivateJson<T>(key: string): Promise<{ value: T | null; etag: string | null }> {
   const pool = await ready(), keyHash = hash(key)
-  const result = await pool.query<{ encrypted_payload: string; revision: string }>(
+  const result = await quotaAwareQuery<{ encrypted_payload: string; revision: string }>(pool, 
     "SELECT encrypted_payload,revision FROM malik_private_state_v1 WHERE key_hash=$1", [keyHash])
   const row = result.rows[0]
   return row ? { value: open<T>(row.encrypted_payload, keyHash), etag: row.revision } : { value: null, etag: null }
@@ -177,11 +197,11 @@ export async function writePostgresPrivateJson(key: string, value: unknown, prev
   const keyHash = hash(key), payload = seal(value, keyHash), revision = randomUUID()
   const pool = await ready()
   const result = previous === undefined
-    ? await pool.query(`INSERT INTO malik_private_state_v1 (key_hash,encrypted_payload,revision) VALUES ($1,$2,$3)
+    ? await quotaAwareQuery(pool, `INSERT INTO malik_private_state_v1 (key_hash,encrypted_payload,revision) VALUES ($1,$2,$3)
         ON CONFLICT (key_hash) DO UPDATE SET encrypted_payload=EXCLUDED.encrypted_payload,revision=EXCLUDED.revision,updated_at=now()`, [keyHash, payload, revision])
     : previous === null
-      ? await pool.query("INSERT INTO malik_private_state_v1 (key_hash,encrypted_payload,revision) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [keyHash, payload, revision])
-      : await pool.query("UPDATE malik_private_state_v1 SET encrypted_payload=$2,revision=$3,updated_at=now() WHERE key_hash=$1 AND revision=$4", [keyHash, payload, revision, previous])
+      ? await quotaAwareQuery(pool, "INSERT INTO malik_private_state_v1 (key_hash,encrypted_payload,revision) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING", [keyHash, payload, revision])
+      : await quotaAwareQuery(pool, "UPDATE malik_private_state_v1 SET encrypted_payload=$2,revision=$3,updated_at=now() WHERE key_hash=$1 AND revision=$4", [keyHash, payload, revision, previous])
   return { stored: result.rowCount === 1, conflict: result.rowCount === 0 }
 }
 
@@ -199,7 +219,7 @@ export async function closeHistoryDatabase() {
 /** Counter windows are epoch minutes; shared and atomic across app instances. */
 export async function readPostgresQuota(key: string, bucket: number) {
   const pool = await ready()
-  const result = await pool.query<{ count: string }>(
+  const result = await quotaAwareQuery<{ count: string }>(pool, 
     "SELECT count FROM malik_quota_v1 WHERE key_hash=$1 AND bucket=$2", [hash(key), bucket])
   return Number(result.rows[0]?.count || 0)
 }
@@ -207,7 +227,7 @@ export async function readPostgresQuota(key: string, bucket: number) {
 export async function incrementPostgresQuota(key: string, bucket: number, delta: number, limit?: number) {
   if (!Number.isSafeInteger(delta) || delta <= 0 || (limit !== undefined && (!Number.isSafeInteger(limit) || delta > limit))) return false
   const pool = await ready()
-  const result = await pool.query(
+  const result = await quotaAwareQuery(pool, 
     `INSERT INTO malik_quota_v1 (key_hash,bucket,count) VALUES ($1,$2,$3)
      ON CONFLICT (key_hash,bucket) DO UPDATE SET count=malik_quota_v1.count+EXCLUDED.count
      WHERE ($4::bigint IS NULL OR malik_quota_v1.count+EXCLUDED.count <= $4::bigint)`,
@@ -219,7 +239,7 @@ let lastQuotaSweep = 0
 export function sweepPostgresQuotas(now = Date.now()) {
   if (now - lastQuotaSweep < 3_600_000) return
   lastQuotaSweep = now
-  void ready().then(pool => pool.query(
+  void ready().then(pool => quotaAwareQuery(pool, 
     "DELETE FROM malik_quota_v1 WHERE bucket < $1", [Math.floor(now / 60_000) - 3 * 1440]
   )).catch(() => {})
 }
