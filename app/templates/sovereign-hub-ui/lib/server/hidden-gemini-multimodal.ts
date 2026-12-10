@@ -185,6 +185,86 @@ async function callGeminiGenerateContent(input: {
   return { text, usage: payload?.usageMetadata || payload?.usage }
 }
 
+
+const MUSE_MODEL = "meta/muse-ember-1.1:free"
+let museCooldownUntil = 0
+
+/** One shared, free-only route. Never retry a failed request or switch to a paid model. */
+export async function runMuseEmber(input: {
+  prompt: string
+  systemPrompt: string
+  history?: Array<{ role: "user" | "assistant"; content: string }>
+  attachments?: HiddenMultimodalAttachment[]
+  maxTokens?: number
+  temperature?: number
+  timeoutMs?: number
+  signal?: AbortSignal
+}) {
+  input.signal?.throwIfAborted()
+  const key = env("OPENROUTER_API_KEY")
+  if (env("MALIK_MUSE_ENABLED") !== "1" || !key || Date.now() < museCooldownUntil) throw new Error("MUSE_UNAVAILABLE")
+  const media = (input.attachments || []).filter(a => attachmentKind(a))
+  const parts: any[] = [{ type: "text", text: input.prompt }]
+  for (const a of media) {
+    const kind = attachmentKind(a)!
+    const parsed = a.url?.startsWith("data:") ? dataUrlPayload(a.url) : null
+    const mime = (a.mime || parsed?.mime || defaultMime(kind)).split(";")[0].toLowerCase()
+    const data = (a.base64 || parsed?.data || "").trim()
+    if (!data || !/^[A-Za-z0-9+/=\s]+$/.test(data)) throw new Error("MUSE_ATTACHMENT_MISSING")
+    const url = "data:" + mime + ";base64," + data.replace(/\s/g, "")
+    if (kind === "image") parts.push({ type: "image_url", image_url: { url } })
+    else if (kind === "video") parts.push({ type: "video_url", video_url: { url } })
+    else if (kind === "document") {
+      if (mime !== "application/pdf") throw new Error("MUSE_UNSUPPORTED_DOCUMENT")
+      parts.push({ type: "file", file: { filename: (a.name || "document.pdf").slice(0, 180), file_data: url } })
+    } else {
+      const subtype = mime.split("/")[1] || ""
+      const format = ({ mpeg: "mp3", mp4: "m4a", "x-m4a": "m4a", "x-wav": "wav", "x-flac": "flac" } as Record<string,string>)[subtype] || subtype
+      if (!["mp3","wav","flac","m4a","ogg","webm","aac"].includes(format)) throw new Error("MUSE_UNSUPPORTED_AUDIO")
+      parts.push({ type: "input_audio", input_audio: { data: data.replace(/\s/g, ""), format } })
+    }
+  }
+  if (input.maxTokens !== undefined && (!Number.isFinite(input.maxTokens) || input.maxTokens <= 0)) throw new Error("MUSE_BUDGET_EXHAUSTED")
+  const maxTokens = Math.max(1, Math.min(48_000, Math.floor(input.maxTokens ?? 8192)))
+  const history = (input.history || []).filter(m => (m.role === "user" || m.role === "assistant") && typeof m.content === "string").slice(-8)
+  const controller = new AbortController()
+  const abort = () => controller.abort(input.signal?.reason)
+  input.signal?.addEventListener("abort", abort, { once: true })
+  const timeout = Math.max(1000, Math.min(120_000, input.timeoutMs ?? (media.length ? 60_000 : 45_000)))
+  const timer = setTimeout(() => controller.abort(), timeout)
+  try {
+    input.signal?.throwIfAborted()
+    const response = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+      method: "POST", signal: controller.signal,
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json", "X-OpenRouter-Title": "MALIK AI" },
+      body: JSON.stringify({
+        model: MUSE_MODEL, stream: false, max_tokens: maxTokens,
+        temperature: input.temperature ?? 0.2,
+        messages: [{ role: "system", content: input.systemPrompt }, ...history, { role: "user", content: media.length ? parts : input.prompt }],
+        provider: { max_price: { prompt: 0, completion: 0 }, allow_fallbacks: true },
+        ...(media.some(a => attachmentKind(a) === "document") ? { plugins: [{ id: "file-parser", pdf: { engine: "native" } }] } : {}),
+      }),
+    })
+    if (!response.ok) {
+      const retry = Number(response.headers.get("retry-after"))
+      if (response.status === 429) museCooldownUntil = Date.now() + Math.min(3_600_000, Math.max(300_000, Number.isFinite(retry) ? retry * 1000 : 0))
+      else if ([401,402,403,404].includes(response.status)) museCooldownUntil = Date.now() + 3_600_000
+      else if (response.status >= 500) museCooldownUntil = Date.now() + 30_000
+      throw new Error("MUSE_HTTP_" + response.status)
+    }
+    const payload = await response.json()
+    const choice = payload?.choices?.[0]
+    const raw = choice?.message?.content
+    const content = (typeof raw === "string" ? raw : Array.isArray(raw) ? raw.map((p: any) => p?.type === "text" ? p.text || "" : "").join("") : "").trim()
+    if (!content || payload?.error) throw new Error("MUSE_EMPTY")
+    input.signal?.throwIfAborted()
+    return { content, provider: "openrouter", model: MUSE_MODEL, providerModel: MUSE_MODEL, usage: payload.usage, finishReason: String(choice?.finish_reason || "") }
+  } finally {
+    clearTimeout(timer)
+    input.signal?.removeEventListener("abort", abort)
+  }
+}
+
 export async function runHiddenGeminiMultimodal(input: {
   prompt: string
   systemPrompt: string
@@ -192,6 +272,15 @@ export async function runHiddenGeminiMultimodal(input: {
   attachments?: HiddenMultimodalAttachment[]
   signal?: AbortSignal
 }) {
+  if (env("MALIK_MUSE_ENABLED") === "1" && hasHiddenGeminiMedia(input.attachments)) {
+    try {
+      const result = await runMuseEmber(input)
+      return { ...result, provider: "malik-multimodal", model: "malik-vision-hidden" }
+    } catch (error) {
+      input.signal?.throwIfAborted()
+      console.warn("[MALIK_MULTIMODAL] Muse unavailable; using Gemini reserve", error instanceof Error ? error.message : "unknown")
+    }
+  }
   const key =
     env("GEMINI_API_KEY")
     || env("GOOGLE_GENERATIVE_AI_API_KEY")
