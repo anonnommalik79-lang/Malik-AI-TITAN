@@ -52,8 +52,10 @@ test("every kind of request reaches the studio with the right engine, camera and
   assert.equal(gameProfile("Создай Battle Royale от первого лица").camera, "first")
 })
 
-test("the fourteen skills are real and each game gets the ones its design needs", () => {
-  assert.equal(GAME_SKILLS.length, 14)
+test("the registered skills follow the requested game mechanics", () => {
+  assert.equal(GAME_SKILLS.length, 15)
+  assert.match(skillGuides({ engine: "2d", systems: ["quiz"] }, "design"), /Learning Game Designer/)
+  assert.doesNotMatch(skillGuides({ engine: "3d", systems: ["runner"] }, "design"), /Learning Game Designer/)
   const ids = (plan) => skillsFor(plan).map((skill) => skill.id)
   const royale = fallbackGamePlan(PROMPT_A)
   assert.equal(royale.engine, "3d")

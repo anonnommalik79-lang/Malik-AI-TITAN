@@ -2,7 +2,7 @@ import { after } from "next/server"
 import { resolveRequestEntitlement } from "@/lib/server/request-entitlement"
 import { z } from "zod"
 import { POST as streamPOST } from "../route"
-import { canUseLocalLiveChat, canUseLocalForegroundChat } from "@/lib/server/live-chat-admission"
+import { canUseLocalForegroundChat, canUseLocalGameChat, canUseLocalLiveChat } from "@/lib/server/live-chat-admission"
 import { readChatBody } from "@/lib/server/request-safety"
 import { normalizeExecutionTrace, upsertExecutionStep, type ExecutionTrace } from "@/lib/ai/chat-execution"
 import { chatCompletionError, MAX_CHAT_RESULT_CHARS, ChatSseDecoder, ChatTextBuffer, parseChatSseFrame } from "@/lib/ai/chat-stream-contract"
@@ -169,15 +169,24 @@ export async function POST(request: Request) {
   let started
   try { started = await startBackgroundChatTurn(turnId, entitlement.userId) }
   catch (error) {
-    if (error instanceof BackgroundStorageError && error.beforeClaim && !asynchronous && !request.signal.aborted) {
+    if (error instanceof BackgroundStorageError && error.beforeClaim && !request.signal.aborted) {
       const body = await readChatBody(request).catch(() => null)
       const liveSse = (request.headers.get("accept") || "").includes("text/event-stream")
-      const admitted = Boolean(body && liveSse && (entitlement.authenticated ? canUseLocalForegroundChat(body) : canUseLocalLiveChat(body)))
-      if (admitted) {
-        // No durable claim was attempted. Never run twice for one UUID, and
-        // never continue after an ambiguous write or detached async admission.
-        if (!claimLocalWebsiteTurn(turnId)) return Response.json({ ok: false, error: "BACKGROUND_TURN_ALREADY_CLAIMED" }, { status: 409, headers: { "cache-control": "private, no-store" } })
+      const admitted = body && (asynchronous
+        ? entitlement.authenticated && canUseLocalGameChat(body)
+        : liveSse && (entitlement.authenticated ? canUseLocalForegroundChat(body) : !canUseLocalGameChat(body) && canUseLocalLiveChat(body)))
+      if (body && admitted) {
         request.signal.throwIfAborted()
+        if (!claimLocalWebsiteTurn(turnId)) return Response.json({ ok: false, error: "BACKGROUND_TURN_ALREADY_CLAIMED" }, { status: 409, headers: { "cache-control": "private, no-store" } })
+        if (asynchronous) {
+          const headers = new Headers(request.headers)
+          headers.set("accept", "text/event-stream")
+          headers.delete("prefer")
+          headers.delete("content-length")
+          // Games can reconnect to foreground streaming with the bounded,
+          // already parsed upload and the original cancellation signal.
+          request = new Request(request.url, { method: "POST", headers, body: JSON.stringify(body), signal: request.signal })
+        }
         const response = await streamPOST(request)
         const headers = new Headers(response.headers)
         headers.set("x-malik-chat-durability", "live-only")

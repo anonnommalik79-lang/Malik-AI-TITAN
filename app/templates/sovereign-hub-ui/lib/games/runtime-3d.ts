@@ -1090,20 +1090,45 @@ export const GAME_RUNTIME_3D_JS = String.raw`(function (root) {
     var L = TEXT[plan.locale] || TEXT.en;
     var stage = doc.getElementById("stage"), host = doc.getElementById("view"), ui = doc.getElementById("ui"), hud = doc.getElementById("hud");
     function post(message) { try { if (root.parent && root.parent !== root) root.parent.postMessage(message, "*"); } catch (e) { /* preview only */ } }
+    var compatibleActive = false;
+    function useCompatible() {
+      var saved = doc.getElementById("malik-game-compatible");
+      if (!saved || !stage || compatibleActive) return compatibleActive;
+      try {
+        var frame = doc.createElement("iframe"), banner = doc.createElement("div");
+        var label = { ru: "Совместимый режим 2D", kk: "2D үйлесімді режимі", en: "2D compatibility mode" }[plan.locale] || "2D compatibility mode";
+        banner.textContent = label;
+        banner.style.cssText = "padding:6px 14px;background:#151821;color:#e9edf5;font:12px system-ui";
+        frame.title = label;
+        frame.style.cssText = "width:100%;height:100%;border:0;min-height:0";
+        frame.setAttribute("sandbox", "allow-scripts");
+        frame.srcdoc = JSON.parse(saved.textContent || "");
+        stage.style.cssText = "position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr);place-items:stretch";
+        stage.replaceChildren(banner, frame);
+        compatibleActive = true;
+        root.addEventListener("message", function (event) {
+          var data = event.data;
+          if (event.source !== frame.contentWindow || !data || !/^(?:malik-game-booted|malik-game-ready|malik-game-error)$/.test(data.type)) return;
+          post({ type: data.type, frames: Number(data.frames) || 0, playFrames: Number(data.playFrames) || 0, compatibility: true,
+            message: typeof data.message === "string" ? data.message.slice(0, 200) : undefined });
+        });
+        return true;
+      } catch (e) { return false; }
+    }
     function esc(v) { return String(v === undefined || v === null ? "" : v).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]; }); }
     function showError(error) {
       ui.hidden = false;
       ui.innerHTML = '<div class="panel over"><h2>' + esc(L.error) + '</h2><p class="error">' + esc(error && error.message) + '</p><div class="row"><button class="primary" data-act="restart">' + esc(L.reload) + '</button></div></div>';
       post({ type: "malik-game-error", message: String(error && error.message || ""), where: error && error.where });
     }
-    if (!root.THREE) { showError({ message: L.noThree, where: "load" }); return; }
+    if (!root.THREE) { if (!useCompatible()) showError({ message: L.noThree, where: "load" }); return; }
     var game = M.definition;
     if (!game) { showError({ message: L.noGame, where: "load" }); return; }
     var THREE = root.THREE;
-    var renderer;
+    var renderer, coarse = !!(root.matchMedia && root.matchMedia("(pointer: coarse)").matches);
     try {
-      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
-    } catch (e) { showError({ message: L.noGl, where: "webgl" }); return; }
+      renderer = new THREE.WebGLRenderer({ antialias: !coarse, powerPreference: coarse ? "default" : "high-performance" });
+    } catch (e) { if (!useCompatible()) showError({ message: L.noGl, where: "webgl" }); return; }
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.05;
@@ -1112,10 +1137,19 @@ export const GAME_RUNTIME_3D_JS = String.raw`(function (root) {
     host.appendChild(renderer.domElement);
     var canvas = renderer.domElement;
     canvas.tabIndex = 0;
+    canvas.addEventListener("webglcontextlost", function (event) {
+      event.preventDefault();
+      if (useCompatible()) {
+        audio.music(false);
+        if (doc.pointerLockElement === canvas) doc.exitPointerLock();
+        renderer.dispose();
+      }
+    });
     var store = { get: function (k) { try { return root.localStorage.getItem("malik3d:" + plan.title + ":" + k); } catch (e) { return null; } }, set: function (k, v) { try { root.localStorage.setItem("malik3d:" + plan.title + ":" + k, String(v)); } catch (e) { /* storage is optional */ } } };
     var audio = createAudio((plan.theme && plan.theme.mood) || "tense");
     var QUALITY = { low: { ratio: 1, shadows: false }, medium: { ratio: 1.25, shadows: true, map: 1024 }, high: { ratio: 1.75, shadows: true, map: 2048 } };
-    var quality = store.get("quality") || "high", autoQuality = !store.get("quality");
+    var savedQuality = store.get("quality");
+    var quality = savedQuality || (coarse ? "medium" : "high"), autoQuality = !savedQuality;
     function applyQuality() {
       var q = QUALITY[quality] || QUALITY.high;
       renderer.setPixelRatio(Math.min(root.devicePixelRatio || 1, q.ratio));
@@ -1301,7 +1335,7 @@ export const GAME_RUNTIME_3D_JS = String.raw`(function (root) {
       }
       if (!bootSent && frames > 10 && !core.error) { bootSent = true; post({ type: "malik-game-booted", frames: frames }); }
       if (!readySent && frames > 30 && api.state === "playing" && !core.error) { readySent = true; post({ type: "malik-game-ready", frames: frames, playFrames: api.frame }); }
-      root.requestAnimationFrame(frame);
+      if (!compatibleActive) root.requestAnimationFrame(frame);
     }
     core.setup();
     resize();

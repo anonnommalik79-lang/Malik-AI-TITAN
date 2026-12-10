@@ -101,5 +101,6 @@ export type GameResult = {
   qa: GameQa
   /** Model calls spent: plan, writing, continuations of a cut reply, repairs. */
   calls: { plan: boolean; author: number; continuations: number; repairs: number; polish: number }
+  delivery?: "full" | "compact" | "basic" | "quiz" | "quiz-warmup"
   ok: boolean
 }

@@ -7,8 +7,11 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import { randomUUID } from "node:crypto"
 import { workTestLoader } from "./work-test-loader.mjs"
 
+process.env.NEXT_PUBLIC_MALIK_FLASH_PREVIEW = "1"
+process.env.NEXT_PUBLIC_MALIK_FLASH_BROWSER = "1"
 const after = []
 const modelCalls = []
 let modelAnswer = () => null
@@ -16,6 +19,13 @@ const forbidden = () => { throw new Error("Forbidden provider/tool invoked") }
 class RouteError extends Error {}
 const owner = { userId: "fixture-account", authenticated: true, plan: "pro" }
 const chatModelCalls = []
+const liveClaims = new Set()
+let storageBeforeClaim = true
+let streamRequest
+let currentAccount = owner
+class BackgroundStorageError extends Error {
+  constructor(beforeClaim) { super("BACKGROUND_STORAGE_UNAVAILABLE"); this.beforeClaim = beforeClaim }
+}
 const load = workTestLoader({
   "./oil-report.css": {}, "./malik-tex.css": {},
   "next/server": { after: (fn) => after.push(fn) },
@@ -25,14 +35,25 @@ const load = workTestLoader({
   "@/lib/ai/project-builder": { generateProjectWithBrain: forbidden },
   "@/lib/limits/rate-limit": { checkUsageLimit: async () => ({ ok: true }), recordChatUsage: async () => {} },
   "@/lib/server/malik-model-router": {
-    resolveStrictMalikSelection: async (_request, body) => ({ modelId: body?.model || "malik-max", entitlement: owner }),
+    resolveStrictMalikSelection: async (_request, body) => ({ modelId: body?.model || "malik-max", entitlement: currentAccount }),
     runStrictMalikModel: async (input) => { modelCalls.push(input); const content = modelAnswer(input); if (content === null) throw new Error("provider down"); return { content, provider: "mock", model: "mock", selectedModelId: input.modelId, latencyMs: 1 } },
     MalikModelRouteError: RouteError, malikModelErrorPayload: (error) => ({ error: error.message }),
   },
   "@/lib/server/presentation-photos": { findPhoto: async () => null },
   "@/lib/server/malik-coder-orchestrator": { runMalikCoderOrchestrator: forbidden },
   "@/lib/server/malik-agent-runtime": { prepareMalikAgentRuntime: async () => null },
-  "@/lib/server/request-entitlement": { resolveRequestEntitlement: async () => owner },
+  "@/lib/server/request-entitlement": { resolveRequestEntitlement: async () => currentAccount },
+  "../route": { POST: async (request) => { streamRequest = request; return POST(request) } },
+  "@/lib/server/background-chat-turns": {
+    BackgroundStorageError,
+    normalizeBackgroundTurnId: (id) => id,
+    startBackgroundChatTurn: async () => { throw new BackgroundStorageError(storageBeforeClaim) },
+    claimLocalWebsiteTurn: (id) => {
+      if (liveClaims.has(id)) return false
+      liveClaims.add(id)
+      return true
+    },
+  },
   "@/lib/server/work-quota": { reserveWorkQuota: async () => ({ ok: true, receipt: { id: "fixture" } }), refundWorkQuota: async () => {}, WorkQuotaError: RouteError },
   "@/lib/server/malik-owner-context": { malikIdentityAnswer: () => null, withVerifiedOwnerChatContext: (body) => body },
   "@/lib/server/project-artifact-store": { putProjectArtifact: forbidden },
@@ -58,6 +79,7 @@ const { isChatArtifactCreationRequest, detectChatArtifactSkills } = load("lib/ai
 const SHOOTER = fs.readFileSync("scripts/fixtures/game-space-shooter.js", "utf8").replace(/\r\n/g, "\n")
 const PLAN = fallbackGamePlan("сгенерируй мне игру про космические корабли с врагами и уровнями")
 const wrap = (code) => `${LOGIC_START}\n${code}\n${LOGIC_END}`
+const LEARNING_PROMPT = "сделай игру на учебу прогромирования"
 
 /* ---------------------------------------------------------------- intent */
 
@@ -72,6 +94,10 @@ test("game requests are recognised in Russian, Kazakh and English — and look-a
     "build me a snake game",
     "ғарыш туралы ойын жаса",
     "сделай игру «Стальной рой»",
+    LEARNING_PROMPT,
+    "создай игру-викторину по Python и объясни ответы",
+    "Python үйренуге арналған ойын жаса",
+    "make a game to learn Python",
   ]) assert.ok(gameStudioTurn(prompt), prompt)
   for (const prompt of [
     "как сделать игру на Unity?",
@@ -84,16 +110,23 @@ test("game requests are recognised in Russian, Kazakh and English — and look-a
     "объясни код игры змейка",
     "сделай игровой магазин с корзиной",
     "сделай игру на react",
+    "создай викторину по Python",
+    "объясни, как создать игру для изучения Python",
     "```js\nconst game = 1\n```\nсделай игру лучше",
   ]) assert.equal(gameStudioTurn(prompt), null, prompt)
   assert.equal(gameStudioTurn("сделай игру про космос", { attachments: [{ kind: "image" }] }), null, "a request with files is the coder's")
   assert.equal(isGameCreationRequest("сделай мне игру про динозавров"), true)
+  const messages = [{ role: "assistant", content: buildGameHtml(PLAN, SHOOTER) }]
+  assert.equal(gameStudioTurn(LEARNING_PROMPT, { messages })?.kind, "new")
+  assert.equal(gameStudioTurn("сделай игру сложнее", { messages })?.kind, "edit")
 })
 
 test("a game request opens its preview by itself in the chat", () => {
   assert.equal(isChatArtifactCreationRequest("сгенерируй мне игру про космос"), true)
   assert.equal(detectChatArtifactSkills("сгенерируй мне игру про космос")[0].id, "game")
   assert.equal(detectChatArtifactSkills("сделай игру на pygame про змейку")[0].id, "game", "other stacks still get the game contract")
+  assert.equal(detectChatArtifactSkills("создай игру-викторину по истории")[0].id, "game")
+  assert.equal(detectChatArtifactSkills("создай викторину по истории")[0].id, "education")
 })
 
 /* ------------------------------------------------------------------ plan */
@@ -317,22 +350,49 @@ test("a crash found in the run goes back to the model with its line; the fixed f
   assert.equal(result.logic.trim(), SHOOTER.trim())
 })
 
-test("repairs are bounded: a model that cannot fix it is not looped, and the result says so", async () => {
+test("repairs are bounded and broken generated code is replaced with a playable basic game", async () => {
   const broken = "MalikGame.define({ update(dt, api) { }, draw(ctx, api) { api.draw.rect(0,0,1,1) } }"
   const { model, calls } = fakeModel((input, n) => n === 1 ? "not json" : wrap(broken + "\n//".repeat(700)))
   const result = await buildGame({ prompt: "сделай игру про космос", model, smoke: (plan, logic) => smokeRunGame(plan, logic) })
-  assert.equal(result.ok, false)
+  assert.equal(result.ok, true)
+  assert.equal(result.delivery, "basic")
+  assert.equal(result.qa.run.status, "pass")
   assert.ok(result.calls.repairs <= 2)
-  assert.ok(calls.length <= 1 + 1 + 2, `${calls.length} calls`)
-  assert.equal(result.qa.syntax.status, "fail")
+  assert.ok(calls.length <= 1 + 1 + 2 + 1, `${calls.length} calls`)
+  assert.equal(result.qa.syntax.status, "pass")
   assert.equal(result.calls.plan, false, "the genre plan stood in")
   const text = gameChatMessage(result, "new")
-  assert.match(text, /Код не прошёл проверку/)
-  assert.match(text, /исправь игру/)
+  assert.match(text, /базовая игровая версия/)
 })
 
-test("no model answer means no game — never an empty page passed off as one", async () => {
-  await assert.rejects(buildGame({ prompt: "сделай игру", model: async () => null }), (error) => error.code === "MODEL_UNAVAILABLE")
+test("a shorter model-generated game is attempted before the built-in edition", async () => {
+  const { model, calls } = fakeModel((input, n) => n === 1 ? "{}" : input.maxTokens === 4300 ? wrap(SHOOTER) : null)
+  const result = await buildGame({ prompt: "сделай игру про космос", model, smoke: (plan, logic) => smokeRunGame(plan, logic) })
+  assert.equal(result.ok, true)
+  assert.equal(result.delivery, "compact")
+  assert.equal(result.qa.run.status, "pass")
+  assert.equal(result.plan.levels, 1)
+  assert.equal(calls.length, 3)
+})
+
+test("an absent model cannot silently replace an existing game during an edit", async () => {
+  await assert.rejects(buildGame({ prompt: "сделай игру сложнее", model: async () => null, base: { plan: PLAN, logic: SHOOTER } }),
+    (error) => error.code === "MODEL_UNAVAILABLE")
+})
+
+test("a programming quiz keeps working without a model and uses the requested language", async () => {
+  const calls = []
+  const result = await buildGame({
+    prompt: "создай игру-викторину для изучения Python", model: async (input) => { calls.push(input); return null },
+    smoke: (plan, logic) => smokeRunGame(plan, logic),
+  })
+  assert.equal(calls.length, 1)
+  assert.match(calls[0].system, /Learning Game Designer/)
+  assert.equal(result.ok, true, JSON.stringify(result.qa))
+  assert.equal(result.delivery, "quiz")
+  assert.equal(result.qa.run.status, "pass")
+  assert.match(result.logic, /print\(\[3, 9, 12\]\[1\]\)/)
+  assert.doesNotMatch(result.logic, /console\.log/)
 })
 
 /* ------------------------------------------------------- page and chat */
@@ -453,9 +513,14 @@ test("the chat answer says how to play and what was really checked; history keep
 /* ---------------------------------------------------- the real chat route */
 
 const { POST } = load("app/api/stream/route-impl.ts")
+const { POST: backgroundPOST } = load("app/api/stream/background/route.ts")
 
 async function stream(body) {
   const response = await POST(new Request("http://fixture/api/stream", { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify({ stream: true, workspaceMode: "chat", ...body }) }))
+  return finishStream(response)
+}
+
+async function finishStream(response) {
   assert.equal(response.status, 200)
   const events = (await response.text()).split("\n\n").filter((frame) => frame.includes("data: ")).map((frame) => JSON.parse(frame.split("\ndata: ")[1]))
   for (const deferred of after.splice(0)) await deferred()
@@ -490,10 +555,57 @@ test("chat: «сгенерируй мне игру» answers with a checked, pla
   assert.doesNotMatch(sent, /MalikGame\.define/)
 })
 
-test("chat: when the models are down the answer says so and shows no fake game", async () => {
+test("chat: when the models are down the answer contains a checked arcade game and discloses the basic edition", async () => {
   modelAnswer = () => null
   const { answer, done } = await stream({ originalQuestion: "сделай игру про динозавров" })
   assert.equal(done[0].provider, "malik-game-studio")
-  assert.match(answer, /Не удалось создать игру/)
-  assert.doesNotMatch(answer, /<!doctype html>/)
+  assert.match(answer, /базовая игровая версия/)
+  assert.ok(readGamePage(answer))
+})
+
+test("ordinary Flash chat delivers a learning game on the real background route even when storage is unavailable", async () => {
+  modelCalls.length = 0
+  modelAnswer = () => JSON.stringify({ title: "Лаборатория циклов", questions: [1, 2, 3, 4].map(n => ({
+    question: `Сколько итераций при range(${n})?`, options: [String(n), String(n + 1)], answer: 0,
+    explanation: `Диапазон начинается с нуля и содержит ${n} элементов.`,
+  })) })
+  const id = randomUUID()
+  const controller = new AbortController()
+  const request = ({ prompt = LEARNING_PROMPT, turnId = id, headers = {}, body = {} } = {}) =>
+    new Request("http://fixture/api/stream/background", {
+      method: "POST", headers: { "content-type": "application/json", accept: "application/json", prefer: "respond-async",
+        "x-malik-background-turn-id": turnId, ...headers }, signal: controller.signal,
+      body: JSON.stringify({ stream: true, workspaceMode: "chat", originalQuestion: prompt, model: "malik-flash", ...body }),
+    })
+  currentAccount = { ...owner, plan: "free" }
+  try {
+    const response = await backgroundPOST(request())
+    assert.equal(response.headers.get("x-malik-chat-durability"), "live-only")
+    assert.equal(response.headers.get("preference-applied"), null)
+    assert.equal(streamRequest.headers.get("accept"), "text/event-stream")
+    assert.equal(streamRequest.headers.get("prefer"), null)
+    const { answer, done } = await finishStream(response)
+    assert.equal(done.length, 1)
+    assert.equal(done[0].provider, "malik-game-studio")
+    assert.equal(done[0].selectedModelId, "malik-flash")
+    assert.equal(modelCalls.length, 1)
+    assert.match(modelCalls[0].systemPrompt, /Learning Game Designer/)
+    const game = readGamePage(answer)
+    assert.ok(game, answer.slice(0, 380))
+    assert.match(game.logic, /range\(4\)/)
+
+    assert.equal((await backgroundPOST(request())).status, 409)
+    storageBeforeClaim = false
+    assert.equal((await backgroundPOST(request({ turnId: randomUUID(), headers: { prefer: "", accept: "text/event-stream" } }))).status, 503)
+    storageBeforeClaim = true
+    assert.equal((await backgroundPOST(request({ turnId: randomUUID(), body: { workspaceMode: "work" } }))).status, 503)
+    assert.equal((await backgroundPOST(request({ turnId: randomUUID(), prompt: "сделай игру и опубликуй её" }))).status, 503)
+    currentAccount = { ...owner, authenticated: false, plan: "free" }
+    assert.equal((await backgroundPOST(request({ turnId: randomUUID(), headers: { prefer: "", accept: "text/event-stream" } }))).status, 503)
+    controller.abort()
+    assert.equal(modelCalls.length, 1)
+  } finally {
+    storageBeforeClaim = true
+    currentAccount = owner
+  }
 })

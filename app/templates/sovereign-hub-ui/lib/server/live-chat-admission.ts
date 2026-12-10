@@ -9,6 +9,7 @@ import { siteForgeTurn } from "@/lib/sites/forge/chat"
 import { isSoftwareCreationRequest, isStructuredNonMediaRequest } from "@/lib/ai/artifact-intent"
 import { explicitlyRequestsPackagedProject } from "@/lib/chat-code-routing"
 import { selfBuildIntent } from "@/lib/selfbuild/intent"
+import { gameStudioTurn } from "@/lib/games/chat"
 
 /** Plain text can use local admission during a storage outage. */
 export function canUseLocalLiveChat(body: Record<string, unknown>) {
@@ -97,8 +98,23 @@ export function canUseLocalAttachmentChat(body: Record<string, unknown>) {
   return intent.target === "text" && intent.action !== "stop" && intent.action !== "export" && !intent.clarification
 }
 
+/** A new self-contained game can be streamed while turn storage is unavailable. */
+export function canUseLocalGameChat(body: Record<string, unknown>) {
+  const original = String(body.originalQuestion || body.question || body.prompt || "")
+  const normalized = layoutFixedChatBody(body, original) || body
+  const prompt = String(normalized.originalQuestion || normalized.question || normalized.prompt || "")
+  if (normalized.workspaceMode === "work" || normalized.actionPlan || normalized.toolCalls || normalized.superflow
+      || normalized.isToolRequest || normalized.media_b64 || normalized.selectedSkillId || skillChatRequest(normalized)) return false
+  if (/^\s*[/@]/u.test(prompt) || /(?:опубликуй|выложи|разверни|отправь|удали|купи|оплати|забронируй|деплой|github|git\s+push|deploy|publish|delete|purchase|book\s|send\s)/iu.test(prompt)) return false
+  if (explicitlyRequestsPackagedProject(prompt) || selfBuildIntent(prompt) || detectScheduleIntent(prompt, "UTC")) return false
+  return gameStudioTurn(prompt, {
+    messages: normalized.messages || normalized.history,
+    attachments: normalized.attachments,
+  })?.kind === "new"
+}
+
 /** Shared server policy for authenticated, foreground-only answers. */
 export function canUseLocalForegroundChat(body: Record<string, unknown>) {
   return canUseLocalLiveChat(body) || canUseLocalWebsiteChat(body) ||
-    canUseLocalInlineCodeChat(body) || canUseLocalAttachmentChat(body)
+    canUseLocalInlineCodeChat(body) || canUseLocalAttachmentChat(body) || canUseLocalGameChat(body)
 }

@@ -1,7 +1,8 @@
 // The three acceptance games in a real browser (Chromium with WebGL through
 // Playwright): each page is built by the studio pipeline, served locally,
 // started with its Play button and controlled with the keyboard and mouse.
-// Not part of the Render build — it needs a browser and the three.js CDN.
+// Not part of the Render build — it needs Chromium. The installed three.js is
+// served at the CDN URL during the test so rendering and outages are repeatable.
 //   MALIK_QA_PLAYWRIGHT_PATH   path to playwright or playwright-core
 //   MALIK_QA_CHROMIUM_EXECUTABLE   a Chromium binary (optional)
 import assert from "node:assert/strict"
@@ -9,6 +10,7 @@ import fs from "node:fs"
 import http from "node:http"
 import path from "node:path"
 import { createRequire } from "node:module"
+import config from "../next.config.mjs"
 import { workTestLoader } from "./work-test-loader.mjs"
 import { BATTLE_ROYALE, PLATFORMER_2D, PROMPT_A, PROMPT_B, PROMPT_C, RUNNER_3D } from "./game-acceptance-fixtures.mjs"
 
@@ -18,6 +20,10 @@ const load = workTestLoader()
 const { buildGame } = load("lib/games/studio.ts")
 const { smokeRunGame } = load("lib/games/smoke.ts")
 const { LOGIC_START, LOGIC_END } = load("lib/games/author.ts")
+const { THREE_CDN } = load("lib/games/runtime-3d.ts")
+const { buildCanvasSrcDoc } = load("lib/canvas-preview.ts")
+const three = fs.readFileSync(path.join(path.dirname(require.resolve("three")), "three.min.js"))
+const csp = (await config.headers())[0].headers.find(({ key }) => key === "Content-Security-Policy").value
 const shots = process.env.MALIK_QA_SHOTS || ""
 
 async function page(prompt, fixture) {
@@ -28,20 +34,39 @@ async function page(prompt, fixture) {
 }
 
 const pages = { "/a.html": await page(PROMPT_A, BATTLE_ROYALE), "/b.html": await page(PROMPT_B, RUNNER_3D), "/c.html": await page(PROMPT_C, PLATFORMER_2D) }
+const quiz = await buildGame({ prompt: "сделай игру на учебу прогромирования", model: async () => null, smoke: (plan, logic) => smokeRunGame(plan, logic) })
+assert.equal(quiz.qa.run.status, "pass", JSON.stringify(quiz.qa))
+pages["/preview.html"] = '<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0"><iframe id="preview" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock" style="width:100vw;height:100vh;border:0"></iframe></body></html>'
 const server = http.createServer((req, res) => {
   if (req.url === "/favicon.ico") { res.writeHead(204); res.end(); return }
-  const html = pages[req.url]; res.writeHead(html ? 200 : 404, { "content-type": "text/html; charset=utf-8" }); res.end(html || "")
+  if (req.url === "/offline-three.js") {
+    res.writeHead(200, { "content-type": "application/javascript", "access-control-allow-origin": "*" })
+    res.end("/* The asset response did not provide the library. */")
+    return
+  }
+  const html = pages[req.url]; res.writeHead(html ? 200 : 404, { "content-type": "text/html; charset=utf-8", "content-security-policy": csp }); res.end(html || "")
 })
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
 const base = `http://127.0.0.1:${server.address().port}`
 const browser = await playwright.chromium.launch({ headless: true, args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"], ...(process.env.MALIK_QA_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MALIK_QA_CHROMIUM_EXECUTABLE } : {}) })
 let failures = 0
-async function check(name, run) {
-  const context = await browser.newContext({ viewport: { width: 1280, height: 720 } })
+async function check(name, run, options = {}) {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 720 }, reducedMotion: "reduce", ...options.device })
   const tab = await context.newPage()
+  await context.route("https://fonts.googleapis.com/**", (route) => route.fulfill({ contentType: "text/css", body: "", headers: { "access-control-allow-origin": "*" } }))
+  await context.route(THREE_CDN, (route) =>
+    route.fulfill({ contentType: "application/javascript", body: three, headers: { "access-control-allow-origin": "*" } }))
   const errors = []
   tab.on("pageerror", (error) => errors.push(String(error)))
-  tab.on("console", (message) => { if (message.type() === "error") errors.push(message.text()) })
+  tab.on("console", (message) => {
+    if (message.type() === "error" && !(options.noWebGL && /Error creating WebGL context/.test(message.text()))) errors.push(message.text())
+  })
+  if (options.noWebGL) await tab.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (kind, ...args) {
+      return /webgl/.test(kind) ? null : original.call(this, kind, ...args)
+    }
+  })
   try {
     await run(tab)
     assert.deepEqual(errors, [], "no JavaScript errors in the page")
@@ -60,6 +85,19 @@ const play = async (tab) => {
 }
 const qa = (tab) => tab.evaluate(() => window.MalikGame.qa())
 
+async function preview(tab, html) {
+  await tab.goto(`${base}/preview.html`)
+  await tab.evaluate((src) => {
+    const frame = document.getElementById("preview")
+    window.gameEvents = []
+    window.addEventListener("message", (event) => {
+      if (event.source === frame.contentWindow) window.gameEvents.push(event.data)
+    })
+    frame.srcdoc = src
+  }, buildCanvasSrcDoc(html))
+  return tab.frameLocator("#preview")
+}
+
 await check("A — 3D battle royale renders, moves, shoots and runs its bots", async (tab) => {
   await tab.goto(`${base}/a.html`, { waitUntil: "load" })
   await tab.waitForFunction(() => window.THREE && window.MalikGame && window.MalikGame.qa, null, { timeout: 30000 })
@@ -69,8 +107,15 @@ await check("A — 3D battle royale renders, moves, shoots and runs its bots", a
   assert.ok(first.drawCalls > 20 && first.triangles > 5000, `rendered ${first.drawCalls} draw calls, ${first.triangles} triangles`)
   assert.ok(first.bots >= 12 && first.meshes > 100, `${first.bots} bots, ${first.meshes} meshes`)
   await tab.mouse.move(640, 360)
-  await tab.keyboard.down("KeyW"); await tab.waitForTimeout(900); await tab.keyboard.up("KeyW")
-  await tab.mouse.down(); await tab.waitForTimeout(900); await tab.mouse.up()
+  await tab.keyboard.down("KeyW")
+  await tab.waitForFunction(({ x, z }) => {
+    const now = window.MalikGame.qa().player
+    return Math.hypot(now.x - x, now.z - z) > 2
+  }, first.player, { timeout: 10000 })
+  await tab.keyboard.up("KeyW")
+  await tab.mouse.down()
+  await tab.waitForFunction((shots) => window.MalikGame.qa().shots > shots, first.shots, { timeout: 10000 })
+  await tab.mouse.up()
   const second = await qa(tab)
   const moved = Math.hypot(second.player.x - first.player.x, second.player.z - first.player.z)
   assert.ok(moved > 2, `the hero walked ${moved.toFixed(1)} m`)
@@ -84,15 +129,18 @@ await check("B — 3D endless runner renders, switches lanes and scores", async 
   await tab.goto(`${base}/b.html`, { waitUntil: "load" })
   await tab.waitForFunction(() => window.THREE && window.MalikGame && window.MalikGame.qa, null, { timeout: 30000 })
   await play(tab)
-  const lane = () => tab.evaluate(() => window.MalikGame.core.api.scene.children.find((o) => o.userData && o.userData.limbs).position.x)
+  const waitForLane = (min, max) => tab.waitForFunction(([left, right]) => {
+    const runner = window.MalikGame.core.api.scene.children.find((object) => object.userData?.limbs)
+    return runner?.position.x >= left && runner.position.x <= right
+  }, [min, max], { timeout: 10000 })
   const first = await qa(tab)
   assert.ok(first.drawCalls > 10, `rendered ${first.drawCalls} draw calls`)
-  await tab.keyboard.press("ArrowLeft"); await tab.waitForTimeout(400)
-  const left = await lane()
-  assert.ok(left < -2, `lane x after ← is ${left.toFixed(2)}`)
-  await tab.keyboard.press("ArrowRight"); await tab.waitForTimeout(200); await tab.keyboard.press("ArrowRight"); await tab.waitForTimeout(600)
-  const right = await lane()
-  assert.ok(right > 2, `lane x after → → is ${right.toFixed(2)}`)
+  await tab.keyboard.press("ArrowLeft")
+  await waitForLane(-6, -2)
+  await tab.keyboard.press("ArrowRight")
+  await waitForLane(-.9, .9)
+  await tab.keyboard.press("ArrowRight")
+  await waitForLane(2, 6)
   const later = await qa(tab)
   assert.ok(later.score > 0 || later.state === "over", `score ${later.score}, state ${later.state}`)
 })
@@ -107,6 +155,55 @@ await check("C — 2D platformer draws, runs and jumps", async (tab) => {
   const after = await pixels()
   assert.notEqual(after.h, before.h, "the picture changes as the hero runs")
 })
+
+await check("D — a phone can answer, read the feedback, finish and restart a programming quiz", async (tab) => {
+  const frame = await preview(tab, quiz.html)
+  await frame.locator("[data-act=play]").tap()
+  const box = await frame.locator("#game").boundingBox()
+  const tap = (x, y) => tab.touchscreen.tap(box.x + box.width * x / 700, box.y + box.height * y / 790)
+  const status = (value) => frame.locator("#hud-status").filter({ hasText: value }).waitFor({ state: "visible", timeout: 4500 })
+  await tap(220, 383)
+  await status("Верно")
+  assert.equal(await frame.locator("#hud-score").textContent(), "10")
+  await tap(220, 735)
+  await status("2 / 6")
+  await tap(220, 383)
+  await status("Разбор ответа")
+  assert.equal(await frame.locator("#hud-score").textContent(), "10")
+  for (let index = 3; index <= 6; index++) {
+    await tap(220, 735)
+    await status(`${index} / 6`)
+    await tap(220, 310)
+    await frame.locator("#hud-status").filter({ hasText: /Верно|Разбор ответа/ }).waitFor({ state: "visible" })
+  }
+  await tap(220, 735)
+  await frame.locator("[data-act=restart]").tap()
+  await status("1 / 6")
+  assert.equal(await frame.locator("#hud-score").textContent(), "0")
+}, { device: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true } })
+
+async function checkCompatible(tab, html = pages["/b.html"]) {
+  const frame = await preview(tab, html)
+  const compatible = frame.frameLocator("iframe[title]")
+  const playButton = compatible.locator("[data-act=play]")
+  await playButton.waitFor({ state: "visible", timeout: 20000 })
+  const button = await playButton.boundingBox()
+  assert.ok(button && button.width > 10)
+  await tab.mouse.click(button.x + button.width / 2, button.y + button.height / 2)
+  await tab.waitForFunction(() => window.gameEvents.some((event) => event.type === "malik-game-ready" && event.compatibility === true))
+  const canvas = compatible.locator("#game")
+  assert.ok((await canvas.boundingBox()).height > 100)
+  await tab.keyboard.down("ArrowRight")
+  await tab.waitForTimeout(350)
+  await tab.keyboard.up("ArrowRight")
+  assert.ok(await compatible.locator("#hud").isVisible())
+}
+await check("E — the real preview runs the compatible game when the CDN yields no library", async (tab) => {
+  const withoutThree = pages["/b.html"].replace(THREE_CDN, `${base}/offline-three.js`)
+  assert.notEqual(withoutThree, pages["/b.html"])
+  await checkCompatible(tab, withoutThree)
+})
+await check("F — the real preview runs the compatible game with WebGL unavailable", checkCompatible, { noWebGL: true })
 
 await browser.close()
 server.close()

@@ -1269,7 +1269,13 @@ async function runProjectAnswer(
  * chat's own selection is reported back as Flash.
  */
 function flashNativeTurn(body: any): boolean {
-  return selectsMalikFlash(body) && (!MALIK_FLASH_BROWSER_ENABLED || flashInlineCode(body))
+  return selectsMalikFlash(body) && (!MALIK_FLASH_BROWSER_ENABLED || flashInlineCode(body) || flashGameTurn(body))
+}
+
+function flashGameTurn(body: any): boolean {
+  const prompt = coderPrompt(body)
+  return !routePetroleum(prompt, body?.selectedSkillId).domain &&
+    Boolean(gameStudioTurn(prompt, { messages: body?.messages || body?.history, attachments: body?.attachments }))
 }
 
 function flashInlineCode(body: any) {
@@ -1686,17 +1692,17 @@ async function handlePOST(request: Request, json = false) {
     const flashPrompt = coderPrompt(body)
     // The Google integration is a separate switch. While it is off, Flash is
     // answered by the native MALIKII engine, as it was before the worker existed.
-    const flashBrowser = flashRequested && MALIK_FLASH_BROWSER_ENABLED
+    const flashGame = flashRequested && flashGameTurn(body)
+    const flashBrowser = flashRequested && MALIK_FLASH_BROWSER_ENABLED && !flashGame
     const flashNative = flashRequested && !flashBrowser
-    if (flashNative && !isFlashCodingRequest(flashPrompt) && !skillChatRequest(body)) {
+    if (flashNative && !flashGame && !isFlashCodingRequest(flashPrompt) && !skillChatRequest(body)) {
       const google = flashGoogleIntent(flashPrompt)
       if (google === "ai-mode") throw flashGoogleModeUnavailable()
       if (google === "search" && !flashSearchTurn(body)) throw flashGoogleSearchError(new FlashSearchUnavailable("UNSUPPORTED_TURN"))
     }
     const flashCode = flashBrowser && flashInlineCode(body)
     const flashUsesMax = flashBrowser && !flashCode && !flashImageOperation(flashPrompt, imageEdit) &&
-      (isFlashCodingRequest(flashPrompt) || websiteIntent(flashPrompt) === "create" ||
-        gameStudioTurn(flashPrompt, { attachments: body?.attachments })?.kind === "new")
+      (isFlashCodingRequest(flashPrompt) || websiteIntent(flashPrompt) === "create")
     if (flashUsesMax && requestedSelection && !canUseMalikModel("malik-max", requestedSelection.entitlement.plan)) {
       throw new MalikModelRouteError("PRO_MODEL_REQUIRED", "Для этой задачи нужен MalikLLM MAX. Он доступен в MalikAI Plus.", 403, "malik-max")
     }

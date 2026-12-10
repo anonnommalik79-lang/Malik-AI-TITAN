@@ -1,6 +1,7 @@
 import { passportMarkdown } from "@/lib/proof/passport"
 import { readGamePage } from "./page"
 import type { GameLocale, GamePlan, GameResult } from "./types"
+import { learningGameRequest } from "./ready-game"
 
 /**
  * Malik Game Studio in the chat: which requests it takes, how its answer
@@ -20,6 +21,8 @@ const QUESTION = /^\s*(?:как|сколько|почему|зачем|что т
 const NOT_BUILD = /(?<!\p{L})(?:проанализируй|оцени|объясни|расскажи|review|explain|analy[sz]e|переведи|translate|сыграем|поиграем|сыграть\s+со\s+мной|поиграть\s+со\s+мной|play\s+with\s+me|let'?s\s+play)(?!\p{L})/iu
 const EDIT = /(?<!\p{L})(?:добав\p{L}*|измени\p{L}*|поменя\p{L}*|замени\p{L}*|убер\p{L}*|убра\p{L}*|удали\p{L}*|исправ\p{L}*|почини\p{L}*|переделай|перепиши|сделай|ускорь|замедли|увелич\p{L}*|уменьш\p{L}*|усложни|упрости|быстрее|медленнее|сложнее|проще|больше|меньше|fix|change|add|remove|replace|make|faster|slower|harder|easier|bigger|smaller|өзгерт\p{L}*|қос\p{L}*|түзет\p{L}*)(?!\p{L})/iu
 const NEW_GAME = /(?<!\p{L})(?:нов\p{L}*|друг\p{L}*|ещё\s+одн\p{L}*|еще\s+одн\p{L}*|another|new)(?!\p{L})/iu
+const GAME_REVISION = /(?<!\p{L})(?:эту\s+игру|(?:текущую|прошлую|предыдущую)\s+игру|сложнее|проще|быстрее|медленнее|(?:this|the current|the previous|the same)\s+game|harder|easier|faster|slower|осы\s+ойын\p{L}*)(?!\p{L})/iu
+const IMPLEMENTATION_STACK = /(?:pygame|\b(?:unity|unreal|godot|roblox|android|swift|phaser|babylon|zip|backend)\b|репозитор\p{L}*|бэкенд|(?:\busing\b|на\s+стеке|реализуй\s+на)\s*(?:python|typescript|react|java\b|kotlin|c#|c\+\+))/iu
 
 export type GameTurn = { kind: "new" } | { kind: "edit"; plan: GamePlan; logic: string; version: number }
 
@@ -38,11 +41,15 @@ export function lastGame(messages: unknown): { plan: GamePlan; logic: string; ve
 export function isGameCreationRequest(prompt: string) {
   const text = String(prompt || "").trim()
   if (!text || text.length > 6000) return false
-  if (/```|https?:\/\//iu.test(text) || OTHER_STACK.test(text) || NOT_BUILD.test(text) || QUESTION.test(text)) return false
+  if (/```|https?:\/\//iu.test(text) || QUESTION.test(text)) return false
+  const building = CREATE.exec(text)
+  const discussing = NOT_BUILD.exec(text)
+  if (!building || (discussing && discussing.index < building.index)) return false
+  if (OTHER_STACK.test(text) && (!learningGameRequest(text) || IMPLEMENTATION_STACK.test(text))) return false
   if (SITE.test(text)) return false
   // «Напиши сценарий хоррора» is a story, not a game; genre words count only without one.
   if (STORY.test(text) && !/(?<!\p{L})(?:игр\p{L}*|game\p{L}*|ойын\p{L}*)(?!\p{L})/iu.test(text)) return false
-  return GAME_NOUN.test(text) && CREATE.test(text)
+  return GAME_NOUN.test(text)
 }
 
 /** Whether this chat turn belongs to the studio: a new game, a change to the last one, or neither. */
@@ -53,7 +60,7 @@ export function gameStudioTurn(prompt: string, input: { messages?: unknown; atta
   const creates = isGameCreationRequest(text)
   const previous = lastGame(input.messages)
   if (previous) {
-    if (creates && (NEW_GAME.test(text) || !EDIT.test(text) || /(?<!\p{L})(?:игр(?:а|у)|game)(?!\p{L})/iu.test(text) && /(?<!\p{L})(?:про|about|на\s+тему)(?!\p{L})/iu.test(text))) return { kind: "new" }
+    if (creates && (NEW_GAME.test(text) || !GAME_REVISION.test(text))) return { kind: "new" }
     const wondering = /\?\s*$/u.test(text) && !/(?<!\p{L})(?:можешь|можете|could you|can you)(?!\p{L})/iu.test(text)
     if (EDIT.test(text) && !QUESTION.test(text) && !wondering && !/```|https?:\/\//iu.test(text) && !OTHER_STACK.test(text)) return { kind: "edit", plan: previous.plan, logic: previous.logic, version: previous.version }
   }
@@ -118,8 +125,18 @@ export function gameChatMessage(result: GameResult, mode: "new" | "edit") {
   } else if (qa.run.status === "not_run" && staticOk) checks.push(copy.notRun)
   if (result.calls.repairs > 0 && result.ok) checks.push(copy.fixed(result.calls.repairs))
   const problems = [...qa.syntax.details, ...qa.policy.details, ...qa.contract.details, ...(qa.run.status === "fail" ? qa.run.details : [])].slice(0, 4)
+  const simpler = result.delivery === "compact" ? {
+    ru: "Готова облегчённая версия с основными механиками.", kk: "Негізгі механикалары бар жеңіл нұсқа дайын.", en: "The lightweight edition includes the core mechanics.",
+  }[plan.locale] : result.delivery === "basic" ? {
+    ru: "Доступна базовая игровая версия.", kk: "Ойынның негізгі нұсқасы дайын.", en: "The built-in game edition is ready.",
+  }[plan.locale] : result.delivery === "quiz-warmup" ? {
+    ru: "Доступна разминка на логику. Подходящий набор вопросов по указанной теме пока недоступен.",
+    kk: "Логикалық жаттығу дайын. Сұралған тақырып бойынша сұрақтар әзірге қолжетімсіз.",
+    en: "A logic warm-up is available. The requested topic has no usable question set yet.",
+  }[plan.locale] : ""
   return [
     mode === "edit" ? copy.updated(plan.title) : copy.ready(plan.title, plan.genre, plan.levels ? copy.levels(plan.levels) : copy.endless),
+    ...(simpler ? ["", simpler] : []),
     "",
     copy.play,
     "",
@@ -133,7 +150,7 @@ export function gameChatMessage(result: GameResult, mode: "new" | "edit") {
     "",
     checks.length ? `**${copy.check}:** ${checks.join("; ")}.` : "",
     ...(problems.length ? ["", `${staticOk ? copy.failRun : copy.failStatic}:`, ...problems.map((problem) => `- ${problem}`), "", copy.ask] : ["", copy.browser]),
-    ...(mode === "new" && !result.calls.plan ? ["", copy.planFallback] : []),
+    ...(mode === "new" && !result.calls.plan && !simpler ? ["", copy.planFallback] : []),
     "",
     passportMarkdown(result.passport, plan.locale),
     "",

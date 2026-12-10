@@ -118,7 +118,9 @@ function styles3d() {
 `.trim()
 }
 
-function buildGame3dHtml(plan: GamePlan, logic: string, passport?: ProofPassport) {
+type CompatibleGame = { plan: GamePlan; logic: string }
+
+function buildGame3dHtml(plan: GamePlan, logic: string, passport?: ProofPassport, compatible?: CompatibleGame) {
   const title = escapeHtml(plan.title)
   const lang = plan.locale === "kk" ? "kk" : plan.locale === "ru" ? "ru" : "en"
   return [
@@ -143,17 +145,18 @@ function buildGame3dHtml(plan: GamePlan, logic: string, passport?: ProofPassport
     "</main>",
     `<script id="malik-game-plan" type="application/json">${jsonScript(plan)}</script>`,
     ...(passport ? [`<script id="malik-proof-passport" type="application/json">${passportScriptJson(passport)}</script>`] : []),
-    `<script src="${THREE_CDN}" crossorigin="anonymous"></script>`,
+    ...(compatible ? [`<script id="malik-game-compatible" type="application/json">${jsonScript(buildGameHtml(compatible.plan, compatible.logic))}</script>`] : []),
+    `<script src="${THREE_CDN}" id="malik-game-three" async crossorigin="anonymous"></script>`,
     `<script id="malik-game-runtime">${scriptSafe(GAME_RUNTIME_3D_JS)}</script>`,
     `<script id="malik-game-logic">\n${scriptSafe(logic)}\n</script>`,
-    "<script>MalikGame.boot()</script>",
+    '<script>(function(){var lib=document.getElementById("malik-game-three"),started=false;function boot(){if(!started){started=true;MalikGame.boot()}}if(window.THREE){boot();return}lib.addEventListener("load",boot,{once:true});lib.addEventListener("error",boot,{once:true});setTimeout(boot,3500)})()</script>',
     "</body>",
     "</html>",
   ].join("\n")
 }
 
-export function buildGameHtml(plan: GamePlan, logic: string, passport?: ProofPassport) {
-  if (plan.engine === "3d") return buildGame3dHtml(plan, logic, passport)
+export function buildGameHtml(plan: GamePlan, logic: string, passport?: ProofPassport, compatible?: CompatibleGame): string {
+  if (plan.engine === "3d") return buildGame3dHtml(plan, logic, passport, compatible)
   const title = escapeHtml(plan.title)
   const lang = plan.locale === "kk" ? "kk" : plan.locale === "ru" ? "ru" : "en"
   return [

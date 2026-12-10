@@ -1,8 +1,6 @@
-// When durable chat storage is down, plain and web-research chat answers still
-// stream live (measured: «новости за неделю» got 503 while «что такое
-// инфляция» streamed). Work, media, code, sites and schedules stay durable-only.
+// Foreground recovery during a durable chat storage outage.
 import assert from "node:assert/strict"
-import { canUseLocalLiveChat, canUseLocalAttachmentChat, canUseLocalForegroundChat } from "../lib/server/live-chat-admission.ts"
+import { canUseLocalAttachmentChat, canUseLocalForegroundChat, canUseLocalGameChat, canUseLocalLiveChat } from "../lib/server/live-chat-admission.ts"
 
 const body = (prompt, extra = {}) => ({ originalQuestion: prompt, prompt, messages: [{ role: "user", content: prompt }], workspaceMode: "chat", ...extra })
 
@@ -43,3 +41,11 @@ for (const prompt of ["Нарисуй кота в космосе","Сгенер�
 }
 assert.equal(canUseLocalForegroundChat(body("Проанализируй вложения",{attachments:[{kind:"image",name:"missing.jpg"}]})),false)
 console.log("PASS foreground outage admission: uploaded image, PDF, video, audio, documents and inline code; external actions, durable jobs, missing data and remote references stay closed")
+
+const game = body("сделай игру на учебу прогромирования")
+assert.equal(canUseLocalGameChat(game), true)
+assert.equal(canUseLocalForegroundChat(game), true)
+assert.equal(canUseLocalForegroundChat(body("сделай игру и выложи в GitHub")), false)
+assert.equal(canUseLocalGameChat({ ...game, selectedSkillId: "example-skill" }), false)
+assert.equal(canUseLocalGameChat({ ...game, attachments: [samples[1][1]] }), false)
+console.log("PASS foreground outage admission: self-contained games")

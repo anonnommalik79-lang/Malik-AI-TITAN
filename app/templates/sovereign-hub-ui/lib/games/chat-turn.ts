@@ -18,6 +18,8 @@ export type GameTurnResult = { content: string; result: GameResult | null; mode:
 const PROGRESS: Record<GameStage, Record<GameLocale, string>> = {
   plan: { ru: "Проектирую игру: жанр, механики, уровни и стиль", kk: "Ойынды жобалаймын: жанр, механика, деңгейлер", en: "Designing the game: genre, mechanics, levels and look" },
   code: { ru: "Пишу код игры", kk: "Ойын кодын жазамын", en: "Writing the game code" },
+  compact: { ru: "Собираю облегчённую версию", kk: "Жеңіл нұсқасын құрастырып жатырмын", en: "Building a lighter edition" },
+  fallback: { ru: "Готовлю базовую игровую версию", kk: "Ойынның негізгі нұсқасын дайындап жатырмын", en: "Preparing the built-in playable edition" },
   continue: { ru: "Ответ модели оборвался — дописываю код с места обрыва", kk: "Модель жауабы үзілді — кодты үзілген жерінен жалғастырамын", en: "The model's reply was cut off — continuing the code from that point" },
   check: { ru: "Проверяю синтаксис и безопасность кода", kk: "Синтаксис пен қауіпсіздікті тексеремін", en: "Checking syntax and safety" },
   run: { ru: "Запускаю игру в изолированной песочнице: 600 кадров с управлением", kk: "Ойынды оқшауланған құмсалғышта іске қосамын", en: "Running the game in an isolated sandbox: 600 frames with input" },
@@ -27,9 +29,15 @@ const PROGRESS: Record<GameStage, Record<GameLocale, string>> = {
 }
 
 const FAILED: Record<GameLocale, string> = {
-  ru: "Не удалось создать игру: модели сейчас не ответили. Ничего не выдаю вместо игры — повторите запрос через минуту.",
-  kk: "Ойын жасалмады: модельдер қазір жауап бермеді. Ойынның орнына ештеңе бермеймін — бір минуттан кейін қайталаңыз.",
-  en: "The game could not be made: the models did not answer just now. Nothing is passed off as a game — please try again in a minute.",
+  ru: "Генерация кода игры прервалась. Попробуйте повторить запрос.",
+  kk: "Ойын кодын жасау үзілді. Сұрауды қайталап көріңіз.",
+  en: "Game code generation was interrupted. Try the request again.",
+}
+
+const CHECK_FAILED: Record<GameLocale, string> = {
+  ru: "Версии игры не прошли проверку кода или запуска. Попробуйте сократить список механик.",
+  kk: "Ойын нұсқалары код немесе іске қосу тексеруінен өтпеді. Механикалар тізімін қысқартып көріңіз.",
+  en: "The game versions failed the code or runtime checks. Try requesting fewer mechanics.",
 }
 
 export async function runGameStudioTurn(input: {
@@ -65,6 +73,7 @@ export async function runGameStudioTurn(input: {
         input.onProgress?.({ phase: "game-studio", text: detail?.round ? `${text} (${detail.round}/${detail.of})` : text })
       },
     })
+    if (!result.ok) return { content: CHECK_FAILED[locale], result: null, mode: turn.kind, failed: "GAME_CHECK_FAILED" }
     return { content: gameChatMessage(result, turn.kind), result, mode: turn.kind }
   } catch (error) {
     if (input.signal?.aborted) throw error
