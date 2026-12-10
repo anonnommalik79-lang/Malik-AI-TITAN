@@ -38,17 +38,23 @@ const requestedLabels = [
   "Из библиотеки",
   "Нарисовать",
   "Создать изображение",
+  "Монтаж",
+  "Обрезать видео",
   "Поиск в сети",
   "Глубокое исследование",
   "GitHub",
   "Gmail",
 ]
-const groups = [...toolModel.matchAll(/\{ id: "(\w+)", label: "([^"]+)", items: \[([^\]]+)\] \}/g)].map((match) => ({ id: match[1], label: match[2], items: match[3].match(/"(\w+)"/g).map((item) => item.slice(1, -1)) }))
+const groups = [...toolModel.matchAll(/\{ id: "(\w+)", label: "([^"]+)", items: \[([^\]]+)\] \}/g)].map((match) => ({ id: match[1], label: match[2], items: match[3].match(/"[a-z-]+"/g).map((item) => item.slice(1, -1)) }))
 assert.deepEqual(groups.map((group) => group.label), ["Добавить", "Создать", "Режим ответа", "Подключения"], "The menu must be grouped")
-const labelOf = (id) => new RegExp(`${id}: \\{ label: "([^"]+)"`).exec(toolModel)?.[1]
+const labelOf = (id) => new RegExp(`(?:^|\\s)(?:"${id}"|${id}): \\{ label: "([^"]+)"`).exec(toolModel)?.[1]
 assert.deepEqual(groups.flatMap((group) => group.items).map(labelOf), requestedLabels, "Every requested action must exist in the requested order")
 for (const removed of ["Загрузить изображения", "Загрузить видео", "Загрузить файлы", "Камера", "Плагины", "Память", "OpenAI Platform"]) {
   assert.equal(toolModel.includes(`label: "${removed}"`), false, `Old menu action must be gone: ${removed}`)
+}
+for (const [name, source] of [["Chat", chat], ["Home", home]]) {
+  assert.match(source, /id === "montage"[\s\S]{0,440}\/montage/, name + " must prepare the Montage command")
+  assert.match(source, /id === "video-edit"[^\n]*window\.open\("\/video-editor"/, name + " must open the real video editor")
 }
 assert.match(chat, /<ComposerToolMenu open=\{showAttachMenu\}/, "Chat must use the shared menu")
 assert.match(home, /<ComposerToolMenu open=\{toolsOpen\}/, "Home must use the shared menu")
