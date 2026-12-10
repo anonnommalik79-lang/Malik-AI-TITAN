@@ -189,6 +189,13 @@ async function callGeminiGenerateContent(input: {
 const MUSE_MODEL = "meta/muse-ember-1.1:free"
 let museCooldownUntil = 0
 
+// Render already has the shared key; no new environment variable is required.
+// Production defaults to on; local and test environments opt in explicitly.
+export function museEnabled() {
+  const flag = env("MALIK_MUSE_ENABLED")
+  return Boolean(env("OPENROUTER_API_KEY")) && (flag === "1" || (!flag && process.env.NODE_ENV === "production"))
+}
+
 /** One shared, free-only route. Never retry a failed request or switch to a paid model. */
 export async function runMuseEmber(input: {
   prompt: string
@@ -202,7 +209,7 @@ export async function runMuseEmber(input: {
 }) {
   input.signal?.throwIfAborted()
   const key = env("OPENROUTER_API_KEY")
-  if (env("MALIK_MUSE_ENABLED") !== "1" || !key || Date.now() < museCooldownUntil) throw new Error("MUSE_UNAVAILABLE")
+  if (!museEnabled() || !key || Date.now() < museCooldownUntil) throw new Error("MUSE_UNAVAILABLE")
   const media = (input.attachments || []).filter(a => attachmentKind(a))
   const parts: any[] = [{ type: "text", text: input.prompt }]
   for (const a of media) {
@@ -272,7 +279,7 @@ export async function runHiddenGeminiMultimodal(input: {
   attachments?: HiddenMultimodalAttachment[]
   signal?: AbortSignal
 }) {
-  if (env("MALIK_MUSE_ENABLED") === "1" && hasHiddenGeminiMedia(input.attachments)) {
+  if (museEnabled() && hasHiddenGeminiMedia(input.attachments)) {
     try {
       const result = await runMuseEmber(input)
       return { ...result, provider: "malik-multimodal", model: "malik-vision-hidden" }
