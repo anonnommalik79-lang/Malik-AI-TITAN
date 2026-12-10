@@ -1,4 +1,5 @@
 import { after } from "next/server"
+import { cookies } from "next/headers"
 import { resolveRequestEntitlement } from "@/lib/server/request-entitlement"
 import { z } from "zod"
 import { POST as streamPOST } from "../route"
@@ -172,9 +173,16 @@ export async function POST(request: Request) {
     if (error instanceof BackgroundStorageError && error.beforeClaim && !request.signal.aborted) {
       const body = await readChatBody(request).catch(() => null)
       const liveSse = (request.headers.get("accept") || "").includes("text/event-stream")
-      const admitted = body && (asynchronous
-        ? entitlement.authenticated && canUseLocalGameChat(body)
-        : liveSse && (entitlement.authenticated ? canUseLocalForegroundChat(body) : !canUseLocalGameChat(body) && canUseLocalLiveChat(body)))
+      let admitted = false
+      if (body && asynchronous) {
+        admitted = entitlement.authenticated && canUseLocalGameChat(body)
+      } else if (body && liveSse) {
+        if (entitlement.authenticated) admitted = canUseLocalForegroundChat(body)
+        else if (canUseLocalGameChat(body)) {
+          // The inner Compute handler must also admit the guest and reserve quota.
+          admitted = (await cookies()).get("malik-guest")?.value === "1"
+        } else admitted = canUseLocalLiveChat(body)
+      }
       if (body && admitted) {
         request.signal.throwIfAborted()
         if (!claimLocalWebsiteTurn(turnId)) return Response.json({ ok: false, error: "BACKGROUND_TURN_ALREADY_CLAIMED" }, { status: 409, headers: { "cache-control": "private, no-store" } })

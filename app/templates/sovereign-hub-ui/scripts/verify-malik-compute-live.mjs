@@ -100,7 +100,7 @@ const event = (name, data) => encoder.encode("event: " + name + "\ndata: " + JSO
 try {
   const { FileComputeStore } = load("lib/malik-compute/file-store.ts")
   const { MalikComputeService } = load("lib/malik-compute/service.ts")
-  const { computeService, withCompute, withComputeVideoStatus } = load("lib/malik-compute/runtime.ts")
+  const { computeService, hasReservedGuestChatCompute, withCompute, withComputeVideoStatus } = load("lib/malik-compute/runtime.ts")
   const identity = load("lib/malik-compute/identity.ts")
   const api = load("app/api/compute/route.ts")
   const stream = load("app/api/stream/route.ts")
@@ -154,6 +154,20 @@ try {
     assert.equal(result.mode, "live")
     assert.equal(result.balance.used, 0)
     assert.equal("admin" in result, false)
+  })
+  await check("a guest reservation flag exists only inside a genuinely reserved chat", async () => {
+    const observeReservation = withCompute(async () => Response.json({ ok: true, content: "готово", reserved: hasReservedGuestChatCompute() }), "chat")
+    assert.equal(hasReservedGuestChatCompute(), false)
+    assert.equal((await (await observeReservation(request())).json()).reserved, true)
+    assert.equal(hasReservedGuestChatCompute(), false)
+
+    const reserve = computeService.reserveCompute
+    computeService.reserveCompute = () => { throw new Error("guest ledger temporarily unavailable") }
+    try {
+      assert.equal((await (await observeReservation(request())).json()).reserved, false)
+    } finally {
+      computeService.reserveCompute = reserve
+    }
   })
   await check("Admin is only returned for the server-side owner", async () => {
     jar.clear()

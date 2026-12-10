@@ -36,7 +36,7 @@ import { selfBuildIntent } from "@/lib/selfbuild/intent"
 import { buildSelfProject } from "@/lib/selfbuild/studio"
 import { canUseMalikModel, DEFAULT_MALIK_MODEL_ID, hasMalikProAccess, MALIK_FLASH_BROWSER_ENABLED, MALIK_FLASH_PREVIEW_ENABLED, selectsMalikFlash } from "@/lib/ai/malik-models"
 import { checkUsageLimit, recordChatUsage } from "@/lib/limits/rate-limit"
-import { canUseLocalLiveChat, canUseLocalForegroundChat } from "@/lib/server/live-chat-admission"
+import { canUseLocalForegroundChat, canUseLocalGameChat, canUseLocalLiveChat } from "@/lib/server/live-chat-admission"
 import {
   MalikModelRouteError,
   malikModelErrorPayload,
@@ -98,7 +98,7 @@ import { documentAssets, type DocumentAsset } from "@/lib/work/documents/assets"
 import { skillChatRequest } from "@/lib/skills/chat-intent"
 import { SkillError } from "@/lib/skills/types"
 
-import { withCompute, observeComputeResult } from "@/lib/malik-compute/runtime"
+import { hasReservedGuestChatCompute, withCompute, observeComputeResult } from "@/lib/malik-compute/runtime"
 import { chatComputeOperation } from "@/lib/malik-compute/policies"
 export const runtime = "nodejs"
 export const dynamic = "force-dynamic"
@@ -1775,11 +1775,16 @@ async function handlePOST(request: Request, json = false) {
       }
     }
 
+    const hasForegroundBudget = !json && wantsSse(request, body) && (entitlement.authenticated
+      ? canUseLocalForegroundChat(body)
+      : canUseLocalGameChat(body) && hasReservedGuestChatCompute())
     const limit = await checkUsageLimit({
       userId: entitlement.userId,
       plan: entitlement.plan,
       task: "chat",
-      allowLocalChatLimit: canUseLocalLiveChat(body) || (entitlement.authenticated && !json && wantsSse(request, body) && canUseLocalForegroundChat(body)),
+      // A guest requires a server-owned Compute reservation before using the
+      // existing daily and per-minute counters when shared storage is down.
+      allowLocalChatLimit: canUseLocalLiveChat(body) || hasForegroundBudget,
     })
     if (!limit.ok) {
       return Response.json({

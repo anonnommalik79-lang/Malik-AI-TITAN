@@ -14,9 +14,14 @@ import { resolveRequestEntitlement } from "@/lib/server/request-entitlement"
 
 type Metadata = Record<string, unknown>
 type TextQuotaContext = { userId: string; unlimited: boolean; recorded: boolean; output: string }
-type Context = { metadata: Metadata; textQuota?: TextQuotaContext }
+type Context = { metadata: Metadata; textQuota?: TextQuotaContext; reservedGuestChat?: boolean }
 const active = new AsyncLocalStorage<Context>()
 export const computeService = new MalikComputeService(new FileComputeStore())
+
+/** A verified guest with Compute units reserved for this turn. */
+export function hasReservedGuestChatCompute() {
+  return active.getStore()?.reservedGuestChat === true
+}
 
 function textQuotaOperation(operation: ComputeOperation) {
   return operation === "chat" || operation === "research" || operation === "agent"
@@ -199,6 +204,7 @@ export function withCompute<R extends Request, Args extends unknown[]>(
         console.warn("[MALIK_COMPUTE_UNAVAILABLE] answering without a reservation", computeCode(error))
       }
       if (request.signal.aborted) { await settle(true); return new Response(null, { status: 499 }) }
+      context.reservedGuestChat = identity.guest && (operation === "chat" || operation === "research") && reservation?.status === "reserved"
       admitted = true
       const response = await active.run(context, () => handler(request, ...args))
       if (!response.ok) { await settle(true, response.status); return response }

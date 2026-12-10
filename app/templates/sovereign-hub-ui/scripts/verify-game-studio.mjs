@@ -23,17 +23,27 @@ const liveClaims = new Set()
 let storageBeforeClaim = true
 let streamRequest
 let currentAccount = owner
+let guestEntered = false
+let guestComputeReserved = false
+let quotaStorageUnavailable = false
 class BackgroundStorageError extends Error {
   constructor(beforeClaim) { super("BACKGROUND_STORAGE_UNAVAILABLE"); this.beforeClaim = beforeClaim }
 }
 const load = workTestLoader({
   "./oil-report.css": {}, "./malik-tex.css": {},
   "next/server": { after: (fn) => after.push(fn) },
+  "next/headers": { cookies: async () => ({ get: (name) => name === "malik-guest" && guestEntered ? { value: "1" } : undefined }) },
   "@/lib/malik-god-router": { asPlainText: (answer) => answer.content, malikGodAnswer: async (body, selection, _p, onToken) => { chatModelCalls.push(body); const content = "Обычный ответ."; onToken?.(content); return { content, provider: "mock-model", model: "mock", selectedModelId: selection?.modelId, usedWeb: false, sources: [], attempts: [] } }, gatherSourcesForPrompt: forbidden, sourceContext: () => "" },
   "@/lib/server/plugin-runtime": { parsePluginCommand: () => null },
   "@/lib/server/plugin-model-answer": { runPluginModelAnswer: forbidden },
   "@/lib/ai/project-builder": { generateProjectWithBrain: forbidden },
-  "@/lib/limits/rate-limit": { checkUsageLimit: async () => ({ ok: true }), recordChatUsage: async () => {} },
+  "@/lib/limits/rate-limit": {
+    checkUsageLimit: async (input) => {
+      if (quotaStorageUnavailable && !input.allowLocalChatLimit) throw new Error("quota storage unavailable")
+      return { ok: true }
+    },
+    recordChatUsage: async () => {},
+  },
   "@/lib/server/malik-model-router": {
     resolveStrictMalikSelection: async (_request, body) => ({ modelId: body?.model || "malik-max", entitlement: currentAccount }),
     runStrictMalikModel: async (input) => { modelCalls.push(input); const content = modelAnswer(input); if (content === null) throw new Error("provider down"); return { content, provider: "mock", model: "mock", selectedModelId: input.modelId, latencyMs: 1 } },
@@ -61,7 +71,11 @@ const load = workTestLoader({
   "@/lib/server/daily-multimodal-quota": { DAILY_MULTIMODAL_TOKEN_LIMIT: 10000, getDailyMultimodalQuota: () => ({ remaining: 10000 }), recordDailyMultimodalTokens: () => {} },
   "@/lib/server/daily-text-token-quota": { getDailyTextTokenQuota: () => ({ unlimited: true }) },
   "@/lib/server/scheduled-tasks": { createScheduledTask: forbidden, scheduledTasksStatus: () => ({ ready: false }) },
-  "@/lib/malik-compute/runtime": { withCompute: (handler) => handler, observeComputeResult: () => {} },
+  "@/lib/malik-compute/runtime": {
+    withCompute: (handler) => handler,
+    observeComputeResult: () => {},
+    hasReservedGuestChatCompute: () => guestComputeReserved,
+  },
 })
 
 const { gameStudioTurn, isGameCreationRequest, gameChatMessage, compactGameHistory, lastGame } = load("lib/games/chat.ts")
@@ -606,6 +620,34 @@ test("ordinary Flash chat delivers a learning game on the real background route 
     assert.equal(modelCalls.length, 1)
   } finally {
     storageBeforeClaim = true
+    currentAccount = owner
+  }
+})
+
+test("guest Flash recovers a quiz only with guest entry and a server-owned quota reservation", async () => {
+  currentAccount = { userId: "guest:fixture", authenticated: false, plan: "free" }
+  guestEntered = true
+  quotaStorageUnavailable = true
+  modelAnswer = () => null
+  modelCalls.length = 0
+  const request = () => new Request("http://fixture/api/stream/background", {
+    method: "POST",
+    headers: { "content-type": "application/json", accept: "text/event-stream", "x-malik-background-turn-id": randomUUID() },
+    body: JSON.stringify({ stream: true, workspaceMode: "chat", originalQuestion: LEARNING_PROMPT, model: "malik-flash" }),
+  })
+  try {
+    assert.equal((await backgroundPOST(request())).status, 503)
+    assert.equal(modelCalls.length, 0)
+    guestComputeReserved = true
+    const response = await backgroundPOST(request())
+    assert.equal(response.headers.get("x-malik-chat-durability"), "live-only")
+    const { answer, done } = await finishStream(response)
+    assert.equal(done[0]?.provider, "malik-game-studio")
+    assert.deepEqual(readGamePage(answer)?.plan.systems, ["quiz"])
+  } finally {
+    quotaStorageUnavailable = false
+    guestComputeReserved = false
+    guestEntered = false
     currentAccount = owner
   }
 })
