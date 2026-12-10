@@ -1576,7 +1576,7 @@ export type MaxInput = {
 
 export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetch; lanes?: MaxLane[]; claude?: typeof runClaudePremium } = {}): Promise<StrictMalikResult> {
   // Do not consume Muse quota in ordinary races, panels or explicit single-model calls.
-  if (deps.lanes || deps.fetcher || deps.claude || input.resumeFrom || input.attachments?.length || process.env.MALIK_MUSE_ENABLED !== "1") return runMalikMaxPrimary(input, deps)
+  if (deps.lanes || deps.fetcher || deps.claude || input.resumeFrom || input.attachments?.length || (!process.env.OPENROUTER_API_KEY?.trim() || (process.env.MALIK_MUSE_ENABLED !== "1" && (Boolean(process.env.MALIK_MUSE_ENABLED) || process.env.NODE_ENV !== "production")))) return runMalikMaxPrimary(input, deps)
   let emitted = false
   const started = Date.now()
   try {
