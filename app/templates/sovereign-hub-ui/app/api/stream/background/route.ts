@@ -2,7 +2,7 @@ import { after } from "next/server"
 import { resolveRequestEntitlement } from "@/lib/server/request-entitlement"
 import { z } from "zod"
 import { POST as streamPOST } from "../route"
-import { canUseLocalLiveChat, canUseLocalWebsiteChat, canUseLocalInlineCodeChat } from "@/lib/server/live-chat-admission"
+import { canUseLocalLiveChat, canUseLocalForegroundChat } from "@/lib/server/live-chat-admission"
 import { readChatBody } from "@/lib/server/request-safety"
 import { normalizeExecutionTrace, upsertExecutionStep, type ExecutionTrace } from "@/lib/ai/chat-execution"
 import { chatCompletionError, MAX_CHAT_RESULT_CHARS, ChatSseDecoder, ChatTextBuffer, parseChatSseFrame } from "@/lib/ai/chat-stream-contract"
@@ -169,18 +169,19 @@ export async function POST(request: Request) {
   let started
   try { started = await startBackgroundChatTurn(turnId, entitlement.userId) }
   catch (error) {
-    if (error instanceof BackgroundStorageError && !asynchronous && !request.signal.aborted) {
+    if (error instanceof BackgroundStorageError && error.beforeClaim && !asynchronous && !request.signal.aborted) {
       const body = await readChatBody(request).catch(() => null)
-      const inlineArtifact = Boolean(body && error.beforeClaim && entitlement.authenticated && (canUseLocalWebsiteChat(body) || canUseLocalInlineCodeChat(body))
-        && (request.headers.get("accept") || "").includes("text/event-stream"))
-      if (inlineArtifact && !claimLocalWebsiteTurn(turnId)) return Response.json({ ok: false, error: "BACKGROUND_TURN_ALREADY_CLAIMED" }, { status: 409, headers: { "cache-control": "private, no-store" } })
-      if (body && (canUseLocalLiveChat(body) || inlineArtifact)) {
-        // Admission failed before streamPOST ran. Keep the original live
-        // connection and its cancellation signal without promising a saved turn.
+      const liveSse = (request.headers.get("accept") || "").includes("text/event-stream")
+      const admitted = Boolean(body && liveSse && (entitlement.authenticated ? canUseLocalForegroundChat(body) : canUseLocalLiveChat(body)))
+      if (admitted) {
+        // No durable claim was attempted. Never run twice for one UUID, and
+        // never continue after an ambiguous write or detached async admission.
+        if (!claimLocalWebsiteTurn(turnId)) return Response.json({ ok: false, error: "BACKGROUND_TURN_ALREADY_CLAIMED" }, { status: 409, headers: { "cache-control": "private, no-store" } })
+        request.signal.throwIfAborted()
         const response = await streamPOST(request)
         const headers = new Headers(response.headers)
         headers.set("x-malik-chat-durability", "live-only")
-        if (inlineArtifact) console.info("[MALIK_BACKGROUND] live inline output admitted before durable claim")
+        console.info("[MALIK_BACKGROUND] foreground answer admitted before durable claim")
         return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
       }
     }
