@@ -6,7 +6,7 @@ import { skillChatRequest } from "@/lib/skills/chat-intent"
 import { websiteIntent } from "@/lib/website/engine/intent"
 import { websiteNeedsPackagedBuild } from "@/lib/website/chat-art-direction"
 import { siteForgeTurn } from "@/lib/sites/forge/chat"
-import { isStructuredNonMediaRequest } from "@/lib/ai/artifact-intent"
+import { isSoftwareCreationRequest, isStructuredNonMediaRequest } from "@/lib/ai/artifact-intent"
 import { explicitlyRequestsPackagedProject } from "@/lib/chat-code-routing"
 import { selfBuildIntent } from "@/lib/selfbuild/intent"
 
@@ -49,10 +49,14 @@ export function canUseLocalInlineCodeChat(body: Record<string, unknown>) {
   const prompt = String(normalized.originalQuestion || normalized.question || normalized.prompt || "")
   if (normalized.workspaceMode === "work" || normalized.isProjectRequest || normalized.forceCanvas || normalized.actionPlan || normalized.toolCalls || normalized.superflow || normalized.isToolRequest || normalized.media_b64 || skillChatRequest(normalized)) return false
   if (Array.isArray(normalized.attachments) && normalized.attachments.length) return false
-  if (!isStructuredNonMediaRequest(prompt) || /^\s*[/@]/u.test(prompt) || websiteIntent(prompt) || explicitlyRequestsPackagedProject(prompt) || selfBuildIntent(prompt) || detectScheduleIntent(prompt, "UTC")) return false
+  if (/^\s*[/@]/u.test(prompt) || websiteIntent(prompt) || explicitlyRequestsPackagedProject(prompt) || selfBuildIntent(prompt) || detectScheduleIntent(prompt, "UTC")) return false
   if (/(?:опубликуй|разверни|отправь|удали|купи|оплати|забронируй|деплой|deploy|publish|delete|purchase|book\s|send\s)/iu.test(prompt)) return false
   const intent = resolveConversationIntent({ prompt, messages: normalized.history || normalized.messages })
-  return !intent.clarification && !intent.requiresFreshData && !intent.requirements.format && ["text", "code"].includes(intent.target)
+  const inlineCode = intent.target === "code" && !isSoftwareCreationRequest(prompt) &&
+    /(?:напиши|покажи|приведи|дай|исправь|write|show|fix|implement)\s+.{0,100}(?:код|функци|скрипт|пример|code|function|script|example)/iu.test(prompt) &&
+    !/(?:запусти|выполни\s+код|сохрани|файл|репозитор|терминал|\b(?:execute|run|save|file|repository|terminal)\b)/iu.test(prompt)
+  return (isStructuredNonMediaRequest(prompt) || inlineCode) && !intent.clarification && !intent.requiresFreshData &&
+    !intent.requirements.format && ["text", "code"].includes(intent.target)
 }
 
 /** A read-only request using bytes/text already included in the chat POST.
@@ -81,7 +85,7 @@ export function canUseLocalAttachmentChat(body: Record<string, unknown>) {
     const name = typeof a.name === "string" ? a.name : ""
     const kind = typeof a.kind === "string" ? a.kind : ""
     const url = typeof a.url === "string" ? a.url : ""
-    if (url && !/^data:/i.test(url)) return false
+    if (url && !/^(?:data:|blob:)/i.test(url)) return false
     if (kind === "url" || kind === "folder") return false
     if (!/^(?:image\/|audio\/|video\/|text\/|application\/(?:pdf|json|xml|vnd\.openxmlformats-officedocument\.))/i.test(mime) &&
         !/\.(?:pdf|png|jpe?g|webp|gif|mp4|webm|mov|mp3|wav|m4a|ogg|flac|txt|md|csv|json|docx|xlsx|pptx|py|js|ts|html|css|log)$/i.test(name) &&
