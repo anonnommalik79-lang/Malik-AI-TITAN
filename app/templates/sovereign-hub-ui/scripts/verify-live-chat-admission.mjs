@@ -2,7 +2,7 @@
 // stream live (measured: «новости за неделю» got 503 while «что такое
 // инфляция» streamed). Work, media, code, sites and schedules stay durable-only.
 import assert from "node:assert/strict"
-import { canUseLocalLiveChat } from "../lib/server/live-chat-admission.ts"
+import { canUseLocalLiveChat, canUseLocalAttachmentChat, canUseLocalForegroundChat } from "../lib/server/live-chat-admission.ts"
 
 const body = (prompt, extra = {}) => ({ originalQuestion: prompt, prompt, messages: [{ role: "user", content: prompt }], workspaceMode: "chat", ...extra })
 
@@ -19,3 +19,27 @@ assert.equal(canUseLocalLiveChat(body("Нарисуй кота в космосе
 assert.equal(canUseLocalLiveChat(body("Каждый день в 9 утра присылай мне новости")), false, "a schedule stays durable-only")
 
 console.log("PASS live chat admission: text and web-research answers stream without durable storage; Work, media and schedules do not")
+
+const samples = [
+  ["ЧТО НА ФОТЕ", {kind:"image",name:"test.jpg",mime:"image/jpeg",base64:"AAAA"}],
+  ["Проанализируй вложения", {kind:"file",name:"test.pdf",mime:"application/pdf",base64:"JVBERg=="}],
+  ["Проанализируй видео", {kind:"video",name:"test.mp4",mime:"video/mp4",base64:"AAAA",url:"blob:https://malikaiworld.world/test"}],
+  ["Расшифруй аудио", {kind:"audio",name:"test.mp3",mime:"audio/mpeg",base64:"AAAA"}],
+  ["Прочитай документ", {kind:"file",name:"test.docx",mime:"application/vnd.openxmlformats-officedocument.wordprocessingml.document",base64:"AAAA"}],
+]
+for (const [prompt, attachment] of samples) {
+  const request = body(prompt,{attachments:[attachment]})
+  assert.equal(canUseLocalAttachmentChat(request),true,prompt)
+  assert.equal(canUseLocalForegroundChat(request),true,prompt)
+  assert.equal(canUseLocalLiveChat(request),false,"attachment admission is not transport retry permission")
+  assert.equal(canUseLocalForegroundChat({...request,workspaceMode:"work"}),false)
+  assert.equal(canUseLocalForegroundChat({...request,isProjectRequest:true}),false)
+  assert.equal(canUseLocalForegroundChat({...request,toolCalls:[{}]}),false)
+  assert.equal(canUseLocalForegroundChat({...request,attachments:[{...attachment,base64:"",url:"https://example.org/private"}]}),false)
+}
+assert.equal(canUseLocalForegroundChat(body("Напиши код Python для сложения двух чисел",{isCodeRequest:true})),true)
+for (const prompt of ["Нарисуй кота в космосе","Сгенерируй видео","Создай презентацию в PPTX","Проанализируй и отправь документ","Проанализируй и опубликуй фото","Отредактируй фото"]) {
+  assert.equal(canUseLocalForegroundChat(body(prompt,{attachments:[samples[0][1]]})),false,prompt)
+}
+assert.equal(canUseLocalForegroundChat(body("Проанализируй вложения",{attachments:[{kind:"image",name:"missing.jpg"}]})),false)
+console.log("PASS foreground outage admission: uploaded image, PDF, video, audio, documents and inline code; external actions, durable jobs, missing data and remote references stay closed")
