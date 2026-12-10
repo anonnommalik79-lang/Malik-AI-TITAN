@@ -7,6 +7,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import { randomUUID } from "node:crypto"
 import { workTestLoader } from "./work-test-loader.mjs"
 
 const after = []
@@ -15,8 +16,23 @@ let modelAnswer = () => null
 const forbidden = () => { throw new Error("Forbidden provider/tool invoked") }
 class RouteError extends Error {}
 const owner = { userId: "fixture-account", authenticated: true, plan: "pro" }
+let session = owner
+let backgroundStorageMode = "read-fails"
+const storageWrites = []
+const privateState = {
+  privateJsonStoreConfigured: () => true,
+  readPrivateJsonVersioned: async () => {
+    if (backgroundStorageMode === "read-fails") throw Object.assign(new Error("storage unavailable"), { code: "53000" })
+    return { value: null, etag: null }
+  },
+  writePrivateJsonConditional: async (...args) => {
+    storageWrites.push(args[0])
+    return { stored: false, conflict: false }
+  },
+}
 const chatModelCalls = []
 const load = workTestLoader({
+  "./private-json-store": privateState,
   "./oil-report.css": {}, "./malik-tex.css": {},
   "next/server": { after: (fn) => after.push(fn) },
   "@/lib/malik-god-router": { asPlainText: (answer) => answer.content, malikGodAnswer: async (body, selection, _p, onToken) => { chatModelCalls.push(body); const content = "Обычный ответ."; onToken?.(content); return { content, provider: "mock-model", model: "mock", selectedModelId: selection?.modelId, usedWeb: false, sources: [], attempts: [] } }, gatherSourcesForPrompt: forbidden, sourceContext: () => "" },
@@ -25,14 +41,14 @@ const load = workTestLoader({
   "@/lib/ai/project-builder": { generateProjectWithBrain: forbidden },
   "@/lib/limits/rate-limit": { checkUsageLimit: async () => ({ ok: true }), recordChatUsage: async () => {} },
   "@/lib/server/malik-model-router": {
-    resolveStrictMalikSelection: async (_request, body) => ({ modelId: body?.model || "malik-max", entitlement: owner }),
+    resolveStrictMalikSelection: async (_request, body) => ({ modelId: body?.model || "malik-max", entitlement: session }),
     runStrictMalikModel: async (input) => { modelCalls.push(input); const content = modelAnswer(input); if (content === null) throw new Error("provider down"); return { content, provider: "mock", model: "mock", selectedModelId: input.modelId, latencyMs: 1 } },
     MalikModelRouteError: RouteError, malikModelErrorPayload: (error) => ({ error: error.message }),
   },
   "@/lib/server/presentation-photos": { findPhoto: async () => null },
   "@/lib/server/malik-coder-orchestrator": { runMalikCoderOrchestrator: forbidden },
   "@/lib/server/malik-agent-runtime": { prepareMalikAgentRuntime: async () => null },
-  "@/lib/server/request-entitlement": { resolveRequestEntitlement: async () => owner },
+  "@/lib/server/request-entitlement": { resolveRequestEntitlement: async () => session },
   "@/lib/server/work-quota": { reserveWorkQuota: async () => ({ ok: true, receipt: { id: "fixture" } }), refundWorkQuota: async () => {}, WorkQuotaError: RouteError },
   "@/lib/server/malik-owner-context": { malikIdentityAnswer: () => null, withVerifiedOwnerChatContext: (body) => body },
   "@/lib/server/project-artifact-store": { putProjectArtifact: forbidden },
@@ -496,4 +512,54 @@ test("chat: when the models are down the answer says so and shows no fake game",
   assert.equal(done[0].provider, "malik-game-studio")
   assert.match(answer, /Не удалось создать игру/)
   assert.doesNotMatch(answer, /<!doctype html>/)
+})
+
+test("background storage outage: guest «Создай игру» still produces a checked, playable game", async () => {
+  const previousSecret = process.env.BACKGROUND_CHAT_SECRET
+  process.env.BACKGROUND_CHAT_SECRET = "test-only-background-chat-secret-32-characters"
+  const background = load("app/api/stream/background/route.ts")
+  session = { userId: "fixture-guest", authenticated: false, plan: "free" }
+  modelCalls.length = 0
+  const before = storageWrites.length
+  modelAnswer = (input) => /lead game designer/.test(input.systemPrompt) ? JSON.stringify({ title: "Космо-рой", levels: 3 }) : wrap(SHOOTER)
+  const post = (prompt, turnId = randomUUID(), profile = {}, headers = {}) =>
+    background.POST(new Request("http://fixture/api/stream/background", {
+      method: "POST",
+      headers: { "content-type": "application/json", accept: "text/event-stream", "x-malik-background-turn-id": turnId, ...headers },
+      body: JSON.stringify({ originalQuestion: prompt, question: prompt, model: "malik-max", stream: true, workspaceMode: "chat", attachments: [], research: true, ...profile }),
+    }))
+  try {
+    const id = randomUUID()
+    const response = await post("Создай игру", id)
+    assert.equal(response.status, 200)
+    assert.equal(response.headers.get("x-malik-chat-durability"), "live-only")
+    assert.equal(response.headers.get("x-malik-background-turn-id"), null)
+    const frames = (await response.text()).split("\n\n").filter(frame => frame.includes("data: ")).map(frame => JSON.parse(frame.split("\ndata: ")[1]))
+    const done = frames.filter(frame => frame.type === "done")
+    assert.equal(done.length, 1)
+    assert.equal(done[0].provider, "malik-game-studio")
+    const answer = done[0].finalContent ?? frames.filter(frame => frame.type === "content").map(frame => frame.content).join("")
+    assert.match(answer, /malik-game-logic/)
+    assert.ok(readGamePage(answer.replace(/\r(?!\n)/gu, "\n")))
+    assert.ok(frames.some(frame => frame.type === "progress" && /песочнице/.test(frame.text || "")))
+    const afterGame = modelCalls.length
+    assert.ok(afterGame >= 2)
+    assert.equal(storageWrites.length, before)
+    assert.equal((await post("Создай игру", id)).status, 409)
+    assert.equal((await post("Создай игру", undefined, { workspaceMode: "work" })).status, 503)
+    assert.equal((await post("Создай игру и опубликуй её")).status, 503)
+    assert.equal((await post("Создай игру в ZIP")).status, 503)
+    assert.equal((await post("Создай игру", undefined, {}, { prefer: "respond-async" })).status, 401)
+    session = owner
+    assert.equal((await post("Создай игру", undefined, {}, { prefer: "respond-async" })).status, 503)
+    backgroundStorageMode = "write-unconfirmed"
+    assert.equal((await post("Создай игру")).status, 503)
+    assert.equal(storageWrites.length, before + 1)
+    assert.equal(modelCalls.length, afterGame)
+  } finally {
+    session = owner
+    backgroundStorageMode = "read-fails"
+    if (previousSecret === undefined) delete process.env.BACKGROUND_CHAT_SECRET
+    else process.env.BACKGROUND_CHAT_SECRET = previousSecret
+  }
 })

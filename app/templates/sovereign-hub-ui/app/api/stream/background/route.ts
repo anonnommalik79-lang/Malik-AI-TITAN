@@ -2,7 +2,7 @@ import { after } from "next/server"
 import { resolveRequestEntitlement } from "@/lib/server/request-entitlement"
 import { z } from "zod"
 import { POST as streamPOST } from "../route"
-import { canUseLocalLiveChat, canUseLocalWebsiteChat, canUseLocalInlineCodeChat } from "@/lib/server/live-chat-admission"
+import { canUseLocalLiveChat, canUseLocalWebsiteChat, canUseLocalInlineCodeChat, canUseLocalBrowserGameChat } from "@/lib/server/live-chat-admission"
 import { readChatBody } from "@/lib/server/request-safety"
 import { normalizeExecutionTrace, upsertExecutionStep, type ExecutionTrace } from "@/lib/ai/chat-execution"
 import { chatCompletionError, MAX_CHAT_RESULT_CHARS, ChatSseDecoder, ChatTextBuffer, parseChatSseFrame } from "@/lib/ai/chat-stream-contract"
@@ -171,8 +171,8 @@ export async function POST(request: Request) {
   catch (error) {
     if (error instanceof BackgroundStorageError && !asynchronous && !request.signal.aborted) {
       const body = await readChatBody(request).catch(() => null)
-      const inlineArtifact = Boolean(body && error.beforeClaim && entitlement.authenticated && (canUseLocalWebsiteChat(body) || canUseLocalInlineCodeChat(body))
-        && (request.headers.get("accept") || "").includes("text/event-stream"))
+      const inlineArtifact = Boolean(body && error.beforeClaim && (request.headers.get("accept") || "").includes("text/event-stream") &&
+        (canUseLocalBrowserGameChat(body) || (entitlement.authenticated && (canUseLocalWebsiteChat(body) || canUseLocalInlineCodeChat(body)))))
       if (inlineArtifact && !claimLocalWebsiteTurn(turnId)) return Response.json({ ok: false, error: "BACKGROUND_TURN_ALREADY_CLAIMED" }, { status: 409, headers: { "cache-control": "private, no-store" } })
       if (body && (canUseLocalLiveChat(body) || inlineArtifact)) {
         // Admission failed before streamPOST ran. Keep the original live
