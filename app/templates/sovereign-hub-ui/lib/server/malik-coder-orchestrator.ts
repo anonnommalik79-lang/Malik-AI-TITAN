@@ -129,7 +129,14 @@ export async function runMalikCoderOrchestrator(input: Input): Promise<Result> {
 
   const request = [`USER REQUEST:\n${prompt}`, plan ? `\nCHECKLIST:\n${clip(plan, 2500)}` : "", "\nImplement the request completely now. Return the final user-facing answer, not an outline. Do not shorten code to save tokens."].filter(Boolean).join("\n")
   const draft = await firstHealthy({ list: routes, prompt: request, system, history, temperature: input.temperature ?? (code ? 0.07 : 0.2), stages, signal: input.signal })
-  if (!draft?.content) throw new Error("MalikCoder 1.0 has no healthy route available")
+  if (!draft?.content) {
+    input.signal?.throwIfAborted()
+    const { runMuseEmber } = await import("./hidden-gemini-multimodal")
+    const rescue = await runMuseEmber({ prompt: request, systemPrompt: system, history, maxTokens: totalBudget, temperature: input.temperature ?? (code ? 0.07 : 0.2), signal: input.signal })
+    stages.push({ provider: rescue.provider, model: rescue.model, ok: true })
+    if (incomplete(rescue.content, prompt, code) || rescue.finishReason === "length") throw new Error("MalikCoder reserve returned incomplete output")
+    return { content: rescue.content, provider: "malik-orchestrator", model: "MalikCoder-1.0", latencyMs: Date.now() - started, usage: { stages } }
+  }
 
   let result = draft.content.trim()
   let more = incomplete(result, prompt, code)
