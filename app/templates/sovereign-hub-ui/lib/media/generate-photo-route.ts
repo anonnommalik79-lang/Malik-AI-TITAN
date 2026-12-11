@@ -181,11 +181,20 @@ export async function handleMalikPhotoGenerationRequest(request: Request) {
     }, { status: 403 })
   }
 
-  const credit = await checkImageCreditLimit({
-    userId: user.userId,
-    plan: user.plan,
-    size: imageSize,
-  })
+  let credit: Awaited<ReturnType<typeof checkImageCreditLimit>>
+  try {
+    credit = await checkImageCreditLimit({ userId: user.userId, plan: user.plan, size: imageSize })
+  } catch {
+    // Keep the quota gate closed if the balance cannot be verified. Do not
+    // send the request to an image provider or present it as an empty balance.
+    return Response.json({
+      ok: false,
+      status: "failed",
+      error: "USAGE_STORAGE_UNAVAILABLE",
+      publicError: "Не удалось проверить фото-кредиты. Изображение не создавалось, кредиты не списаны. Попробуйте позже.",
+      retryable: true,
+    }, { status: 503, headers: { "Cache-Control": "private, no-store", "Retry-After": "30" } })
+  }
   if (!credit.ok) {
     return Response.json({
       ok: false,

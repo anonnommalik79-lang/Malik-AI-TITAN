@@ -87,7 +87,7 @@ assert.doesNotMatch(imageResultSource, /prefillPrompt\(prompt\)/)
 assert.match(dashboardSource, /const forcedImageEdit = hasRequestImageAttachment && isExplicitImageEditRequest\(cleanContent, true\)/)
 // Oil-specific visual routes now precede the generic image-edit branch.
 // Guard the real invariant, not an outdated assignment order.
-assert.match(dashboardSource, /const requestedInlineMediaKind = codeVideo \? "video" : flashImage \? "image" : petroleumAnalytic \? null[^\n]* : forcedImageEdit\s*\n\s*\? "image"/)
+assert.match(dashboardSource, /const requestedInlineMediaKind = videoJob \? "video" : flashImage \? "image" : petroleumAnalytic \? null[^\n]* : forcedImageEdit\s*\n\s*\? "image"/)
 assert.match(dashboardSource, /const editingImage = flashSelected \? flashImage === "edit" : forcedImageEdit \|\|/)
 assert.match(dashboardSource, /promptLikelyEditsRecentImage/)
 assert.match(dashboardSource, /previousUpload/)
@@ -164,13 +164,17 @@ try {
   delete process.env.CLOUDFLARE_IMAGE_API_TOKEN
   assert.equal((await router.routeImageGeneration(request)).ok, false)
 
-  let generated = 0, charged = 0
+  let generated = 0, charged = 0, quotaOffline = false, reads = 0
   const handler = load('lib/media/generate-photo-route.ts', {
     './asset-store': { mediaAssetExtension: () => 'png' },
     './image-display-preview': { createMalikImageDisplayPreview: async () => null },
     './image-postprocess': { postProcessGeneratedImage: async ({ imageUrl }) => ({ imageUrl }) },
     './image-router': { routeImageGeneration: async (value) => { generated++; assert.ok(value.editSource); assert.equal(value.prompt, request.prompt); return { ok: true, provider: 'cloudflare', modelId: 'flux-klein-4b', imageUrl: 'data:image/png;base64,' + original.toString('base64') } } },
-    './limits': { normalizeImageCreditSize: () => '1K', checkImageCreditLimit: async () => ({ ok: true, remaining: 10, daily: 10, cost: 1 }), recordImageCreditUsage: async () => { charged++; return { remaining: 9 } } },
+    './limits': { normalizeImageCreditSize: () => '1K', checkImageCreditLimit: async () => {
+      reads++
+      if (quotaOffline) throw Object.assign(new Error('fake-private-database-detail'), { code: '53000' })
+      return { ok: true, remaining: 10, daily: 10, cost: 1 }
+    }, recordImageCreditUsage: async () => { charged++; return { remaining: 9 } } },
     './providers/agnes-image': { agnesImageConfigured: () => true, generateWithAgnesImage: forbidden },
     './request': { resolveMediaUser: async () => ({ userId: 'test', plan: 'free' }) },
   })
@@ -179,11 +183,26 @@ try {
   assert.equal(missing.status, 400)
   assert.equal(generated, 0)
   assert.equal(charged, 0)
+  quotaOffline = true
+  for (const body of [{ prompt: 'Нарисуй кота' }, { prompt: request.prompt, attachments: input.attachments }]) {
+    const offline = await post(body)
+    assert.equal(offline.status, 503)
+    assert.equal(offline.headers.get('Retry-After'), '30')
+    assert.match(offline.headers.get('Cache-Control'), /no-store/)
+    const detail = await offline.text()
+    assert.equal(JSON.parse(detail).error, 'USAGE_STORAGE_UNAVAILABLE')
+    assert.doesNotMatch(detail, /fake-private-database-detail/)
+  }
+  assert.equal(reads, 2)
+  assert.equal(generated, 0, 'no provider call while credits cannot be verified')
+  assert.equal(charged, 0, 'no credit charge on a rejected request')
+  quotaOffline = false
   const response = await post({ prompt: request.prompt, attachments: input.attachments })
   assert.equal(response.status, 200)
   const payload = await response.json()
   assert.equal(payload.operation, 'edit')
   assert.equal(payload.originalPrompt, request.prompt)
   assert.equal(charged, 1)
+  console.log('PASS: quota outage returns 503 without rendering or charging; a fresh request succeeds after recovery.')
   console.log('PASS: edit intent, upload validation, original pixels in multipart, aspect ratio, exact lettering, no text-only fallback, API result and usage.')
 } finally { globalThis.fetch = savedFetch }

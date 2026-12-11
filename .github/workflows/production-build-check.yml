@@ -126,6 +126,10 @@ jobs:
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: npm run test:work-delivery && npm run test:work-runtime && npm run test:work-github-snapshot
 
+      - name: Refresh system package indexes for Skia
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: sudo apt-get update
+
       - name: Production build
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: npm run clean && npm run build
