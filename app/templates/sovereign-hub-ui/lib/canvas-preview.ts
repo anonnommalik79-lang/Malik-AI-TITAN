@@ -73,29 +73,44 @@ export function buildCanvasSrcDoc(rawInput: string) {
 
 type PreviewFile = { name: string; content: string }
 
-function localPreviewPath(value: string) {
-  const path = String(value || "").split(/[?#]/, 1)[0].replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\//, "")
-  if (!path || /^(?:https?:|data:|blob:|\/\/)/i.test(value) || path.split("/").includes("..")) return ""
-  return path.toLowerCase()
+function localPreviewPath(value: string, directory = "") {
+  const path = String(value || "").trim().split(/[?#]/, 1)[0].replace(/\\/g, "/")
+  if (!path || /^(?:[a-z][\w+.-]*:|\/\/)/i.test(path)) return ""
+  const parts = directory && !path.startsWith("/") ? directory.split("/") : []
+  for (const part of path.split("/")) {
+    if (!part || part === ".") continue
+    if (part === "..") {
+      if (!parts.length) return ""
+      parts.pop()
+    } else parts.push(part)
+  }
+  return parts.join("/").toLowerCase()
 }
 
 /** Preview the model's actual HTML/CSS/JS files together, without uploading code. */
 export function buildCanvasProjectSrcDoc(files: PreviewFile[], htmlFilename: string) {
-  const htmlFile = files.find((file) => localPreviewPath(file.name) === localPreviewPath(htmlFilename))
-  if (!htmlFile) return ""
-  const byPath = new Map(files.map((file) => [localPreviewPath(file.name), file.content]))
+  const page = localPreviewPath(htmlFilename)
+  if (!page) return ""
+  const byPath = new Map<string, string>()
+  for (const file of files) {
+    const path = localPreviewPath(file.name)
+    if (path) byPath.set(path, file.content)
+  }
+  const html = byPath.get(page)
+  if (html === undefined) return ""
+  const directory = page.split("/").slice(0, -1).join("/")
   const used = new Set<string>()
-  let doc = buildCanvasSrcDoc(htmlFile.content)
+  let doc = buildCanvasSrcDoc(html)
   const assetPath = (reference: string) => {
-    const path = localPreviewPath(reference)
-    if (!path || byPath.has(path)) return path
-    const directory = localPreviewPath(htmlFilename).split("/").slice(0, -1).join("/")
-    const relative = directory ? `${directory}/${path}` : path
-    return byPath.has(relative) ? relative : path
+    // Resolve against the HTML file first. A root-level script with the
+    // same basename must not replace a nested page's own implementation.
+    const relative = localPreviewPath(reference, directory)
+    if (!relative || byPath.has(relative)) return relative
+    return localPreviewPath(reference)
   }
 
   doc = doc.replace(/<link\b[^>]*>/gi, (tag) => {
-    const href = /\bhref\s*=\s*(["'])(.*?)\1/i.exec(tag)?.[2] || ""
+    const href = /\shref\s*=\s*(["'])(.*?)\1/i.exec(tag)?.[2] || ""
     const path = assetPath(href)
     const content = path.endsWith(".css") ? byPath.get(path) : undefined
     if (content === undefined) return tag
@@ -103,26 +118,43 @@ export function buildCanvasProjectSrcDoc(files: PreviewFile[], htmlFilename: str
     return `<style>${content.replace(/<\/style/gi, "<\\/style")}</style>`
   })
   doc = doc.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, (tag) => {
-    const src = /\bsrc\s*=\s*(["'])(.*?)\1/i.exec(tag)?.[2] || ""
+    const opening = tag.slice(0, tag.indexOf(">") + 1)
+    const src = /\ssrc\s*=\s*(["'])(.*?)\1/i.exec(opening)?.[2] || ""
     const path = assetPath(src)
     const content = /\.(?:js|mjs)$/.test(path) ? byPath.get(path) : undefined
     if (content === undefined) return tag
     used.add(path)
-    return `<script>${content.replace(/<\/script/gi, "<\\/script")}</script>`
+    const module = /\stype\s*=\s*["']module["']/i.test(opening) || path.endsWith(".mjs")
+    return `<script${module ? ' type="module"' : ""}>${content.replace(/<\/script/gi, "<\\/script")}</script>`
   })
 
   // Models sometimes return HTML, CSS and JS as separate fenced files but
   // forget their link/script tags. Wire only the unambiguous single-file case.
-  const css = files.filter((file) => /\.css$/i.test(file.name) && !used.has(localPreviewPath(file.name)))
-  if (css.length === 1) doc = doc.replace(/<\/head>/i, `<style>${css[0].content.replace(/<\/style/gi, "<\\/style")}</style></head>`)
-  const js = files.filter((file) => /\.(?:js|mjs)$/i.test(file.name) && !used.has(localPreviewPath(file.name)))
-  if (js.length === 1 && !/^\s*(?:import|export)\b/m.test(js[0].content)) {
-    doc = doc.replace(/<\/body>/i, `<script>${js[0].content.replace(/<\/script/gi, "<\\/script")}</script></body>`)
+  const siblings = [...byPath.keys()].filter(path => path.split("/").slice(0, -1).join("/") === directory)
+  const css = siblings.filter(path => path.endsWith(".css"))
+  if (css.length === 1 && ![...used].some(path => path.endsWith(".css"))) {
+    const source = byPath.get(css[0])!.replace(/<\/style/gi, "<\\/style")
+    doc = doc.replace(/<\/head>/i, () => `<style>${source}</style></head>`)
+  }
+  const js = siblings.filter(path => /\.m?js$/.test(path))
+  if (js.length === 1 && ![...used].some(path => /\.m?js$/.test(path))) {
+    const source = byPath.get(js[0])!
+    if (!/^\s*(?:import|export)\b/m.test(source)) {
+      doc = doc.replace(/<\/body>/i, () => `<script>${source.replace(/<\/script/gi, "<\\/script")}</script></body>`)
+    }
   }
   return doc
 }
 
-export function createCanvasBlobUrl(srcDoc: string) {
+/** Only for an existing sandboxed iframe, never for top-level navigation. */
+export function createCanvasFrameUrl(srcDoc: string) {
   const blob = new Blob([srcDoc], { type: "text/html;charset=utf-8" })
   return URL.createObjectURL(blob)
+}
+
+/** A blob inherits its creator's origin. Keep generated code inside the
+ * same opaque-origin sandbox even when the user opens a separate tab. */
+export function createCanvasBlobUrl(srcDoc: string) {
+  const escaped = srcDoc.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+  return createCanvasFrameUrl(`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Malik Preview</title><style>body{margin:0;background:#000}iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style></head><body><iframe title="Malik Preview" referrerpolicy="no-referrer" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock" srcdoc="${escaped}"></iframe></body></html>`)
 }

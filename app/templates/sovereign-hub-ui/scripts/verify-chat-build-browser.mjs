@@ -35,7 +35,10 @@ const site = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta n
 <style>*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#0d0d10;color:#f3efe6}header{display:flex;justify-content:space-between;padding:22px 5vw}section{min-height:80vh;padding:12vh 5vw}h1{font-size:clamp(48px,9vw,140px);line-height:.9;margin:0;letter-spacing:-.04em}.hero{background:radial-gradient(circle at 70% 30%,#c9562f,#0d0d10 60%)}.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}.card{aspect-ratio:3/4;border-radius:18px;background:linear-gradient(160deg,#2b2b33,#15151a)}@media(max-width:700px){.grid{grid-template-columns:1fr}}</style></head>
 <body><header><b>ANATOMIA</b><nav>Работы · Студия · Контакты</nav></header><section class="hero"><h1>Тело<br>в движении</h1><p>Студия пластики и танца.</p></section><section><div class="grid"><div class="card"></div><div class="card"></div><div class="card"></div></div></section><section><h2>Контакты</h2></section><script>document.querySelector("p").textContent += " Сайт запущен."</script></body></html>`
 const siteAnswer = `Готово — сайт студии.\n\n\`\`\`html filename=index.html\n${site}\n\`\`\`\n\nЧто дальше: могу добавить страницу расписания.`
-const gameAnswer = `Игра готова.\n\n\`\`\`html filename=index.html\n${game.html}\n\`\`\`\n\n**Проверка:** синтаксис пройден.`
+// Sandbox srcdoc requests can bypass Chromium's page.route interception.
+// Use the same offline font fallback as the game engine browser checks.
+const offlineGame = game.html.replace(/<link[^>]+href="https:\/\/fonts\.[^"]+"[^>]*>/g, "")
+const gameAnswer = `Игра готова.\n\n\`\`\`html filename=index.html\n${offlineGame}\n\`\`\`\n\n**Проверка:** синтаксис пройден.`
 
 const bootstrap = `${reactQaRuntime(modules)}
 const B=require(${JSON.stringify(build)}),P=require(${JSON.stringify(panel)}),L=require(${JSON.stringify(lib)});
@@ -63,11 +66,14 @@ await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
 const status = (id, title, at) => ({ id, title, kind: "status", state: "completed", startedAt: at, endedAt: at })
 const out = process.env.MALIK_QA_OUTPUT || ""
 let failures = 0
-const browser = await playwright.chromium.launch({ headless: true, ...(process.env.MALIK_QA_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MALIK_QA_CHROMIUM_EXECUTABLE } : {}) })
+const browser = await playwright.chromium.launch({ headless: true, args: ["--disable-gpu"], ...(process.env.MALIK_QA_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MALIK_QA_CHROMIUM_EXECUTABLE } : {}) })
 async function check(name, width, run) {
   const page = await browser.newPage({ viewport: { width, height: 860 } })
   const errors = []
-  page.on("pageerror", (error) => errors.push(error.message))
+  page.on("pageerror", (error) => {
+    errors.push(error.message)
+    console.error("QA page error:", error.stack?.slice(0, 600))
+  })
   // Preserve the site's network-free fixture. The game can use a fallback
   // font, so a reachability failure on the external font CDN is not a UI test.
   await page.route("https://fonts.googleapis.com/css2?**", route => route.fulfill({ contentType: "text/css", body: "/* offline fixture uses the fallback font */" }))
@@ -82,7 +88,8 @@ async function check(name, width, run) {
     console.log(`  ok  ${name}`)
   } catch (error) {
     failures++
-    console.log(`  FAIL ${name}\n       ${String(error && error.message || error).split("\n").slice(0, 8).join("\n       ")}`)
+    console.log(`  FAIL ${name}\n       ${String(error && error.message || error).split("\n").slice(0, 18).join("\n       ")}`)
+    if (errors.length) console.error(errors.slice(0, 4))
   } finally {
     await page.close()
   }
@@ -140,6 +147,18 @@ await check("the finished site: steps, result card and the Live Preview beside t
   await frame.locator("text=Сайт запущен.").waitFor({ timeout: 5000 })
   assert.equal(await page.locator(".malik-build-preview__zoom-value").innerText(), "50%", "a desktop page is laid out wide and scaled to the panel")
   await shot("2-site-done")
+  const [tab] = await Promise.all([
+    page.context().waitForEvent("page"),
+    page.getByRole("button", { name: "Открыть в новой вкладке" }).click(),
+  ])
+  try {
+    const wrapper = tab.locator("iframe[title='Malik Preview']")
+    await wrapper.waitFor()
+    const flags = (await wrapper.getAttribute("sandbox")).split(/\s+/)
+    assert.ok(flags.includes("allow-scripts") && !flags.includes("allow-same-origin"))
+    const text = await tab.frameLocator("iframe").locator("p").first().innerText()
+    assert.match(text, /Сайт запущен/)
+  } finally { await tab.close() }
   await page.click(".malik-build-preview__devices button[aria-label=Телефон]")
   await page.waitForTimeout(250)
   assert.equal(await page.locator(".malik-build-preview__size").innerText(), "390 × 844")
@@ -188,6 +207,7 @@ await check("a game: static thumbnail, the game runs only in the panel", 1440, a
   await page.keyboard.type("still typing")
   assert.equal(await page.locator("#qa-composer").inputValue(), "still typing", "passive preview keeps the chat composer focused")
   await shot("4-game-done")
+  assert.equal(await page.locator(".malik-build-preview__zoom-value").innerText(), "100%")
   await play.click()
   await play.waitFor({ state: "hidden" })
   assert.equal(await frame.locator("canvas").first().evaluate(canvas => document.activeElement === canvas), true, "explicit Play focuses the keyboard controls")

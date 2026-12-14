@@ -41,7 +41,10 @@ const DESKTOP_WIDTH = 1280
 const ZOOMS = [25, 33, 50, 67, 75, 90, 100, 110, 125, 150]
 const useIsoLayoutEffect = typeof window === "undefined" ? useEffect : useLayoutEffect
 
-function fitZoom(device: Device, stage: { width: number; height: number }) {
+function fitZoom(device: Device, stage: { width: number; height: number }, kind: ChatBuildKind) {
+  // Games already fit their canvas to the available viewport. Scaling the
+  // whole frame a second time shrinks controls and misaligns hit testing.
+  if (device === "desktop" && kind === "game") return 100
   if (!stage.width || !stage.height) return 100
   const fit = device === "desktop"
     ? stage.width / DESKTOP_WIDTH
@@ -86,8 +89,8 @@ function PreviewWindow({ preview, variant }: { preview: BuildPreview; variant: "
   useEffect(() => {
     if (!stage.width || fitted.current === device) return
     fitted.current = device
-    setZoom(fitZoom(device, stage))
-  }, [device, stage])
+    setZoom(fitZoom(device, stage, preview.kind))
+  }, [device, stage, preview.kind])
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => { if (event.key === "Escape" && (variant === "overlay" || !window.matchMedia("(min-width: 1024px)").matches)) closeBuildPreview() }
@@ -148,7 +151,7 @@ function PreviewWindow({ preview, variant }: { preview: BuildPreview; variant: "
       <span className="malik-build-preview__size">{size.width} × {size.height}</span>
       <div className="malik-build-preview__zoom" role="group" aria-label="Масштаб">
         <button type="button" onClick={() => step(-1)} disabled={zoom <= ZOOMS[0]} aria-label="Уменьшить"><Minus aria-hidden="true" /></button>
-        <button type="button" className="malik-build-preview__zoom-value" onClick={() => setZoom(fitZoom(device, stage))} title="Вписать в окно">{zoom}%</button>
+        <button type="button" className="malik-build-preview__zoom-value" onClick={() => setZoom(fitZoom(device, stage, preview.kind))} title="Вписать в окно">{zoom}%</button>
         <button type="button" onClick={() => step(1)} disabled={zoom >= ZOOMS[ZOOMS.length - 1]} aria-label="Увеличить"><Plus aria-hidden="true" /></button>
       </div>
     </div>

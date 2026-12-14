@@ -56,4 +56,21 @@ assert.match(nestedPreview, /body \{ color: white; \}/)
 assert.match(nestedPreview, /window\.previewReady = true/)
 assert.match(markdown, /buildCanvasProjectSrcDoc\(previewFiles, filename\)/)
 
+const project = [
+  { name: "site/pages/app.js", content: "window.localPage = true" },
+  { name: "app.js", content: "window.otherPage = true" },
+  { name: "site/style.css", content: "main {color:cyan}" },
+  { name: "site/pages/home.html", content: '<html><head><link href="../style.css?v=1"></head><body><script type="module" src="./app.js"></script></body></html>' },
+]
+const page = buildCanvasProjectSrcDoc(project, "site/pages/home.html")
+assert.match(page, /<script type="module">window.localPage = true<\/script>/)
+assert.match(page, /main \{color:cyan\}/)
+assert.doesNotMatch(page, /otherPage/)
+assert.equal(buildCanvasProjectSrcDoc(project, "../home.html"), "")
+const literal = 'const replace = "$& $\' $$"'
+assert.ok(buildCanvasProjectSrcDoc([
+  { name: "index.html", content: "<html><head></head><body></body></html>" },
+  { name: "main.js", content: literal },
+], "index.html").includes(literal))
+
 console.log("Chat-native artifact skills and downloads: PASS")

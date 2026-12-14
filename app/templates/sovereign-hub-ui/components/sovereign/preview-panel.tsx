@@ -1,7 +1,7 @@
 "use client"
 
 import { memo, useDeferredValue, useEffect, useMemo, useRef, useState } from "react"
-import { buildCanvasSrcDoc, createCanvasBlobUrl, stripCodeFence, CANVAS_DEFAULT_PREVIEW_HTML } from "@/lib/canvas-preview"
+import { buildCanvasSrcDoc, createCanvasBlobUrl, createCanvasFrameUrl, stripCodeFence, CANVAS_DEFAULT_PREVIEW_HTML } from "@/lib/canvas-preview"
 import { withSandboxStorage } from "@/lib/work/code/sandbox-shim"
 import type { ReactNode } from "react"
 import {
@@ -118,7 +118,7 @@ function PreviewPanelInner({
     if (busy && !deferredCode) return
     // Generated code runs without Malik AI's origin (no cookies, storage or
     // parent access); it gets in-memory storage instead.
-    const url = createCanvasBlobUrl(withSandboxStorage(srcDoc))
+    const url = createCanvasFrameUrl(withSandboxStorage(srcDoc))
     setIframeSrc(url)
     return () => URL.revokeObjectURL(url)
   }, [srcDoc, iframeKey, busy, deferredCode])
@@ -151,10 +151,9 @@ function PreviewPanelInner({
   }
 
   const openNew = () => {
-    const win = window.open()
-    if (!win) return
-    win.document.write(srcDoc)
-    win.document.close()
+    const url = createCanvasBlobUrl(withSandboxStorage(srcDoc))
+    window.open(url, "_blank", "noopener,noreferrer")
+    window.setTimeout(() => URL.revokeObjectURL(url), 60_000)
   }
 
   const deviceWidths = {
