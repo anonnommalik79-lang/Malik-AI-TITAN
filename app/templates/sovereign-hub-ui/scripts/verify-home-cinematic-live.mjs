@@ -11,6 +11,7 @@ const base = process.env.MALIK_QA_BASE_URL || "http://127.0.0.1:3000"
 const output = process.env.MALIK_TEST_SCREENSHOT_DIR
 const browser = await browserType.launch({
   headless: true,
+  ...(browserType === playwright.chromium ? { args: ["--disable-gpu"] } : {}),
   ...(process.env.MALIK_QA_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MALIK_QA_CHROMIUM_EXECUTABLE } : {}),
 })
 if (output) await mkdir(output, { recursive: true })
@@ -46,6 +47,20 @@ try {
       if (!mobile) {
         assert.equal(await hero.isVisible(), false, "the mobile hero must stay hidden on desktop")
         assert.ok(await page.locator("[data-titan-desktop-hero]").isVisible())
+        const forge = page.locator('.titan-home-card[data-art="forge"]')
+        const dialog = page.getByRole("dialog", { name: "FORGE IDE" })
+        await editor.fill("Review my current file")
+        await forge.click()
+        await dialog.waitFor()
+        await page.keyboard.press("Escape")
+        await dialog.waitFor({ state: "hidden" })
+        await forge.click()
+        await dialog.getByRole("button", { name: "Открыть режим кода" }).click()
+        await dialog.waitFor({ state: "hidden" })
+        await page.waitForFunction(() => document.activeElement?.tagName === "TEXTAREA")
+        assert.equal(await editor.inputValue(), "Review my current file")
+        assert.match(await editor.getAttribute("placeholder"), /вставьте код/)
+        assert.deepEqual(unexpectedPosts, [])
         console.log(`PASS ${width}x${height}: desktop home`)
         continue
       }
@@ -97,6 +112,8 @@ try {
         assert.ok(Math.abs((await composer.boundingBox()).y - bounds.composer.y) < 1, "a preset must not move the composer")
       }
       await editor.fill("Пользователь может изменить готовый промпт")
+      await hero.getByRole("button", { name: /FORGE IDE/ }).tap()
+      assert.match(await editor.getAttribute("placeholder"), /вставьте код/)
       assert.equal(await editor.inputValue(), "Пользователь может изменить готовый промпт")
 
 

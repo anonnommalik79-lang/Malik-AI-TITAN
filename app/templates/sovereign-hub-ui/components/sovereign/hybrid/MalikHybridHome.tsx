@@ -909,11 +909,12 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
   } | null>(null)
   const [imageCreatorOpen, setImageCreatorOpen] = useState(false)
   const [forgeNoticeOpen, setForgeNoticeOpen] = useState(false)
-  useEffect(() => {
-    if (!forgeNoticeOpen) return
-    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setForgeNoticeOpen(false) }
-    document.addEventListener("keydown", onKey)
-    return () => document.removeEventListener("keydown", onKey)
+  const forgeDialog = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    const dialog = forgeDialog.current
+    if (!forgeNoticeOpen || !dialog) return
+    dialog.showModal()
+    return () => dialog.close()
   }, [forgeNoticeOpen])
   /** GitHub or Gmail: the next messages go to that connection until the chip is removed. */
   const [connector, setConnector] = useState<ConnectorId | null>(null)
@@ -1109,7 +1110,17 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
   }
 
   const fillMobileHomePrompt = (value: string, button: HTMLButtonElement) => {
-    setPrompt(value)
+    const preset = !prompt.trim() || MOBILE_HOME_ACTIONS.some(action => action.prompt === prompt)
+    const coding = value === MOBILE_HOME_ACTIONS.find(action => action.title === "FORGE IDE")?.prompt
+    if (preset) {
+      setPrompt(value)
+      setCodeOn(coding)
+    } else if (coding) {
+      setCodeOn(true)
+      setComposerNotice("Включён режим кода. Ваш текст сохранён.")
+    } else {
+      setComposerNotice("Чтобы вставить пример, сначала очистите поле ввода.")
+    }
     // iOS opens the keyboard when focus is set during the tap; the page stays still.
     const field = button.closest(".thome-welcome")?.querySelector<HTMLTextAreaElement>(".thome-composer textarea")
     if (field) focusWithoutPan(field, { rise: false })
@@ -1241,12 +1252,14 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
  #malik-root [data-malik-titan-home] .titan-home-card[data-art] .titan-card-art {display:none;}
  #malik-root [data-malik-titan-home] .titan-home-card[data-art] small {max-width:58%;}
  #malik-root [data-malik-titan-home] .titan-card-pro {position:absolute;z-index:2;top:14px;right:14px;padding:3px 9px;border:1px solid #fff;border-radius:999px;background:#000000b0;color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.08em;}
- #malik-root [data-malik-titan-home] .titan-forge-backdrop {position:fixed;inset:0;z-index:90;display:grid;place-items:center;padding:24px;background:rgba(0,0,0,.66);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
+ #malik-root [data-malik-titan-home] .titan-forge-backdrop[open] {position:fixed;inset:0;margin:0;width:100%;max-width:none;height:100dvh;max-height:none;border:0;display:grid;place-items:center;padding:max(12px,env(safe-area-inset-top)) max(12px,env(safe-area-inset-right)) max(12px,env(safe-area-inset-bottom)) max(12px,env(safe-area-inset-left));background:transparent;overscroll-behavior:contain;}
+ #malik-root [data-malik-titan-home] .titan-forge-backdrop::backdrop {background:rgba(0,0,0,.66);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);}
  #malik-root [data-malik-titan-home] .titan-forge-dialog {width:min(440px,100%);padding:26px 26px 22px;border:1.5px solid rgba(255,255,255,.88);border-radius:22px;background:linear-gradient(180deg,#17181b,#060607);color:#fff;text-align:left;box-shadow:0 0 30px rgba(220,232,255,.18),0 24px 60px rgba(0,0,0,.7);}
  #malik-root [data-malik-titan-home] .titan-forge-badge {display:inline-block;padding:4px 10px;border:1px solid #fff;border-radius:999px;font-size:11px;font-weight:700;letter-spacing:.08em;}
  #malik-root [data-malik-titan-home] .titan-forge-dialog h3 {margin:14px 0 8px;font-size:26px;font-weight:700;letter-spacing:-.02em;}
  #malik-root [data-malik-titan-home] .titan-forge-dialog p {margin:0;color:#d4d4d8;font-size:14.5px;line-height:1.55;}
- #malik-root [data-malik-titan-home] .titan-forge-actions {display:flex;gap:10px;justify-content:flex-end;margin-top:22px;}
+ #malik-root [data-malik-titan-home] .titan-forge-actions {display:flex;flex-wrap:wrap;gap:10px;justify-content:flex-end;margin-top:22px;}
+ @media (max-width:480px){#malik-root [data-malik-titan-home] .titan-forge-actions button {width:100%;min-height:44px;}}
  #malik-root [data-malik-titan-home] .titan-forge-actions button {height:40px;padding:0 16px;border:1.5px solid rgba(255,255,255,.88);border-radius:12px;background:transparent;color:#fff;font-size:14px;font-weight:600;cursor:pointer;}
  #malik-root [data-malik-titan-home] .titan-forge-actions button.is-primary {background:#fff;color:#050505;}
  #malik-root [data-malik-titan-home] .titan-forge-actions button:focus-visible {outline:2px solid #fff;outline-offset:3px;}
@@ -1395,7 +1408,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
 
             <div className="titan-home-cards" aria-label="Возможности Malik AI">
               {[
-                { title: "MalikLLM", detail: "Флагманская модель для сложных задач, кода и исследований", art: "max", Icon: Layers3, action: () => { props.onModelChange?.(MALIK_MAX_MODEL.id); focusVisiblePrompt() }, enabled: Boolean(props.onModelChange) },
+                { title: "MalikLLM", detail: "Подбирает модели для сложных задач, кода и исследований", art: "max", Icon: Layers3, action: () => { props.onModelChange?.(MALIK_MAX_MODEL.id); focusVisiblePrompt() }, enabled: Boolean(props.onModelChange) },
                 { title: "Агенты Malik AI", detail: "Автономные ИИ-агенты для ваших целей и рабочих процессов", art: "agents", Icon: Brain, action: () => props.onOpenCommandCenter?.(), enabled: Boolean(props.onOpenCommandCenter) },
                 { title: "Malik Motion", detail: "Создание кинематографических видео по описанию и коду", art: "video", Icon: Film, action: () => props.onOpenVideo?.(), enabled: Boolean(props.onOpenVideo) },
                 { title: "FORGE IDE", detail: "ИИ-среда разработки: код, проекты, развёртывание и AI-ассистент", art: "forge", Icon: Code2, action: () => setForgeNoticeOpen(true), enabled: true, pro: true },
@@ -1405,17 +1418,23 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
                 <strong>{title}</strong><small>{detail}</small><span className="titan-card-arrow" aria-hidden="true"><ArrowRight size={16}/></span>
               </button>)}
             </div>
-            {forgeNoticeOpen ? <div className="titan-forge-backdrop" role="presentation" onClick={() => setForgeNoticeOpen(false)}>
-              <div className="titan-forge-dialog" role="dialog" aria-modal="true" aria-labelledby="titan-forge-title" onClick={(event) => event.stopPropagation()}>
+            {forgeNoticeOpen ? <dialog ref={forgeDialog} className="titan-forge-backdrop" aria-labelledby="titan-forge-title" aria-describedby="titan-forge-description" onCancel={() => setForgeNoticeOpen(false)} onClick={event => { if (event.target === event.currentTarget) setForgeNoticeOpen(false) }}>
+              <div className="titan-forge-dialog">
                 <span className="titan-forge-badge">PRO · скоро</span>
                 <h3 id="titan-forge-title">FORGE IDE</h3>
-                <p>ИИ-среда разработки: код, проекты, развёртывание и AI-ассистент в одном окне. Она готовится к запуску и будет доступна в MalikAI Plus.</p>
+                <p id="titan-forge-description">FORGE IDE готовится к запуску в MalikAI Plus. Уже сейчас в режиме кода можно прикрепить файлы, попросить разбор проекта или создать страницу с предпросмотром.</p>
                 <div className="titan-forge-actions">
-                  {props.onOpenBilling ? <button type="button" className="is-primary" onClick={() => { setForgeNoticeOpen(false); props.onOpenBilling?.() }}>Открыть MalikAI Plus</button> : null}
-                  <button type="button" autoFocus onClick={() => setForgeNoticeOpen(false)}>Понятно</button>
+                  <button type="button" className="is-primary" onClick={() => {
+                    setForgeNoticeOpen(false)
+                    setCodeOn(true)
+                    prefetchChatShell()
+                    focusVisiblePrompt()
+                  }}>Открыть режим кода</button>
+                  {props.onOpenBilling ? <button type="button" onClick={() => { setForgeNoticeOpen(false); props.onOpenBilling?.() }}>Открыть MalikAI Plus</button> : null}
+                  <button type="button" onClick={() => setForgeNoticeOpen(false)}>Закрыть</button>
                 </div>
               </div>
-            </div> : null}
+            </dialog> : null}
             <div
               className="mx-auto mt-5 grid w-full max-w-[920px] grid-cols-2 gap-2 sm:grid-cols-4"
               aria-label="Бесплатные плагины источников"
