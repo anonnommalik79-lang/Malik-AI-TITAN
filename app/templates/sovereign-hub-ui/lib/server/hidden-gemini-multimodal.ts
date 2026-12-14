@@ -253,6 +253,7 @@ export async function runMuseEmber(input: {
       }),
     })
     if (!response.ok) {
+      void response.body?.cancel().catch(() => {})
       const retry = Number(response.headers.get("retry-after"))
       if (response.status === 429) museCooldownUntil = Date.now() + Math.min(3_600_000, Math.max(300_000, Number.isFinite(retry) ? retry * 1000 : 0))
       else if ([401,402,403,404].includes(response.status)) museCooldownUntil = Date.now() + 3_600_000
@@ -279,13 +280,14 @@ export async function runHiddenGeminiMultimodal(input: {
   attachments?: HiddenMultimodalAttachment[]
   signal?: AbortSignal
 }) {
+  input.signal?.throwIfAborted()
   if (museEnabled() && hasHiddenGeminiMedia(input.attachments)) {
     try {
       const result = await runMuseEmber(input)
       return { ...result, provider: "malik-multimodal", model: "malik-vision-hidden" }
-    } catch (error) {
+    } catch {
       input.signal?.throwIfAborted()
-      console.warn("[MALIK_MULTIMODAL] Muse unavailable; using Gemini reserve", error instanceof Error ? error.message : "unknown")
+      console.warn("[MALIK_MULTIMODAL] Muse unavailable; using Gemini reserve")
     }
   }
   const key =
@@ -342,8 +344,9 @@ export async function runHiddenGeminiMultimodal(input: {
         providerModel: model,
         usage: result.usage,
       }
-    } catch (interactionError) {
-      console.warn("[MALIK_MULTIMODAL] Gemini Interactions failed", model, interactionError instanceof Error ? interactionError.message : String(interactionError))
+    } catch {
+      input.signal?.throwIfAborted()
+      console.warn("[MALIK_MULTIMODAL] Gemini Interactions failed", model)
       try {
         const result = await callGeminiGenerateContent({
           key,
@@ -360,8 +363,9 @@ export async function runHiddenGeminiMultimodal(input: {
           usage: result.usage,
         }
       } catch (generateContentError) {
+        input.signal?.throwIfAborted()
         lastError = generateContentError
-        console.warn("[MALIK_MULTIMODAL] Gemini generateContent fallback failed", model, generateContentError instanceof Error ? generateContentError.message : String(generateContentError))
+        console.warn("[MALIK_MULTIMODAL] Gemini generateContent fallback failed", model)
       }
     }
   }

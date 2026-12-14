@@ -518,6 +518,7 @@ async function readStream(response: Response, onToken?: (chunk: string) => void,
       ? googleCandidate.content.parts.filter((part: any) => part && part.thought !== true && typeof part.text === "string").map((part: any) => part.text).join("")
       : ""
     const piece = openAiPiece || googlePiece
+    if (finishReason && piece) throw new Error("Text after provider finish")
     if (piece) {
       const next = providerTextDelta(providerText, piece, choice?.delta?.content == null && choice?.message?.content != null ? "snapshot" : "delta")
       providerText = next.content
@@ -551,7 +552,29 @@ async function readStream(response: Response, onToken?: (chunk: string) => void,
 }
 
 export async function upstreamError(response: Response) {
-  const text = await response.text().catch(() => "")
+  // A proxy can return a large HTML page or never close an error response.
+  // Inspect a bounded prefix for classification, then release the connection.
+  const reader = response.body?.getReader()
+  if (!reader) return `HTTP ${response.status}`
+  const decoder = new TextDecoder()
+  let text = ""
+  let remaining = 8192
+  const timer = setTimeout(() => { void reader.cancel().catch(() => {}) }, 1500)
+  try {
+    while (remaining > 0) {
+      const { value, done } = await reader.read()
+      if (done) break
+      text += decoder.decode(value.subarray(0, remaining), { stream: true })
+      remaining -= value.byteLength
+    }
+    text += decoder.decode()
+  } catch {
+    return `HTTP ${response.status}`
+  } finally {
+    clearTimeout(timer)
+    void reader.cancel().catch(() => {})
+    reader.releaseLock()
+  }
   if (!text) return `HTTP ${response.status}`
   try {
     const payload = JSON.parse(text)
@@ -638,10 +661,11 @@ export function retryAfterMs(response: Response, detail: string) {
     const date = Date.parse(raw)
     if (Number.isFinite(date)) return Math.max(0, date - Date.now())
   }
-  const secondsMatch = detail.match(/try again in\s+([\d.]+)s\b/i)
-  if (secondsMatch) return Math.ceil(Number(secondsMatch[1]) * 1000)
-  const millisMatch = detail.match(/try again in\s+([\d.]+)ms\b/i)
-  if (millisMatch) return Math.ceil(Number(millisMatch[1]))
+  const match = detail.match(/try again in\s+(\d+(?:\.\d+)?)(ms|s)\b/i)
+  if (match) {
+    const ms = Number(match[1]) * (match[2].toLowerCase() === "ms" ? 1 : 1000)
+    if (Number.isFinite(ms)) return Math.ceil(ms)
+  }
   return 15_000
 }
 
@@ -784,8 +808,17 @@ async function runFallback(input: {
   return null
 }
 
-function sleep(ms: number) {
-  return new Promise((resolve) => setTimeout(resolve, ms))
+function retryPause(attempt: number, baseMs: number, signal?: AbortSignal) {
+  signal?.throwIfAborted()
+  const ms = Math.min(5000, baseMs * 2 ** (attempt - 1)) * (0.8 + Math.random() * 0.4)
+  return new Promise<void>((resolve, reject) => {
+    const cancel = () => { clearTimeout(timer); reject(signal?.reason) }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", cancel)
+      resolve()
+    }, ms)
+    signal?.addEventListener("abort", cancel, { once: true })
+  })
 }
 
 function isRetryableStatus(status: number) {
@@ -925,10 +958,11 @@ export async function runStrictMalikModel(input: {
   if (hasHiddenGeminiMedia(input.attachments)) {
     try {
       const started = Date.now()
-      const result = await runHiddenGeminiMultimodal({ prompt: input.prompt, systemPrompt: input.systemPrompt, history: input.history, attachments: input.attachments })
+      const result = await runHiddenGeminiMultimodal({ prompt: input.prompt, systemPrompt: input.systemPrompt, history: input.history, attachments: input.attachments, signal: input.signal })
       return { content: result.content, provider: result.provider, model: result.model, selectedModelId: input.modelId, latencyMs: Date.now() - started, usage: result.usage }
     } catch {
-      throw new MalikModelRouteError("MULTIMODAL_ENGINE_UNAVAILABLE", "Анализ фото, видео или аудио временно недоступен. Проверь мультимодальный API в Render.", 503, input.modelId)
+      input.signal?.throwIfAborted()
+      throw new MalikModelRouteError("MULTIMODAL_ENGINE_UNAVAILABLE", "Анализ фото, видео или аудио временно недоступен. Повторите запрос позже.", 503, input.modelId)
     }
   }
 
@@ -1064,7 +1098,7 @@ export async function runStrictMalikModel(input: {
         recordProviderFailure(model)
         console.warn("[MALIK_MODEL_ROUTE] request failed", model.id, attempt, "network")
         if (attempt < maxAttempts) {
-          await sleep(codeMode ? 700 * attempt : 350 * attempt)
+          await retryPause(attempt, codeMode ? 700 : 350, input.signal)
           continue
         }
         setCooldown(model, NETWORK_PROVIDER_COOLDOWN_MS, "network-or-timeout")
@@ -1079,7 +1113,8 @@ export async function runStrictMalikModel(input: {
       if (!response.ok) {
         recordProviderFailure(model)
         const detail = await upstreamError(response)
-        console.error("[MALIK_MODEL_ROUTE] upstream", response.status, detail)
+        input.signal?.throwIfAborted()
+        console.error("[MALIK_MODEL_ROUTE] upstream", model.id, response.status)
         if (response.status === 401 || response.status === 402 || response.status === 403) {
           setCooldown(model, HARD_PROVIDER_COOLDOWN_MS, `http-${response.status}`)
           throw new MalikModelRouteError("SELECTED_MODEL_UNAVAILABLE", `${model.label} временно недоступна.`, response.status, model.id)
@@ -1089,7 +1124,7 @@ export async function runStrictMalikModel(input: {
           throw new MalikModelRouteError("SELECTED_MODEL_RATE_LIMITED", `${model.label} временно перегружена.`, 429, model.id)
         }
         if (isRetryableStatus(response.status) && attempt < maxAttempts) {
-          await sleep(codeMode ? 900 * attempt : 450 * attempt)
+          await retryPause(attempt, codeMode ? 900 : 450, input.signal)
           continue
         }
         if (response.status >= 500) setCooldown(model, NETWORK_PROVIDER_COOLDOWN_MS, `http-${response.status}`)
@@ -1115,7 +1150,7 @@ export async function runStrictMalikModel(input: {
         console.warn("[MALIK_MODEL_ROUTE] parse failed", model.id, attempt, streamedAny ? "after-output" : "before-output")
         if (input.signal?.aborted || streamedAny) throw error
         if (attempt < maxAttempts) {
-          await sleep(codeMode ? 700 * attempt : 350 * attempt)
+          await retryPause(attempt, codeMode ? 700 : 350, input.signal)
           continue
         }
         setCooldown(model, NETWORK_PROVIDER_COOLDOWN_MS, "parse-error")
@@ -1224,7 +1259,7 @@ export async function runStrictMalikModel(input: {
       recordProviderFailure(model)
       console.error("[MALIK_MODEL_ROUTE] empty-response", JSON.stringify({ selectedModelId: model.id, provider: model.provider, attempt, hadRawContent: Boolean(parsed.content) }))
       if (attempt < maxAttempts) {
-        await sleep(codeMode ? 700 * attempt : 350 * attempt)
+        await retryPause(attempt, codeMode ? 700 : 350, input.signal)
         continue
       }
       setCooldown(model, EMPTY_PROVIDER_COOLDOWN_MS, parsed.content ? "hidden-only-final" : "empty-response")
@@ -1241,7 +1276,7 @@ export async function runStrictMalikModel(input: {
       input.signal?.throwIfAborted()
     }
     if (error instanceof MalikModelRouteError) throw error
-    console.error("[MALIK_MODEL_ROUTE] exception", error instanceof Error ? error.message : String(error))
+    console.error("[MALIK_MODEL_ROUTE] exception", model.id, "provider-failure")
     throw new MalikModelRouteError("SELECTED_MODEL_UNAVAILABLE", `${model.label} временно недоступна. Попробуйте ещё раз или выберите другую модель.`, 503, model.id)
   }
 }

@@ -13,20 +13,13 @@ export async function providerFetch(
   init: RequestInit = {},
   timeoutMs = Number(process.env.PROVIDER_TIMEOUT_MS || 30_000),
 ) {
-  const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(new Error(`Provider timeout after ${timeoutMs}ms`)), timeoutMs)
-  const parentSignal = init.signal
-  const abortFromParent = () => controller.abort(parentSignal?.reason)
-
-  if (parentSignal?.aborted) abortFromParent()
-  else parentSignal?.addEventListener("abort", abortFromParent, { once: true })
-
-  try {
-    return await fetch(input, { ...init, signal: controller.signal })
-  } finally {
-    clearTimeout(timer)
-    parentSignal?.removeEventListener("abort", abortFromParent)
-  }
+  // fetch resolves at headers. The deadline and Stop must still reach a
+  // streaming body, including while a caller is waiting on response.json().
+  init.signal?.throwIfAborted()
+  const ms = Number.isFinite(timeoutMs) && timeoutMs > 0 ? Math.min(2_147_483_647, Math.ceil(timeoutMs)) : 30_000
+  const deadline = AbortSignal.timeout(ms)
+  const signal = init.signal ? AbortSignal.any([init.signal, deadline]) : deadline
+  return fetch(input, { ...init, signal })
 }
 
 export function health(

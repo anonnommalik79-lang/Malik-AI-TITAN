@@ -945,6 +945,112 @@ await check("malformed context limits revert to bounded defaults", async () => {
   assert.equal(boundedHistorySetting("42.9", 64, 12, 128), 42)
 })
 
+await check("a late second draft after finish is interrupted, usage trailers are retained", async () => {
+  const run = async (tail) => engine.raceLanes({
+    lanes: [lane("completed")], call, onToken() {}, minFlush: 2, ...raceTiming,
+    fetcher: async () => new Response(sse([openaiChunk("Answer.", "stop"), tail, "data: [DONE]"]), { headers: { "content-type": "text/event-stream" } }),
+  })
+  const replay = await run(openaiChunk("Answer."))
+  assert.equal(replay.content, "Answer.")
+  assert.equal(replay.interrupted, true)
+  const trailer = await run('data: {"choices":[],"usage":{"completion_tokens":8}}')
+  assert.equal(trailer.interrupted, false)
+  assert.equal(trailer.usage.completion_tokens, 8)
+  const parts = [{ type: "text", text: "private", thought: true }, { type: "text", text: "public" }]
+  assert.equal(engine.parseStreamLine("openai", openaiChunk(parts)).text, "public")
+})
+
+await check("request size errors do not disable a healthy lane for another request", async () => {
+  const first = lane("fast-after-context")
+  const fallback = lane("fast-short-context")
+  const options = { lanes: [first, fallback], call, minFlush: 2, onToken() {}, ...raceTiming }
+  const answer = await engine.raceLanes({ ...options, fetcher: (url, init) =>
+    url.endsWith("fast-after-context") ? Response.json({ error: "too large" }, { status: 413 }) : makeFetcher()(url, init) })
+  assert.equal(answer.lane.id, fallback.id)
+  const next = await engine.raceLanes({ ...options, lanes: [first], fetcher: makeFetcher() })
+  assert.equal(next.lane.id, first.id)
+})
+
+await check("provider bodies cannot enter shared diagnostics and malformed retry hints stay finite", async () => {
+  const { retryAfterMs, upstreamError } = await import("../lib/server/malik-model-router.ts")
+  const route = lane("private-error")
+  const logs = []
+  const warn = console.warn
+  try {
+    console.warn = (...args) => logs.push(args.join(" "))
+    await assert.rejects(engine.raceLanes({ lanes: [route], call, onToken() {}, minFlush: 2, ...raceTiming,
+      fetcher: async () => Response.json({error:{message:"fixture-sensitive-body"}}, {status:503}) }))
+  } finally { console.warn = warn }
+  assert.equal(globalThis.__malikMaxCooldown.get(route.id).reason, "http-503")
+  assert.equal(globalThis.__malikMaxStats.get(route.id).lastError, "http-503")
+  assert.doesNotMatch(logs.join(" "), /fixture-sensitive-body/)
+  assert.equal(retryAfterMs(new Response(), "try again in 1..5s"), 15000)
+  assert.equal(retryAfterMs(new Response(), "try again in 0.8s"), 800)
+  let cancelled = false
+  const response = new Response(new ReadableStream({
+    pull(controller) { controller.enqueue(new Uint8Array(16384).fill(65)) },
+    cancel() { cancelled = true },
+  }))
+  assert.equal((await upstreamError(response)).length, 420)
+  assert.equal(cancelled, true)
+})
+
+await check("cold fast requests share discovery without waiting, a vision request awaits the same lookup", async () => {
+  const saved = { ...process.env }
+  const original = globalThis.fetch
+  let calls = 0, release
+  const gate = new Promise(resolve => { release = resolve })
+  try {
+    for (const key of Object.keys(process.env)) if (/API_KEY/.test(key)) delete process.env[key]
+    process.env.GEMINI_API_KEY = "fixture-discovery"
+    process.env.GROQ_API_KEY = "fixture-fast"
+    globalThis.fetch = async () => {
+      calls++
+      await gate
+      return Response.json({ models: [{ name: "models/gemini-2.5-flash", supportedGenerationMethods: ["generateContent"] }] })
+    }
+    const fast = { prompt: "Hi", fastMode: true, codeMode: false, needsVision: false }
+    const builds = Promise.all([engine.buildMaxLanes(fast), engine.buildMaxLanes(fast)])
+    const vision = engine.buildMaxLanes({ ...fast, needsVision: true })
+    const sentinel = Symbol()
+    const result = await Promise.race([builds, new Promise(resolve => setImmediate(() => resolve(sentinel)))])
+    assert.notEqual(result, sentinel)
+    assert.ok(result.every(list => list.some(item => item.provider === "groq")))
+    assert.equal(calls, 1)
+    release()
+    assert.ok((await vision).some(item => item.providerModel === "gemini-2.5-flash"))
+    assert.equal(calls, 1)
+  } finally {
+    release()
+    globalThis.fetch = original
+    for (const key of Object.keys(process.env)) if (!(key in saved)) delete process.env[key]
+    Object.assign(process.env, saved)
+  }
+})
+
+await check("provider timeout and Stop remain effective after the response headers", async () => {
+  const { createServer } = await import("node:http")
+  const { providerFetch } = await import("../lib/ai/providers/base.ts")
+  const server = createServer((_req, res) => {
+    res.writeHead(200, { "content-type": "application/json" })
+    res.write("{")
+    res.setTimeout(5000, () => res.end("}"))
+  })
+  await new Promise((resolve, reject) => server.once("error", reject).listen(0, "127.0.0.1", resolve))
+  try {
+    const url = "http://127.0.0.1:" + server.address().port
+    const controller = new AbortController()
+    const body = await providerFetch(url, { signal: controller.signal }, 4000)
+    controller.abort()
+    await assert.rejects(body.json(), { name: "AbortError" })
+    const stalled = await providerFetch(url, {}, 650)
+    await assert.rejects(stalled.json(), error => ["TimeoutError", "AbortError"].includes(error.name))
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+})
+
 console.log(`\n${count - failures}/${count} checks passed`)
 if (failures) process.exit(1)
 

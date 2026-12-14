@@ -93,6 +93,7 @@ type EngineGlobal = typeof globalThis & {
   __malikMaxOverloadedModels?: Map<string, { until: number; reason: string }>
   __malikMaxStats?: Map<string, LaneStats>
   __malikMaxGoogleModels?: Map<string, { at: number; names: string[] | null }>
+  __malikMaxDiscovery?: Map<string, Promise<string[] | null>>
   __malikMaxRotation?: number
 }
 
@@ -246,10 +247,22 @@ function recordFail(lane: MaxLane, reason: string) {
 
 /* ------------------------------------------------------- google discovery */
 
-async function googleModels(key: string): Promise<string[] | null> {
+async function googleModels(key: string, background: boolean): Promise<string[] | null> {
   const cache = (scope.__malikMaxGoogleModels ||= new Map())
   const cached = cache.get(key)
   if (cached && Date.now() - cached.at < GOOGLE_DISCOVERY_MS) return cached.names
+  // Only discovery metadata is shared. An individual Stop must not abort
+  // a lookup that another request is awaiting.
+  const pending = (scope.__malikMaxDiscovery ||= new Map())
+  let lookup = pending.get(key)
+  if (!lookup) {
+    lookup = discoverGoogleModels(key, cache).finally(() => pending.delete(key))
+    pending.set(key, lookup)
+  }
+  return background ? cached?.names ?? null : lookup
+}
+
+async function discoverGoogleModels(key: string, cache: NonNullable<EngineGlobal["__malikMaxGoogleModels"]>) {
   const controller = new AbortController()
   const timer = setTimeout(() => controller.abort(), 4_000)
   let names: string[] | null = null
@@ -265,7 +278,7 @@ async function googleModels(key: string): Promise<string[] | null> {
         .filter((model) => (model.supportedGenerationMethods || []).includes("generateContent"))
         .map((model) => String(model.name || "").replace(/^models\//, ""))
         .filter(Boolean)
-    }
+    } else void response.body?.cancel().catch(() => {})
   } catch {
     names = null
   } finally {
@@ -394,7 +407,7 @@ function lingDirectLanes(): MaxLane[] {
   })
 }
 
-async function directLanes(codeMode: boolean): Promise<MaxLane[]> {
+async function directLanes(codeMode: boolean, fastMode: boolean, catalog: MaxLane[]): Promise<MaxLane[]> {
   const lanes: MaxLane[] = []
 
   const openAiModel = env(codeMode ? "OPENAI_CODE_MODEL" : "OPENAI_MODEL") || env("OPENAI_MODEL") || "gpt-4.1-mini"
@@ -482,7 +495,11 @@ async function directLanes(codeMode: boolean): Promise<MaxLane[]> {
     ...keysFor("GOOGLE_AI_POOL_API_KEY").map((key) => ({ key, pool: true })),
     ...keysFor("GEMINI_API_KEY", ["GOOGLE_GENERATIVE_AI_API_KEY"]).map((key) => ({ key, pool: false })),
   ].filter((item, index, list) => list.findIndex((other) => other.key === item.key) === index)
-  const discovered = await Promise.all(googleKeys.map(async (item) => ({ ...item, names: await googleModels(item.key) })))
+  // Do not put a four-second catalogue refresh on the first-token path
+  // when a fast text route is already connected. Google-only deployments
+  // still wait for an accurate list, as do vision and deep requests.
+  const background = fastMode && [...catalog, ...lanes].some(lane => FAST_PROVIDERS.has(lane.provider) && !cooldownLeft(lane))
+  const discovered = await Promise.all(googleKeys.map(async (item) => ({ ...item, names: await googleModels(item.key, background) })))
   discovered.forEach((item, keyIndex) => {
     const configured = item.pool ? [] : [env(codeMode ? "GEMINI_CODE_MODEL" : "GEMINI_MODEL") || env("GEMINI_MODEL")].filter(Boolean)
     const models = item.names
@@ -519,11 +536,12 @@ export async function buildMaxLanes(input: {
   needsVision: boolean
 }) {
   const allowCatalog = env("ALLOW_ROUTER_PAYG_MODELS").toLowerCase() === "true"
-  const direct = await directLanes(input.codeMode)
+  const available = catalogLanes(allowCatalog)
+  const direct = await directLanes(input.codeMode, input.fastMode && !input.needsVision, available)
   const googleDirect = new Set(direct.filter((lane) => lane.provider === "google-direct").map((lane) => `${lane.key}|${lane.providerModel}`))
   // A catalogue Google lane whose model the key does not list is dropped:
   // discovery already knows it would answer 404.
-  const catalog = catalogLanes(allowCatalog).filter((lane) => {
+  const catalog = available.filter((lane) => {
     if (lane.provider !== "google-ai") return true
     const cached = scope.__malikMaxGoogleModels?.get(lane.key)
     if (cached?.names && !cached.names.includes(lane.providerModel)) return false
@@ -615,7 +633,7 @@ export function parseStreamLine(protocol: Protocol, line: string): StreamEvent |
   if (event?.error) return { text: "", activity: false, error: String(event.error?.message || event.error) }
   const choice = primaryProviderChoice(event?.choices) as any
   const value = choice?.delta?.content ?? choice?.message?.content ?? choice?.text
-  const text = contentPart(Array.isArray(value) ? value.filter(part => !part || typeof part !== "object" || !("type" in part) || part.type === "text" || part.type === "output_text") : value)
+  const text = contentPart(Array.isArray(value) ? value.filter(part => part?.thought !== true && (!part?.type || part.type === "text" || part.type === "output_text")) : value)
   const reasoning = Boolean(choice?.delta?.reasoning_content || choice?.delta?.reasoning || choice?.delta?.reasoning_details)
   return {
     text,
@@ -1101,8 +1119,11 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
       if (attempt.done) return
       retire(attempt)
       errors.push(`${attempt.lane.id}: ${reason}`)
-      recordFail(attempt.lane, reason)
-      if (restMs) rest(attempt.lane, restMs, reason)
+      // A context limit belongs to one request. Do not penalize other users.
+      if (restMs) {
+        recordFail(attempt.lane, reason)
+        rest(attempt.lane, restMs, reason)
+      }
       if (settled || winner) return
       if (!launch() && running.size === 0) fail()
     }
@@ -1147,7 +1168,7 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
         // "Too large for this lane's per-minute budget" is about this request,
         // not about the lane.
         const tooLarge = error instanceof MalikModelRouteError && error.code === "PROVIDER_REQUEST_TOO_LARGE"
-        drop(attempt, error instanceof Error ? error.message : "request-build", tooLarge ? undefined : 5 * 60 * 1000)
+        drop(attempt, tooLarge ? "request-too-large" : "request-build", tooLarge ? undefined : 5 * 60 * 1000)
         return
       }
       let response: Response
@@ -1159,8 +1180,8 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
           signal: attempt.controller.signal,
           cache: "no-store",
         } as RequestInit)
-      } catch (error) {
-        if (!attempt.done) drop(attempt, error instanceof Error ? error.message : "network", attempt.controller.signal.aborted ? undefined : 20_000)
+      } catch {
+        if (!attempt.done) drop(attempt, "network", attempt.controller.signal.aborted ? undefined : 20_000)
         return
       }
       if (attempt.done) {
@@ -1169,6 +1190,11 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
       }
       if (!response.ok) {
         const detail = await upstreamError(response)
+        if (attempt.done) return
+        if (response.status === 413 || ([400, 422].includes(response.status) && /context[_ ]length[_ ]exceeded|maximum context length|too many input tokens|prompt is too long/i.test(detail))) {
+          drop(attempt, "request-too-large")
+          return
+        }
         const verdict = classifyMaxProviderFailure(response.status, detail)
         const restMs = response.status === 429 ? Math.max(5_000, retryAfterMs(response, detail)) : verdict.ms
         // Skip other keys of the SAME overloaded model only when a different
@@ -1179,7 +1205,8 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
         if (response.status === 503 && /(?:high demand|overloaded|over capacity|capacity exceeded)/iu.test(detail) && alternateModelReady) {
           restOverloadedModel(lane)
         }
-        drop(attempt, `${verdict.reason}: ${detail.slice(0, 160)}`, restMs)
+        // Only the category may enter shared health, logs and diagnostics.
+        drop(attempt, response.status === 429 ? "rate-limit" : verdict.reason, restMs)
         return
       }
 
@@ -1251,6 +1278,9 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
           if (event.error) throw new Error(event.error)
           if (event.completionId && completionId && event.completionId !== completionId) throw new Error("Provider completion identity mismatch")
           completionId ||= event.completionId
+          // Usage-only trailers are legal. A second answer after the primary
+          // choice finished must not be appended even if the gateway omits IDs.
+          if (attempt.finishReason && event.text) throw new Error("Text after provider finish")
           if (event.finishReason) attempt.finishReason = event.finishReason
           if (event.usage) attempt.usage = event.usage
           receive(event.text, event.activity, event.textMode)
@@ -1283,7 +1313,7 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
             return
           }
         }
-      } catch (error) {
+      } catch {
         if (attempt.done) return
         if (winner === attempt) {
           // A parsing/identity failure is not a successful terminal event,
@@ -1292,7 +1322,7 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
           void attempt.reader?.cancel().catch(() => undefined)
           return
         }
-        drop(attempt, error instanceof Error ? error.message : "stream-error", attempt.controller.signal.aborted ? undefined : 20_000)
+        drop(attempt, "stream-error", attempt.controller.signal.aborted ? undefined : 20_000)
       } finally {
         attempt.reader?.releaseLock()
         attempt.reader = undefined
@@ -1507,7 +1537,7 @@ export async function runExpertPanel(options: {
   } catch (error) {
     options.activity?.finish(synthesisCall, undefined, options.signal?.aborted ? "cancelled" : "failed", options.signal?.aborted ? "Сопоставление остановлено пользователем" : "Сопоставление недоступно; используется обычная подготовка ответа")
     if (options.signal?.aborted) throw error
-    console.warn("[MALIK_MAX] expert panel fallback", error instanceof Error ? error.message : String(error))
+    console.warn("[MALIK_MAX] expert panel fallback", error instanceof MalikModelRouteError ? error.code : "unavailable")
     return null
   }
 }
