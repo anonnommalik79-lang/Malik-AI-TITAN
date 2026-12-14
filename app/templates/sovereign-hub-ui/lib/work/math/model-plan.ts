@@ -15,14 +15,22 @@ export type PlannedMath = { givens: string[]; unknown: string; receipts: Array<{
 /** Extra planning is work-only; any invalid/unverified task discards the whole plan. */
 export async function planWorkMath(input: { prompt: string; mode: WorkspaceMode; explicitMath: boolean; attachments: number; signal?: AbortSignal }, model: (signal: AbortSignal) => Promise<string>, timeoutMs = 6000): Promise<PlannedMath | null> {
   if (input.mode !== "work" || input.explicitMath || input.attachments || !detectQuantitativeReasoning(input.prompt)?.complex) return null
-  const controller = new AbortController(), abort = () => controller.abort()
+  const controller = new AbortController()
+  let stop: () => void
+  const stopped = new Promise<null>(resolve => { stop = () => resolve(null) })
+  const abort = () => { controller.abort(); stop() }
   if (input.signal?.aborted) return null
   input.signal?.addEventListener("abort", abort, { once: true })
   let timer: ReturnType<typeof setTimeout> | undefined
   try {
-    const raw = await Promise.race([model(controller.signal), new Promise<never>((_, reject) => { timer = setTimeout(() => { controller.abort(); reject(new Error("TIMEOUT")) }, Math.min(6000, Math.max(1, timeoutMs))) })])
-    if (controller.signal.aborted || raw.length > 16000) return null
-    const plan = planSchema.safeParse(JSON.parse(raw)); if (!plan.success) return null
+    timer = setTimeout(abort, Math.min(6000, Math.max(1, timeoutMs)))
+    const raw = await Promise.race([model(controller.signal), stopped])
+    if (controller.signal.aborted || typeof raw !== "string" || raw.length > 16000) return null
+    // Accept one complete JSON block only. Never splice prose, multiple
+    // drafts or partially generated expressions into an executable plan.
+    const trimmed = raw.trim()
+    const fenced = /^```(?:json)?[ \t]*\r?\n([\s\S]+)\r?\n```$/i.exec(trimmed)
+    const plan = planSchema.safeParse(JSON.parse(fenced?.[1] ?? trimmed)); if (!plan.success) return null
     const receipts = []
     for (const task of plan.data.tasks) {
       if (controller.signal.aborted) return null

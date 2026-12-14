@@ -24,6 +24,20 @@ await check("bad JSON, extra fields and more than six tasks fall back without en
 await check("unsafe expression or dimensional contradiction discard all receipts", async () => {
   for (const task of [{ op: "evaluate", expression: "import(1)" }, { op: "convert", value: "5 kg", to: "m" }]) assert.equal(await planWorkMath(input, async () => JSON.stringify({ ...valid, tasks: [valid.tasks[0], task] })), null)
 })
+await check("only one complete fenced JSON plan can reach the math engine", async () => {
+  const block = "```json\r\n" + JSON.stringify(valid) + "\r\n```"
+  const math = await planWorkMath(input, async () => block)
+  assert.equal(math.receipts[0].outcome.answer, "49.05 N")
+  for (const raw of ["notes\n" + block, block + "\n" + block, block.slice(0, -3)]) {
+    assert.equal(await planWorkMath(input, async () => raw), null)
+  }
+})
+await check("Stop settles planning even when the model ignores cancellation", async () => {
+  const controller = new AbortController()
+  const result = planWorkMath({ ...input, signal: controller.signal }, () => new Promise(() => {}))
+  controller.abort()
+  assert.equal(await Promise.race([result, new Promise(resolve => setImmediate(() => resolve("still waiting")))]), null)
+})
 await check("planning deadline aborts a stalled model", async () => {
   let aborted = false; const started = Date.now()
   const result = await planWorkMath(input, signal => new Promise(() => signal.addEventListener("abort", () => { aborted = true }, { once: true })), 30)
