@@ -1,4 +1,5 @@
 import { providerFetch } from "@/lib/ai/providers/base"
+import { primaryProviderChoice } from "@/lib/ai/provider-choice"
 
 export type HiddenMultimodalAttachment = {
   kind?: string
@@ -53,26 +54,35 @@ function outputText(payload: any) {
     const step = steps[index]
     if (step?.type !== "model_output" || !Array.isArray(step?.content)) continue
     const text = step.content
-      .map((part: any) => part?.type === "text" && typeof part?.text === "string" ? part.text : "")
+      .map((part: any) => part?.thought !== true && part?.type === "text" && typeof part?.text === "string" ? part.text : "")
       .join("")
       .trim()
     if (text) return text
   }
 
-  const candidates = Array.isArray(payload?.candidates) ? payload.candidates : []
-  for (const candidate of candidates) {
-    const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : []
-    const text = parts.map((part: any) => typeof part?.text === "string" ? part.text : "").join("").trim()
-    if (text) return text
+  const candidate = primaryProviderChoice(payload?.candidates) as any
+  const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : []
+  return parts.map((part: any) => part?.thought !== true && typeof part?.text === "string" ? part.text : "").join("").trim()
+}
+
+function recentHistory(history?: Array<{ role: "user" | "assistant"; content: string }>) {
+  // Keep recent turns without multiplying an unbounded chat transcript by
+  // the number of fallback calls. Never truncate the current question here.
+  const turns = (history ?? [])
+    .filter((message) => message && (message.role === "user" || message.role === "assistant") && typeof message.content === "string")
+    .slice(-8)
+  let remaining = 32_000
+  const result = []
+  for (let index = turns.length - 1; index >= 0 && remaining > 0; index--) {
+    const content = turns[index].content.slice(-remaining).replace(/^[\uDC00-\uDFFF]/, "")
+    if (content.trim()) result.unshift({ role: turns[index].role, content })
+    remaining -= content.length
   }
-  return ""
+  return result
 }
 
 function compactHistory(history?: Array<{ role: "user" | "assistant"; content: string }>) {
-  if (!Array.isArray(history)) return ""
-  return history
-    .filter((message) => message && (message.role === "user" || message.role === "assistant") && typeof message.content === "string")
-    .slice(-8)
+  return recentHistory(history)
     .map((message) => `${message.role === "user" ? "User" : "Assistant"}: ${message.content.trim()}`)
     .filter(Boolean)
     .join("\n")
@@ -128,7 +138,7 @@ async function callGemini(input: {
   const payload = await response.json().catch(() => ({}))
   const text = outputText(payload)
   if (!response.ok || !text) {
-    const providerMessage = payload?.error?.message || payload?.message || `Gemini multimodal returned ${response.status}`
+    const providerMessage = `Gemini multimodal returned ${response.status}`
     const error = new Error(providerMessage) as Error & { status?: number }
     error.status = response.status
     throw error
@@ -177,7 +187,7 @@ async function callGeminiGenerateContent(input: {
   const payload = await response.json().catch(() => ({}))
   const text = outputText(payload)
   if (!response.ok || !text) {
-    const providerMessage = payload?.error?.message || payload?.message || `Gemini generateContent returned ${response.status}`
+    const providerMessage = `Gemini generateContent returned ${response.status}`
     const error = new Error(providerMessage) as Error & { status?: number }
     error.status = response.status
     throw error
@@ -233,7 +243,7 @@ export async function runMuseEmber(input: {
   }
   if (input.maxTokens !== undefined && (!Number.isFinite(input.maxTokens) || input.maxTokens <= 0)) throw new Error("MUSE_BUDGET_EXHAUSTED")
   const maxTokens = Math.max(1, Math.min(48_000, Math.floor(input.maxTokens ?? 8192)))
-  const history = (input.history || []).filter(m => (m.role === "user" || m.role === "assistant") && typeof m.content === "string").slice(-8)
+  const history = recentHistory(input.history)
   const controller = new AbortController()
   const abort = () => controller.abort(input.signal?.reason)
   input.signal?.addEventListener("abort", abort, { once: true })
@@ -261,9 +271,9 @@ export async function runMuseEmber(input: {
       throw new Error("MUSE_HTTP_" + response.status)
     }
     const payload = await response.json()
-    const choice = payload?.choices?.[0]
+    const choice = primaryProviderChoice(payload?.choices) as any
     const raw = choice?.message?.content
-    const content = (typeof raw === "string" ? raw : Array.isArray(raw) ? raw.map((p: any) => p?.type === "text" ? p.text || "" : "").join("") : "").trim()
+    const content = (typeof raw === "string" ? raw : Array.isArray(raw) ? raw.map((p: any) => p?.thought !== true && p?.type === "text" ? p.text || "" : "").join("") : "").trim()
     if (!content || payload?.error) throw new Error("MUSE_EMPTY")
     input.signal?.throwIfAborted()
     return { content, provider: "openrouter", model: MUSE_MODEL, providerModel: MUSE_MODEL, usage: payload.usage, finishReason: String(choice?.finish_reason || "") }
@@ -281,6 +291,11 @@ export async function runHiddenGeminiMultimodal(input: {
   signal?: AbortSignal
 }) {
   input.signal?.throwIfAborted()
+  // One deadline for the complete chain, not 120 seconds for each model
+  // and each protocol. A Stop must also prevent starting the next fallback.
+  const configured = Number(process.env.GEMINI_MULTIMODAL_TIMEOUT_MS)
+  const deadline = AbortSignal.timeout(Number.isFinite(configured) && configured > 0 ? Math.min(300_000, Math.ceil(configured)) : 120_000)
+  input = { ...input, signal: input.signal ? AbortSignal.any([input.signal, deadline]) : deadline }
   if (museEnabled() && hasHiddenGeminiMedia(input.attachments)) {
     try {
       const result = await runMuseEmber(input)
@@ -321,7 +336,7 @@ export async function runHiddenGeminiMultimodal(input: {
         data = parsed.data
       }
     }
-    if (!data) continue
+    if (!data) throw new Error("HIDDEN_MULTIMODAL_MEDIA_MISSING")
     requestInput.push({ type: kind, data, mime_type: mime })
   }
 
@@ -344,8 +359,11 @@ export async function runHiddenGeminiMultimodal(input: {
         providerModel: model,
         usage: result.usage,
       }
-    } catch {
+    } catch (error) {
       input.signal?.throwIfAborted()
+      const status = (error as { status?: number })?.status
+      if (status === 401 || status === 413) throw error
+      if (status === 429) { lastError = error; continue }
       console.warn("[MALIK_MULTIMODAL] Gemini Interactions failed", model)
       try {
         const result = await callGeminiGenerateContent({
@@ -364,6 +382,8 @@ export async function runHiddenGeminiMultimodal(input: {
         }
       } catch (generateContentError) {
         input.signal?.throwIfAborted()
+        const code = (generateContentError as { status?: number })?.status
+        if (code === 401 || code === 413) throw generateContentError
         lastError = generateContentError
         console.warn("[MALIK_MULTIMODAL] Gemini generateContent fallback failed", model)
       }

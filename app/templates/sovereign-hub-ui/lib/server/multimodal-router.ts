@@ -356,8 +356,9 @@ async function runVisionFallback(prompt: string, images: MalikMultimodalAttachme
         signal,
       })
       return { ...result, provider: "malik-multimodal-fallback", model: "malik-vision-fast" }
-    } catch (error) {
-      console.warn("[MALIK_MULTIMODAL] Groq vision fallback failed", error instanceof Error ? error.message : String(error))
+    } catch {
+      signal?.throwIfAborted()
+      console.warn("[MALIK_MULTIMODAL] Groq vision fallback failed")
     }
   }
 
@@ -380,8 +381,9 @@ async function runVisionFallback(prompt: string, images: MalikMultimodalAttachme
           signal,
         })
         return { ...result, provider: "malik-multimodal-fallback", model: "malik-vision-reserve" }
-      } catch (error) {
-        console.warn("[MALIK_MULTIMODAL] Cloudflare vision fallback failed", model, error instanceof Error ? error.message : String(error))
+      } catch {
+        signal?.throwIfAborted()
+        console.warn("[MALIK_MULTIMODAL] Cloudflare vision fallback failed", model)
       }
     }
   }
@@ -389,9 +391,12 @@ async function runVisionFallback(prompt: string, images: MalikMultimodalAttachme
   throw new Error("VISION_FALLBACK_UNAVAILABLE")
 }
 
-async function transcribeFallback(attachments: MalikMultimodalAttachment[]) {
+async function transcribeFallback(attachments: MalikMultimodalAttachment[], signal?: AbortSignal) {
   const chunks: string[] = []
+  const deadline = AbortSignal.timeout(60_000)
+  const combined = signal ? AbortSignal.any([signal, deadline]) : deadline
   for (const [index, attachment] of attachments.entries()) {
+    combined.throwIfAborted()
     const data = decodeBase64(attachment)
     if (!data) continue
     const arrayBuffer = Uint8Array.from(data).buffer
@@ -399,8 +404,9 @@ async function transcribeFallback(attachments: MalikMultimodalAttachment[]) {
       arrayBuffer,
       attachmentLabel(attachment, index),
       attachmentMime(attachment),
-      {},
+      { signal: combined },
     )
+    combined.throwIfAborted()
     if (result.ok && result.text) chunks.push(`[${attachmentLabel(attachment, index)} transcript]\n${result.text}`)
   }
   return chunks.join("\n\n")
@@ -546,14 +552,14 @@ export async function routeMalikAttachments(input: {
       }
     } catch (geminiError) {
       input.signal?.throwIfAborted()
-      console.warn("[MALIK_MULTIMODAL] Gemini route failed", geminiError instanceof Error ? geminiError.message : String(geminiError))
+      console.warn("[MALIK_MULTIMODAL] Gemini route failed")
 
       const audio = binary.filter((item) => binaryKind(item) === "audio")
       const remaining = binary.filter((item) => binaryKind(item) !== "audio")
       let fallbackPrompt = enrichedPrompt
 
       if (audio.length) {
-        const transcript = await transcribeFallback(audio)
+        const transcript = await transcribeFallback(audio, input.signal)
         if (transcript) fallbackPrompt = attachContext(fallbackPrompt, transcript)
       }
 
@@ -572,8 +578,9 @@ export async function routeMalikAttachments(input: {
             estimatedTokens,
             files,
           }
-        } catch (fallbackError) {
-          console.warn("[MALIK_MULTIMODAL] vision reserve exhausted", fallbackError instanceof Error ? fallbackError.message : String(fallbackError))
+        } catch {
+          input.signal?.throwIfAborted()
+          console.warn("[MALIK_MULTIMODAL] vision reserve exhausted")
         }
       }
 
