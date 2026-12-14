@@ -255,6 +255,7 @@ export type InlineMediaGeneration = {
   understood?: string
   thumbnailUrl?: string
   motionStage?: MotionStage
+  motionQueuePosition?: number
   motionMode?: MotionMode
   motionFormat?: MotionFormat
   motionCaptions?: MotionCaptionUrls
@@ -837,7 +838,7 @@ function GeminiMediaGenerationCard({ media }: { media: InlineMediaGeneration }) 
   const steps = ["Запрос принят", "Подготовка видео", "Рендер", "Готовый видеофайл"]
   const active = realVideo ? steps.length : waiting ? 0 : planning || generating ? 1 : 2
   const motionStages: Partial<Record<MotionStage, string>> = {
-    queued: "Ожидаю свободный рендер",
+    queued: liveMedia.motionQueuePosition ? `Место в очереди на рендер — ${liveMedia.motionQueuePosition}` : "Ожидаю свободный рендер",
     planning: "Готовлю сценарий",
     scenes: "Собираю раскадровку",
     narrating: "Синтезирую дикторскую озвучку",

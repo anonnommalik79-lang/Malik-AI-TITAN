@@ -13,7 +13,7 @@ import { MOTION_CAPTION_MIME, MOTION_HD_MAX_SECONDS, MOTION_HD_MIN_BUDGET, type 
 
 export type MotionStage = "queued" | "planning" | "scenes" | "narrating" | "executing" | "rendering" | "composing" | "encoding" | "verifying" | "repairing" | "ready" | "failed" | "cancelled"
 export type MotionMode = "ai" | "local" | "manual"
-export type MotionUpdate = { stage?: MotionStage; mode?: MotionMode; previewUrl?: string }
+export type MotionUpdate = { stage?: MotionStage; mode?: MotionMode; previewUrl?: string; queuePosition?: number }
 export type MotionInput = { duration: number; prompt: string; scenes: { kind: string; caption: string; narration?: string }[]; quality?: MotionQuality; aspect?: MotionAspect; narration?: MotionNarration }
 export type MotionOwner = { userId: string; plan: AIPlan }
 

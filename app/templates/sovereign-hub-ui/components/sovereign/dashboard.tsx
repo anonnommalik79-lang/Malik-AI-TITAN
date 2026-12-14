@@ -393,6 +393,7 @@ type InlineMediaGeneration = {
   understood?: string
   thumbnailUrl?: string
   motionStage?: MotionStage
+  motionQueuePosition?: number
   motionMode?: MotionMode
   motionFormat?: MotionFormat
   motionCaptions?: MotionCaptionUrls
@@ -7051,8 +7052,9 @@ const handleSendMessage = useCallback(async (content: string, attachments: ChatA
           prompt: codeVideo.prompt,
           duration: codeVideo.duration,
           signal: mediaController?.signal,
-          onUpdate: ({ stage, mode, previewUrl }) => patchInlineMedia({
+          onUpdate: ({ stage, mode, previewUrl, queuePosition }) => patchInlineMedia({
             status: stage === "queued" ? "queued" : stage === "planning" ? "thinking" : "rendering",
+            motionQueuePosition: queuePosition,
             motionStage: stage,
             motionMode: mode,
             thumbnailUrl: previewUrl,

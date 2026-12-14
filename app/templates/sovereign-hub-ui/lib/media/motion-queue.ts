@@ -91,7 +91,7 @@ async function execute(job: Job, release: () => void) {
     } else {
       job.stage = "failed"
       job.error = motionErrorMessage(error)
-      console.error("[Malik Motion] job failed", job.id, error instanceof Error ? error.message.slice(-900) : "unknown")
+      console.error("[Malik Motion] job failed", job.id, job.stage)
     }
   } finally {
     release()
@@ -135,7 +135,12 @@ export function cancelMotionJob(job: Job) {
 }
 
 export function publicMotionJob(job: Job) {
+  // Count only active entries in insertion order. Do not expose other jobs.
+  const queuePosition = job.stage === "queued"
+    ? [...state.jobs.values()].filter(entry => !terminal(entry)).indexOf(job) + 1
+    : undefined
   return {
+    queuePosition: queuePosition || undefined,
     ok: job.stage !== "failed" && job.stage !== "cancelled",
     jobId: job.id, stage: job.stage, mode: job.mode, previewUrl: job.previewUrl,
     videoUrl: job.videoUrl, bytes: job.bytes, format: job.format, error: job.error, provider: "Malik Motion",

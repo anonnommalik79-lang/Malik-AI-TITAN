@@ -3,7 +3,7 @@
 // world are answered from today's web, with photos of the subject.
 import assert from "node:assert/strict"
 import fs from "node:fs"
-import { submitMotionWithRetry } from "@/lib/media/motion-client"
+import { requestMotionVideo, submitMotionWithRetry, verifiedMotionResult } from "@/lib/media/motion-client"
 import { inspectVideoBytes, videoProbeVerdict } from "@/lib/media/video-file-check"
 import { deliverGeneratedVideo, VideoDeliveryError } from "@/lib/media/browser-video-qa"
 import { latinBrandName, normalizeColloquial, withLatinBrand } from "@/lib/ai/colloquial"
@@ -50,6 +50,51 @@ await check("Motion stops retrying at its wait deadline", async () => {
   }),/занят/)
   assert.equal(calls,31);assert.equal(now,150000)
 })
+await check("Motion respects long retry hints and does not retry an accepted render after lost headers", async () => {
+  let now = 0, calls = 0
+  const base = { onWaiting() {}, onSubmit() {}, now: () => now, pause: async ms => { now += ms } }
+  await submitMotionWithRetry({ ...base, submit: async () => ++calls === 1
+    ? Response.json({ code: "video_queue_full" }, { status: 429, headers: { "Retry-After": "25" } })
+    : Response.json({ ok: true }) })
+  assert.equal(now, 25000)
+  assert.equal(calls, 2)
+  const saved = globalThis.fetch
+  const methods = []
+  let jobId
+  try {
+    globalThis.fetch = async (url, init) => {
+      methods.push(init.method || "GET")
+      if (init.method === "POST") {
+        jobId = JSON.parse(init.body).requestId
+        throw new Error("lost headers")
+      }
+      assert.equal(url, "/api/procedural-video?job=" + jobId)
+      return Response.json({ jobId, stage: "ready", videoUrl: "/api/media/asset/" + jobId + "?file=motion.mp4",
+        format: { fps: 12, frames: 360, width: 720, height: 1280, audio: false, quality: "standard" } })
+    }
+    const result = await requestMotionVideo({ prompt: "orbit", duration: 30, onUpdate() {} })
+    assert.deepEqual(methods, ["POST", "GET"])
+    assert.equal(result.format.frames, 360)
+    assert.throws(() => verifiedMotionResult({ ...result, format: { fps: 12, frames: 72 } }, 30), /Длительность/)
+    assert.throws(() => verifiedMotionResult({ ...result, videoUrl: "preview.png" }, 30), /MP4/)
+  } finally { globalThis.fetch = saved }
+})
+
+await check("Motion exposes real queue position and sends only one cancellation", async () => {
+  const saved = globalThis.fetch
+  const controller = new AbortController()
+  const methods = []
+  try {
+    globalThis.fetch = async (_url, init) => {
+      methods.push(init.method)
+      return Response.json({ jobId: crypto.randomUUID(), stage: "queued", queuePosition: 2 }, { status: 202 })
+    }
+    await assert.rejects(requestMotionVideo({ prompt: "orbit", duration: 6, signal: controller.signal,
+      onUpdate: update => { assert.equal(update.queuePosition, 2); controller.abort() } }), { name: "AbortError" })
+    assert.deepEqual(methods, ["POST", "DELETE"])
+  } finally { globalThis.fetch = saved }
+})
+
 await check("a real MP4 is recognised with its codec", () => {
   assert.deepEqual(inspectVideoBytes(mp4("avc1")), { container: "mp4", codec: "h264", faststart: true })
   assert.equal(inspectVideoBytes(mp4("hvc1")).codec, "h265")
