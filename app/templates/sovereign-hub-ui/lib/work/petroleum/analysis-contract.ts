@@ -141,7 +141,7 @@ export const oilWellAnalysisSchema = z.object({
   t: z.array(z.number().finite()),
   period: z.array(z.string()),
   oil: series, water: series, gas: series, liquid: series, wc: series, gor: series, wor: series, worDerivative: series,
-  first: z.record(num), last: z.record(num), change: z.record(num),
+  first: z.record(z.string(), num), last: z.record(z.string(), num), change: z.record(z.string(), num),
   elapsed: z.number().finite(),
   liquidStats: z.object({ mean: z.number(), std: z.number(), cv: num, stable: z.boolean() }).strict().nullable(),
   balance: z.object({ deltaOil: z.number(), deltaWater: z.number(), deltaLiquid: z.number(), replacement: num, liquidConserved: z.boolean() }).strict().nullable(),
@@ -199,7 +199,7 @@ export const petroleumAnalysisResultSchema = z.object({
   limitations: z.array(z.string()),
   provenance: z.object({
     engineVersion: z.string(), schemaVersion: z.string(), analysisId: z.string(),
-    evidence: z.record(z.enum(EVIDENCE)),
+    evidence: z.record(z.string(), z.enum(EVIDENCE)),
     deterministic: z.literal(true),
   }).strict(),
   /** Per-well detail for the visual report (field total first when there are several wells). */

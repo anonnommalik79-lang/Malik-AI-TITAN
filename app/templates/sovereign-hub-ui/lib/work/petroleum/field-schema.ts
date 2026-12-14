@@ -43,7 +43,7 @@ export const fieldTaskSchema = z.object({
     powerChangeFraction: z.number().min(0).max(10).default(0.25),
     liftEfficiencyDropPoints: z.number().min(0).max(100).default(10),
     modifiedZ: z.number().min(2).max(10).default(3.5),
-  }).strict().default({}),
+  }).strict().prefault({}),
   baseline: z.discriminatedUnion("kind", [
     z.object({ kind: z.literal("historical-median"), minSamples: z.number().int().min(3).max(24).default(6), maxDriftFraction: z.number().min(0).max(1).default(0.2), maxSpreadFraction: z.number().min(0).max(1).default(0.2) }).strict(),
     z.object({ kind: z.literal("supplied"), values: z.array(z.object({ wellId, rate, rationale: z.string().min(10).max(500), source: z.string().min(5).max(500) }).strict()).min(1).max(500) }).strict(),

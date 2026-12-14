@@ -134,7 +134,7 @@ export type ImagePostProcessResult = {
  * SHARP_CONCURRENCY caps it for a host that shares cores with other work.
  */
 let concurrencyApplied = false
-function applyConcurrency(sharp: typeof import("sharp")) {
+function applyConcurrency(sharp: typeof import("sharp").default) {
   if (concurrencyApplied) return
   concurrencyApplied = true
   try {
@@ -283,7 +283,7 @@ export async function postProcessGeneratedImage(input: {
 
     const sharpenSigma = Math.min(1.2, Math.max(0, profile.sharpen + effect.sharpenBoost))
     if (sharpenSigma > 0 && finalLong <= SHARPEN_UP_TO) {
-      pipeline = pipeline.sharpen(Math.max(0.35, sharpenSigma))
+      pipeline = pipeline.sharpen({ sigma: Math.max(0.35, sharpenSigma) })
     }
 
     // Brand every processed master with the exact official small Malik AI icon.

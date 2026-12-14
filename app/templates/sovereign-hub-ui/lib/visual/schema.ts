@@ -274,12 +274,11 @@ const graphBlock = z.object({
 })
 
 export const visualBlockSchema = z.discriminatedUnion("type", [
-  // discriminatedUnion needs plain objects; effects are applied after the type is known.
-  chartBlock.innerType(),
-  dashboardBlock.innerType(),
-  calculatorBlock.innerType(),
-  tableBlock.innerType(),
-  graphBlock.innerType(),
+  chartBlock,
+  dashboardBlock,
+  calculatorBlock,
+  tableBlock,
+  graphBlock,
 ])
 
 const refined = { chart: chartBlock, dashboard: dashboardBlock, calculator: calculatorBlock, table: tableBlock, graph: graphBlock } as const

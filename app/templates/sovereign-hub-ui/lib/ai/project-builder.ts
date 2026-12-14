@@ -77,11 +77,11 @@ const BASE_PACKAGE = {
     start: "next start",
   },
   dependencies: {
-    next: "16.2.7",
-    react: "19.1.0",
-    "react-dom": "19.1.0",
+    next: "16.5.1",
+    react: "19.2.6",
+    "react-dom": "19.2.6",
     "lucide-react": "^0.564.0",
-    zod: "^3.24.1",
+    zod: "^4.6.7",
   },
   devDependencies: {
     "@types/node": "^22.0.0",
