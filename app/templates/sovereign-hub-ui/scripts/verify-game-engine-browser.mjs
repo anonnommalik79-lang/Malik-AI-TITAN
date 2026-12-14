@@ -39,6 +39,12 @@ assert.equal(quiz.qa.run.status, "pass", JSON.stringify(quiz.qa))
 pages["/preview.html"] = '<!doctype html><html><meta name="viewport" content="width=device-width,initial-scale=1"><body style="margin:0"><iframe id="preview" sandbox="allow-scripts allow-forms allow-modals allow-popups allow-pointer-lock" style="width:100vw;height:100vh;border:0"></iframe></body></html>'
 const server = http.createServer((req, res) => {
   if (req.url === "/favicon.ico") { res.writeHead(204); res.end(); return }
+  if (req.url === "/three.min.js" || req.url.startsWith("/fonts/")) {
+    const script = req.url === "/three.min.js"
+    res.writeHead(200, { "content-type": script ? "application/javascript" : "text/css", "access-control-allow-origin": "*" })
+    res.end(script ? three : "")
+    return
+  }
   if (req.url === "/offline-three.js") {
     res.writeHead(200, { "content-type": "application/javascript", "access-control-allow-origin": "*" })
     res.end("/* The asset response did not provide the library. */")
@@ -59,7 +65,10 @@ async function check(name, run, options = {}) {
   const errors = []
   tab.on("pageerror", (error) => errors.push(String(error)))
   tab.on("console", (message) => {
-    if (message.type() === "error" && !(options.noWebGL && /Error creating WebGL context/.test(message.text()))) errors.push(message.text())
+    if (message.type() === "error" && !(options.noWebGL && /Error creating WebGL context/.test(message.text()))) {
+      const source = message.location().url
+      errors.push(/^https?:/.test(source) ? `${new URL(source).origin} ${message.text()}` : message.text())
+    }
   })
   if (options.noWebGL) await tab.addInitScript(() => {
     const original = HTMLCanvasElement.prototype.getContext
@@ -87,6 +96,10 @@ const qa = (tab) => tab.evaluate(() => window.MalikGame.qa())
 
 async function preview(tab, html) {
   await tab.goto(`${base}/preview.html`)
+  // In some Chromium versions sandboxed srcdoc requests escape Playwright's
+  // context routes. Serve the same test assets from our loopback server.
+  const local = html.replaceAll(THREE_CDN, base + "/three.min.js")
+    .replaceAll("https://fonts.googleapis.com/", base + "/fonts/")
   await tab.evaluate((src) => {
     const frame = document.getElementById("preview")
     window.gameEvents = []
@@ -94,7 +107,7 @@ async function preview(tab, html) {
       if (event.source === frame.contentWindow) window.gameEvents.push(event.data)
     })
     frame.srcdoc = src
-  }, buildCanvasSrcDoc(html))
+  }, buildCanvasSrcDoc(local))
   return tab.frameLocator("#preview")
 }
 
@@ -184,6 +197,11 @@ await check("D — a phone can answer, read the feedback, finish and restart a p
 
 async function checkCompatible(tab, html = pages["/b.html"]) {
   const frame = await preview(tab, html)
+  if (html.includes(THREE_CDN)) {
+    const game = tab.frames().find(item => item.parentFrame() === tab.mainFrame())
+    assert.ok(game)
+    await game.waitForFunction(() => typeof window.THREE?.WebGLRenderer === "function", null, { timeout: 10000 })
+  }
   const compatible = frame.frameLocator("iframe[title]")
   const playButton = compatible.locator("[data-act=play]")
   await playButton.waitFor({ state: "visible", timeout: 20000 })
