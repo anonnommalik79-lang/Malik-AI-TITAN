@@ -1628,7 +1628,7 @@ export async function runMalikMax(input: MaxInput, deps: { fetcher?: typeof fetc
         timeoutMs: remaining, signal: input.signal,
       })
       const incomplete = assessAnswerCompletion(rescue.content, { interrupted: false, finishReason: rescue.finishReason, codeIncomplete: coding && codeAnswerNeedsMore(rescue.content, task), missing: missingBriefItems(task, rescue.content), markerMissing: briefMissingMarker(task, rescue.content) }) || undefined
-      if (!visibleFinalText(rescue.content)) throw new Error("MUSE_EMPTY")
+      if (!visibleFinalText(rescue.content)) throw error
       input.signal?.throwIfAborted()
       input.onToken?.(rescue.content)
       return { content: rescue.content, provider: rescue.provider, model: rescue.model, selectedModelId: "malik-max", latencyMs: Date.now() - started, usage: rescue.usage, incomplete }

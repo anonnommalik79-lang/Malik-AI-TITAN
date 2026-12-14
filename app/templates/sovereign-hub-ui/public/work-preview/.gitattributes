@@ -1,0 +1,2 @@
+# Preserve the pinned vendor bytes checked by ESLint and the preview loader.
+*.js text eol=lf
