@@ -115,13 +115,14 @@ export async function checkUsageLimit(input: {
   })
 
   const usedChat = Math.max(usage.chatCount, input.task === "chat" ? persisted : 0)
-  const usedUpload = Math.max(getUploadUsage(userId), kind === "upload" ? persisted : 0) + Math.max(0, input.uploadCount || 0)
+  const usedUpload = Math.max(getUploadUsage(userId), kind === "upload" ? persisted : 0)
+  const requestedUploads = Math.max(1, input.uploadCount || 0)
   const usedVideo = input.task === "video" ? Math.max(usage.videoCount, persisted) : usage.videoCount
 
   if (kind === "chat" && usedChat >= limits.chat) {
     return { ok: false, code: "DAILY_LIMIT_REACHED", error: "Daily limit reached", resetAt: nextResetAt(), plan: tier, remaining: 0 }
   }
-  if ((kind === "upload" || input.uploadCount) && usedUpload >= limits.upload) {
+  if ((kind === "upload" || input.uploadCount) && usedUpload + requestedUploads > limits.upload) {
     return { ok: false, code: "DAILY_LIMIT_REACHED", error: "Daily upload limit reached", resetAt: nextResetAt(), plan: tier, remaining: 0 }
   }
   if (kind === "video" && limits.video <= 0) {
@@ -137,7 +138,7 @@ export async function checkUsageLimit(input: {
   }
 
   const remaining = kind === "upload"
-    ? limits.upload - usedUpload - 1
+    ? limits.upload - usedUpload - requestedUploads
     : kind === "video"
       ? limits.video - usedVideo - 1
       : limits.chat - usedChat - 1

@@ -23,7 +23,7 @@ export async function persistUploadMetadata(userId: string, file: UploadedFile) 
   })
 
   if (!uploaded.stored) {
-    return { stored: false, reason: uploaded.reason, file }
+    return { stored: false, reason: "Cloud upload failed.", file }
   }
 
   return {

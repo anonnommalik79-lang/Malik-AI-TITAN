@@ -8,6 +8,7 @@ export const dynamic = "force-dynamic"
 export const runtime = "nodejs"
 
 export async function POST(request: Request) {
+  if (request.headers.get("sec-fetch-site") === "cross-site") return NextResponse.json({ ok: false, error: "Forbidden" }, { status: 403 })
   const entitlement = await resolveRequestEntitlement(request)
   if (!entitlement.authenticated || !entitlement.userId || entitlement.userId === "guest") {
     return NextResponse.json({ ok: false, error: "AUTH_REQUIRED" }, { status: 401 })
@@ -32,7 +33,7 @@ export async function POST(request: Request) {
   if (!result.ok) {
     return NextResponse.json({ ok: false, error: result.error, code: result.code }, { status: 400 })
   }
-  if (result.file.kind !== "image") {
+  if (result.file.kind !== "image" || !result.file.base64) {
     return NextResponse.json({ ok: false, error: "IMAGE_REQUIRED" }, { status: 400 })
   }
 

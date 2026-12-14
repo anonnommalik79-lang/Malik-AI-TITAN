@@ -132,6 +132,65 @@ test("ordinary text still enforces limits while the shared database is offline",
   assert.equal((await checkUsageLimit(request)).code, "DAILY_LIMIT_REACHED")
 })
 
+test("upload bytes, MIME signatures, data URLs and limits are checked independently of client metadata", () => {
+  const { validateUploadFile } = workTestLoader()("lib/uploads/validate-file.ts")
+  const image = { name: "scan.png", mime: "image/png", size: 1, base64: "iVBORw0KGgo=" }
+  assert.equal(validateUploadFile(image).file.size, 8)
+  assert.equal(validateUploadFile({ ...image, base64: "data:image/png;base64," + image.base64 }).file.base64, image.base64)
+  assert.equal(validateUploadFile({ ...image, size: -1 }).code, "INVALID_SIZE")
+  assert.equal(validateUploadFile({ ...image, size: NaN }).code, "INVALID_SIZE")
+  assert.equal(validateUploadFile({ ...image, mime: "application/pdf" }).code, "MIME_MISMATCH")
+  assert.equal(validateUploadFile({ ...image, base64: "data:image/jpeg;base64," + image.base64 }).code, "MIME_MISMATCH")
+  assert.equal(validateUploadFile({ ...image, base64: "invalid=bytes" }).code, "INVALID_BASE64")
+  const text = { name: "note.txt", mime: "text/plain; charset=utf-8", size: 0, text: "ёж" }
+  assert.equal(validateUploadFile(text).file.size, 4)
+  const saved = process.env.MALIK_MAX_DOCUMENT_MB
+  try {
+    process.env.MALIK_MAX_DOCUMENT_MB = "0.001"
+    const validate = workTestLoader()("lib/uploads/validate-file.ts").validateUploadFile
+    assert.equal(validate({ ...text, text: "ё".repeat(600) }).code, "FILE_TOO_LARGE")
+    assert.equal(validate({ ...text, base64: "AAAB".repeat(400) }).code, "FILE_TOO_LARGE")
+  } finally {
+    if (saved === undefined) delete process.env.MALIK_MAX_DOCUMENT_MB
+    else process.env.MALIK_MAX_DOCUMENT_MB = saved
+  }
+})
+
+test("upload API rejects invalid batches before storage and charges only saved files, including the last slot", async () => {
+  let stored = 0, charged = 0
+  const id = "guest:" + "0".repeat(24)
+  const load = workTestLoader({
+    "@/lib/server/request-entitlement": { resolveRequestEntitlement: async () => ({ userId: id, plan: "free" }) },
+    "@/lib/server/request-frequency": { takeSharedRequestFrequency: async () => true },
+    "@/lib/ai/admin-bypass": { isDevBypassEnabled: () => false },
+    "@/lib/ai/usage": { getUsage: () => ({}) },
+    "@/lib/server/usage-persistence": {
+      getPersistedUsage: async () => 2 + charged,
+      incrementPersistedUsage: async (_id, task, delta) => { assert.equal(task, "upload"); charged += delta },
+    },
+    "@/lib/uploads/storage": {
+      isStorageConfigured: () => true,
+      persistUploadMetadata: async () => { stored++; return { stored: true } },
+    },
+  })
+  const { POST } = load("app/api/uploads/route.ts")
+  const file = { name: "ok.txt", mime: "text/plain", text: "Hi" }
+  assert.equal((await POST(request({ files: [file, { mime: "invalid" }] }))).status, 400)
+  assert.equal((await POST(request({ files: [] }))).status, 400)
+  assert.equal((await POST(request({ files: [file, file] }))).status, 429)
+  const large = request({ file })
+  large.headers.set("content-length", String(128 * 1024 * 1024))
+  assert.equal((await POST(large)).status, 413)
+  const crossSite = request({ file })
+  crossSite.headers.set("sec-fetch-site", "cross-site")
+  assert.equal((await POST(crossSite)).status, 403)
+  assert.equal(stored, 0)
+  assert.equal((await POST(request({ file }))).status, 200)
+  assert.equal((await POST(request({ file }))).status, 429)
+  assert.equal(charged, 1)
+  assert.equal(stored, 1)
+})
+
 test("execution rejects oversized JSON before calling runner", async () => {
   const load = fixture(account, true, {
     "@/lib/server/code-execution-runtime": { executeMalikCode: () => assert.fail("oversized code must not run"), malikCodeExecutionStatus: () => ({}) },

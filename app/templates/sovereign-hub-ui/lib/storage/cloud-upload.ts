@@ -109,7 +109,10 @@ export async function uploadMediaAsset(input: {
       Key: key,
       Body: buffer,
       ContentType: String(input.mime || "application/octet-stream").split(";")[0],
-      CacheControl: "public, max-age=31536000, immutable",
+      ...(kind === "text" || kind === "document" ? {
+        ContentDisposition: "attachment",
+        CacheControl: "private, no-store",
+      } : { CacheControl: "public, max-age=31536000, immutable" }),
       Metadata: { owner, kind },
     }))
     const publicUrl = `${storage.cfg.publicBaseUrl.replace(/\/+$/, "")}/${key.split("/").map(encodeURIComponent).join("/")}`
