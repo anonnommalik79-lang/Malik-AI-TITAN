@@ -7,6 +7,7 @@ import { useAuth } from "@workos-inc/authkit-nextjs/components"
 import { Component, useState, useCallback, useEffect, useRef } from "react"
 import { MALIK_CLOSE_MOBILE_MENU_EVENT, MALIK_OPEN_WORK_EVENT, Sidebar } from "./sidebar"
 import { MobileViewport } from "./MobileViewport"
+import { TurboLaunch } from "./TurboLaunch"
 const ComputePanel = dynamic(() => import("./compute/ComputePanel"))
 import { WelcomeScreen } from "./welcome-screen"
 import { fitChatAttachmentText, MAX_CHAT_HISTORY_TEXT_CHARS } from "@/lib/media/chat-text-excerpt"
@@ -5091,10 +5092,11 @@ function buildDashboardRuntimeDiagnostics() {
 
 
 
-export function Dashboard({ guestMode = false, initialView = "home", initialWorkspaceMode }: {
+export function Dashboard({ guestMode = false, initialView = "home", initialWorkspaceMode, turboLaunchEnabled = false }: {
   guestMode?: boolean
   initialView?: "home" | "compute" | "photo-generation" | "video-generation" | "music-generation"
   initialWorkspaceMode?: WorkspaceMode
+  turboLaunchEnabled?: boolean
 }) {
   const { user: workOSUser, loading: workOSLoading } = useAuth()
 // MALIK_LOGOUT_BRIDGE_V1
@@ -8787,6 +8789,12 @@ const shouldShowMobilePreviewButton =
         />
       </div>
       <div className="malik-main-column flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        <TurboLaunch
+          enabled={turboLaunchEnabled && storageRestored && planResolved && !workOSLoading && canUseMalikModel("malik-turbo", currentPlan)}
+          guest={guestMode}
+          accountScope={guestMode ? "guest" : workOSUser?.id || ""}
+          onTry={() => { safeOpenView("home", "manual"); handleModelChange("malik-turbo") }}
+        />
         <TitanTopBar
           activeView={activeView}
           workspaceMode={workspaceMode}
