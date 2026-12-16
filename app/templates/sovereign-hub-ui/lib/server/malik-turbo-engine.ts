@@ -1,6 +1,7 @@
 import "server-only"
 import { ChatSseDecoder, ThinkFilter, sseFrameData, MAX_CHAT_RESULT_CHARS } from "@/lib/ai/chat-stream-contract"
 import { isCodeRequest, isFastChatRequest } from "@/lib/ai/request-kind"
+import { normalizeProviderTokenUsage } from "@/lib/ai/token-telemetry"
 import type { HistoryMessage, MalikAttachment, ProviderMessage, StrictMalikResult } from "./malik-model-router"
 
 export const TURBO_LANES = {
@@ -25,7 +26,7 @@ export type TurboInput = {
   onToken?: (chunk: string) => void
 }
 type Usage = { prompt_tokens: number; completion_tokens: number; total_tokens: number }
-type LaneResult = { content: string; finish: string; model: string; usage: Usage }
+type LaneResult = { content: string; finish: string; model: string; usage?: Usage }
 type Build = (lane: PrivateLane, input: TurboInput) => ProviderMessage[]
 export class TurboError extends Error {
   constructor(public code: string, message: string, public status = 503) { super(message); this.name = "TurboError" }
@@ -57,11 +58,10 @@ export function classifyTurbo(input: Pick<TurboInput, "prompt" | "taskPrompt" | 
   if (/\b(?:integral|equation|physics|chemistry|derivative|proof|mathematics|calculate|reasoning)\b|интеграл|уравнен|производн|физик|хими|математ|вычисл|докажи|логическ|аналитик|исследован|стратеги|есеп|теңдеу|туынды|дәлелде/iu.test(p)) return "science"
   return isFastChatRequest(p) || p.length < 450 ? "chat" : "science"
 }
-function usageOf(u: any, estimate: number, output: number): Usage {
-  const n = (x: any, fallback: number) => x != null && Number.isFinite(Number(x)) && Number(x) >= 0 ? Number(x) : fallback
-  const prompt_tokens = n(u?.prompt_tokens, estimate)
-  const completion_tokens = n(u?.completion_tokens, output)
-  return { prompt_tokens, completion_tokens, total_tokens: n(u?.total_tokens, prompt_tokens + completion_tokens) }
+function usageOf(u: unknown): Usage | undefined {
+  const usage = normalizeProviderTokenUsage(u)
+  if (!usage || usage.inputTokens === undefined || usage.outputTokens === undefined) return undefined
+  return { prompt_tokens: usage.inputTokens, completion_tokens: usage.outputTokens, total_tokens: usage.totalTokens }
 }
 function cooldown(lane: TurboLane, status: number, headers: Headers) {
   const raw = headers.get("retry-after")
@@ -96,14 +96,28 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
     emit?.(clean)
   }
   try {
-    // Munito documents these exact model-specific reasoning levels. Fortytwo remains isolated.
-    const response = await fetcher(cfg.provider === "munito" ? "https://api.munito.ai/inference/v1/chat/completions" : "https://api.fortytwo.network/v1/chat/completions", {
+    const endpoint = cfg.provider === "munito" ? "https://api.munito.ai/inference/v1/chat/completions" : "https://api.fortytwo.network/v1/chat/completions"
+    const send = (baseline: boolean) => fetcher(endpoint, {
       method: "POST", signal: controller.signal, redirect: "error",
       headers: { authorization: "Bearer " + key, "content-type": "application/json", ...(cfg.provider === "munito" ? {"munito-service-tier":"flex"} : {}) },
-      body: JSON.stringify({ model: cfg.model, messages, max_tokens, stream, ...(cfg.provider === "munito" ? { reasoning_effort: cfg.effort, ...(stream ? {stream_options:{include_usage:true}} : {}) } : {}) }),
+      body: JSON.stringify({ model: cfg.model, messages,
+        max_tokens: baseline ? Math.min(max_tokens, 8192) : max_tokens,
+        stream: baseline ? false : stream,
+        ...(!baseline && cfg.provider === "munito" ? { reasoning_effort: cfg.effort, ...(stream ? {stream_options:{include_usage:true}} : {}) } : {}),
+      }),
     })
+    let response = await send(false)
+    // Optional parameters/large budgets can fail even when the base API works.
+    // Retry once only before any visible text, with the previously smoke-tested JSON contract.
+    if ([400, 422, 503].includes(response.status)) {
+      console.warn("[TURBO] baseline retry", JSON.stringify({lane, provider:cfg.provider, model:cfg.model, status:response.status}))
+      await response.body?.cancel().catch(() => {})
+      signal?.throwIfAborted()
+      response = await send(true)
+    }
     if (!response.ok) {
       cooldown(lane, response.status, response.headers)
+      console.warn("[TURBO] upstream failure", JSON.stringify({lane, provider:cfg.provider, model:cfg.model, status:response.status}))
       await response.body?.cancel().catch(() => {})
       throw new TurboError("TURBO_UPSTREAM", "Движок недоступен (HTTP " + response.status + ").", response.status)
     }
@@ -120,7 +134,7 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
             const payload = JSON.parse(data)
             if (payload.error) throw new TurboError("TURBO_STREAM_ERROR", "Ошибка потока провайдера.")
             if (typeof payload.model === "string") model = payload.model
-            if (payload.usage) actual = usageOf(payload.usage, estimate, Math.ceil(content.length / 2))
+            if (payload.usage) actual = usageOf(payload.usage)
             const c = payload.choices?.[0]
             if (typeof c?.delta?.content === "string") append(c.delta.content)
             if (typeof c?.finish_reason === "string") finish = c.finish_reason
@@ -135,20 +149,21 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
       const c = payload.choices?.[0]
       if (typeof c?.message?.content === "string") append(c.message.content)
       finish = c?.finish_reason || ""
-      if (payload.usage) actual = usageOf(payload.usage, estimate, Math.ceil(content.length / 2))
+      if (payload.usage) actual = usageOf(payload.usage)
     }
     const tail = filter.flush()
     if (tail) { content += tail; emit?.(tail) }
     signal?.throwIfAborted()
     if (!content.trim()) throw new TurboError("TURBO_EMPTY", "Движок не вернул ответ.")
-    return { content, finish, model, usage: actual || usageOf(null, estimate, Math.ceil(content.length / 2)) }
+    console.info("[TURBO] lane completed", JSON.stringify({lane, provider:cfg.provider, model, finish, usage:actual ?? null}))
+    return { content, finish, model, usage: actual }
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener("abort", abort)
     release(actual?.total_tokens)
   }
 }
-const sumUsage = (a: Usage, b: Usage): Usage => ({ prompt_tokens:a.prompt_tokens+b.prompt_tokens, completion_tokens:a.completion_tokens+b.completion_tokens, total_tokens:a.total_tokens+b.total_tokens })
+const sumUsage = (a?: Usage, b?: Usage): Usage | undefined => a && b ? ({ prompt_tokens:a.prompt_tokens+b.prompt_tokens, completion_tokens:a.completion_tokens+b.completion_tokens, total_tokens:a.total_tokens+b.total_tokens }) : undefined
 export async function runMalikTurbo(input: TurboInput, build: Build, fetcher: typeof fetch = fetch): Promise<StrictMalikResult> {
   const started = Date.now()
   const primary = classifyTurbo(input)
@@ -183,9 +198,10 @@ export async function runMalikTurbo(input: TurboInput, build: Build, fetcher: ty
         ...(final.finish !== "stop" ? { incomplete: { reason: "length" as const } } : {}) }
     } catch (error) {
       input.signal?.throwIfAborted()
+      console.warn("[TURBO] lane failed", JSON.stringify({lane, provider:TURBO_LANES[lane].provider, model:TURBO_LANES[lane].model, code:error instanceof TurboError ? error.code : "NETWORK_OR_TIMEOUT"}))
       if (wrote) throw new TurboError("TURBO_PARTIAL", "Поток ответа прерван; повторный поток не запускается.")
       last = error
     }
   }
-  throw last || new TurboError("TURBO_UNAVAILABLE", "Все подходящие движки Turbo недоступны.")
+  throw last instanceof TurboError ? last : new TurboError("TURBO_UNAVAILABLE", "Все подходящие движки Turbo недоступны.")
 }
