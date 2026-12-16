@@ -31,15 +31,15 @@ if (MALIK_FLASH_PREVIEW_ENABLED) {
   assert.equal(getMalikModel("malik-flash").provider, "malik-browser-bridge")
   assert.equal(getMalikModel("malik-flash").brand, "malik")
   assert.deepEqual(getMalikModel("malik-flash"), MALIK_FLASH_MODEL)
-  assert.equal(PUBLIC_MALIK_MODELS[1]?.id, "malik-flash", "Flash follows MAX")
+  assert.equal(PUBLIC_MALIK_MODELS[2]?.id, "malik-flash", "Flash follows Turbo")
   assert.equal(canUseMalikModel("malik-flash", "free"), true)
   assert.equal(canUseMalikModel("malik-flash", "pro"), true)
 }
 assert.equal(getMalikModel("malik-max").label, "MalikLLM MAX")
 assert.equal(getMalikModel("malik-max").provider, "malik-orchestrator")
-assert.equal(PUBLIC_MALIK_MODELS[MALIK_FLASH_PREVIEW_ENABLED ? 3 : 2]?.id, "malik-oil-1tb", "Oil BETA must follow MAX")
+assert.equal(PUBLIC_MALIK_MODELS[MALIK_FLASH_PREVIEW_ENABLED ? 3 : 2]?.id, "malik-oil-1tb", "Oil BETA must follow Turbo and optional Flash")
 assert.deepEqual(
-  PUBLIC_MALIK_MODELS.slice(MALIK_FLASH_PREVIEW_ENABLED ? 3 : 2, (MALIK_FLASH_PREVIEW_ENABLED ? 3 : 2) + GOOGLE_AI_POOL_MODELS.length).map((model) => model.id),
+  PUBLIC_MALIK_MODELS.slice(MALIK_FLASH_PREVIEW_ENABLED ? 4 : 3, (MALIK_FLASH_PREVIEW_ENABLED ? 4 : 3) + GOOGLE_AI_POOL_MODELS.length).map((model) => model.id),
   GOOGLE_AI_POOL_MODELS.map((model) => model.id),
   "Official Google Gemini/Gemma pool must remain below MAX and Oil BETA",
 )
@@ -49,7 +49,7 @@ assert.deepEqual(
 )
 assert.ok(GOOGLE_AI_POOL_MODELS.every((model) => model.provider === "google-ai" && model.brand === "google" && model.tier === "pro"))
 
-assert.equal(PUBLIC_MALIK_MODELS.length, MALIK_FLASH_PREVIEW_ENABLED ? 134 : 133)
+assert.equal(PUBLIC_MALIK_MODELS.length, MALIK_FLASH_PREVIEW_ENABLED ? 135 : 134)
 // Oil BETA is publicly selectable second, while remaining special provider
 // availability is reported by the real runtime rather than promising 3/3.
 assert.deepEqual(FREE_MALIK_MODELS.map((model) => model.id), MALIK_FLASH_PREVIEW_ENABLED ? ["malik-max", "malik-turbo", "malik-flash", "malik-oil-1tb"] : ["malik-max", "malik-turbo", "malik-oil-1tb"], "Only the intended models are free")
@@ -86,7 +86,7 @@ assert.equal(oil.tier, "free")
 assert.equal(canUseMalikModel(oil.id, "free"), true)
 assert.equal(canUseMalikModel(oil.id, "owner"), true)
 assert.ok(!MAX_ROUTER_MODEL_IDS.includes(oil.id), "An ensemble must not recursively auto-route into MAX")
-assert.equal(PUBLIC_MALIK_MODELS[MALIK_FLASH_PREVIEW_ENABLED ? 2 : 1].id, oil.id)
+assert.equal(PUBLIC_MALIK_MODELS[MALIK_FLASH_PREVIEW_ENABLED ? 3 : 2].id, oil.id)
 const oilLogo = readFileSync("components/sovereign/MalikModelSelector.tsx", "utf8")
 assert.match(oilLogo, /"malik-oil": \{ label: "Malik Oil 1TB.*urls: \[MALIK_MAX_ICON\]/)
 assert.match(oilLogo, /model\.id === "malik-oil-1tb"/)
@@ -113,7 +113,7 @@ assert.equal(ling.tier, "pro")
 assert.equal(ling.access, "free")
 assert.equal(canUseMalikModel(ling.id, "owner"), true)
 assert.equal(canUseMalikModel(ling.id, "free"), false)
-assert.equal(PUBLIC_MALIK_MODELS[(MALIK_FLASH_PREVIEW_ENABLED ? 3 : 2) + GOOGLE_AI_POOL_MODELS.length]?.id, ling.id)
+assert.equal(PUBLIC_MALIK_MODELS[(MALIK_FLASH_PREVIEW_ENABLED ? 4 : 3) + GOOGLE_AI_POOL_MODELS.length]?.id, ling.id)
 assert.ok(!MAX_ROUTER_MODEL_IDS.includes(ling.id), "Ling quota must not be auto-spent")
 const lingSelector = readFileSync("components/sovereign/MalikModelSelector.tsx", "utf8")
 const selectedRouter = readFileSync("lib/server/malik-model-router.ts", "utf8")
