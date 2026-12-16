@@ -944,6 +944,8 @@ export async function runStrictMalikModel(input: {
   maxTokens?: number
   temperature?: number
   reasoningEffort?: "low" | "medium" | "high"
+  /** Trusted internal stage routing, never read directly from request JSON. */
+  turboLane?: "chat" | "code" | "science" | "vision"
   publicModelLabel?: string
   allowCatalog?: boolean
   fastCode?: boolean
@@ -961,7 +963,7 @@ export async function runStrictMalikModel(input: {
     try {
       return await runMalikTurbo(input, (lane, request) => buildMessages({
         ...request,
-        model: { ...getMalikModel("malik-turbo"), capabilities: lane === "vision" ? ["text", "vision", "reasoning"] : ["text", "code", "reasoning"] },
+        model: { ...getMalikModel("malik-turbo"), capabilities: lane === "vision" || lane === "science" ? ["text", "vision", "reasoning"] : ["text", "code", "reasoning"] },
         publicModelLabel: "MalikLLM Turbo",
         fastMode: lane === "chat",
       }))
@@ -969,7 +971,7 @@ export async function runStrictMalikModel(input: {
       input.signal?.throwIfAborted()
       // Only rescue before visible text. Never splice a second answer into an existing stream.
       const recoverable = error instanceof TurboError &&
-        error.code !== "TURBO_PARTIAL" && (error.status === 429 || error.status >= 500 || [400, 422].includes(error.status))
+        error.code !== "TURBO_PARTIAL" && (error.status === 429 || error.status >= 500 || [400, 401, 402, 403, 422].includes(error.status))
       if (recoverable && options.allowFallback !== false) {
         console.warn("[TURBO] switching to MAX backup", error.code, error.status)
         const engine = await import("./malik-max-engine")
