@@ -4,11 +4,11 @@ import { isCodeRequest, isFastChatRequest } from "@/lib/ai/request-kind"
 import type { HistoryMessage, MalikAttachment, ProviderMessage, StrictMalikResult } from "./malik-model-router"
 
 export const TURBO_LANES = {
-  chat: { provider: "munito", model: "google/gemma-4-12b", cap: 6000, daily: 4000000, timeout: 20000 },
-  code: { provider: "munito", model: "qwen/qwen4-35b-a3b", cap: 20000, daily: 4000000, timeout: 90000 },
-  vision: { provider: "munito", model: "thinkingmachines/inkling-2-mini", cap: 7500, daily: 4000000, timeout: 90000 },
-  science: { provider: "munito", model: "deepseek-ai/deepseek-v4.1-flash-1017", cap: 60000, daily: 2000000, timeout: 110000 },
-  expert: { provider: "fortytwo", model: "deepseek/deepseek-v4.1-flash-1017:free", cap: 16000, daily: 4000000, timeout: 150000 },
+  chat: { provider: "munito", model: "google/gemma-4-12b", cap: 6000, context: 32768, effort: "none", daily: 4000000, timeout: 20000 },
+  code: { provider: "munito", model: "qwen/qwen4-35b-a3b", cap: 20000, context: 256000, effort: "xhigh", daily: 4000000, timeout: 90000 },
+  vision: { provider: "munito", model: "thinkingmachines/inkling-2-mini", cap: 7500, context: 256000, effort: "max", daily: 4000000, timeout: 90000 },
+  science: { provider: "munito", model: "deepseek-ai/deepseek-v4.1-flash-1017", cap: 60000, context: 256000, effort: "max", daily: 2000000, timeout: 110000 },
+  expert: { provider: "fortytwo", model: "deepseek/deepseek-v4.1-flash-1017:free", cap: 16000, context: 128000, effort: "max", daily: 4000000, timeout: 150000 },
 } as const
 export type TurboLane = keyof typeof TURBO_LANES
 type PrivateLane = Exclude<TurboLane, "expert">
@@ -76,7 +76,7 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
   if (!key) throw new TurboError("TURBO_KEY_MISSING", "API движка не настроен.")
   signal?.throwIfAborted()
   const estimate = Math.max(1, Math.ceil(JSON.stringify(messages).length / 2))
-  const max_tokens = Math.floor(Math.min(budget, cfg.cap))
+  const max_tokens = Math.floor(Math.min(budget, cfg.cap, cfg.context - estimate))
   if (max_tokens < 128) throw new TurboError("TURBO_BUDGET", "Недостаточно токенов.", 429)
   const release = reserve(lane, estimate + max_tokens)
   const controller = new AbortController()
@@ -96,11 +96,11 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
     emit?.(clean)
   }
   try {
-    // Baseline tested parameters only; advanced reasoning options require live capability probes before enablement.
+    // Munito documents these exact model-specific reasoning levels. Fortytwo remains isolated.
     const response = await fetcher(cfg.provider === "munito" ? "https://api.munito.ai/inference/v1/chat/completions" : "https://api.fortytwo.network/v1/chat/completions", {
       method: "POST", signal: controller.signal, redirect: "error",
       headers: { authorization: "Bearer " + key, "content-type": "application/json", ...(cfg.provider === "munito" ? {"munito-service-tier":"flex"} : {}) },
-      body: JSON.stringify({ model: cfg.model, messages, max_tokens, stream }),
+      body: JSON.stringify({ model: cfg.model, messages, max_tokens, stream, ...(cfg.provider === "munito" ? { reasoning_effort: cfg.effort, ...(stream ? {stream_options:{include_usage:true}} : {}) } : {}) }),
     })
     if (!response.ok) {
       cooldown(lane, response.status, response.headers)
@@ -167,6 +167,7 @@ export async function runMalikTurbo(input: TurboInput, build: Build, fetcher: ty
       const deep = primary !== "chat" && primary !== "vision" && input.reasoningEffort === "high" && lane === primary
       const answer = await callLane(lane, messages, budget, input.signal, deep ? undefined : (s) => { wrote = true; input.onToken?.(s) }, fetcher)
       let final = answer
+      let finalLane: PrivateLane = lane
       let usage = answer.usage
       if (deep && answer.finish === "stop") {
         // Review only when requested depth allows it. Critic is advisory, not proof.
@@ -174,15 +175,15 @@ export async function runMalikTurbo(input: TurboInput, build: Build, fetcher: ty
           const reviewLane = lane === "code" ? "science" : "code"
           const review = await callLane(reviewLane, [...messages, {role:"assistant",content:answer.content}, {role:"user",content:"Independently verify the preceding draft against the original task. Return a corrected, complete final answer only. Do not invent tests or evidence."}], budget, input.signal, undefined, fetcher)
           usage = sumUsage(usage, review.usage)
-          if (review.finish === "stop") final = review
+          if (review.finish === "stop") { final = review; finalLane = reviewLane }
         } catch { input.signal?.throwIfAborted() }
       }
       if (deep) input.onToken?.(final.content)
-      return { content:final.content, provider:TURBO_LANES[lane].provider, model:final.model, selectedModelId:input.modelId, latencyMs:Date.now()-started, usage,
+      return { content:final.content, provider:TURBO_LANES[finalLane].provider, model:final.model, selectedModelId:input.modelId, latencyMs:Date.now()-started, usage,
         ...(final.finish !== "stop" ? { incomplete: { reason: "length" as const } } : {}) }
     } catch (error) {
       input.signal?.throwIfAborted()
-      if (wrote) throw error
+      if (wrote) throw new TurboError("TURBO_PARTIAL", "Поток ответа прерван; повторный поток не запускается.")
       last = error
     }
   }
