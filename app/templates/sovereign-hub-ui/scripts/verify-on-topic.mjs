@@ -431,8 +431,7 @@ check("the chat router uses the follow-up, the user's context and the resolved q
   assert.match(router, /!legacyFocus\.followUp/)
 })
 
-console.log(failures ? `\n${failures} failing\n` : "\nall on-topic checks passed\n")
-process.exit(failures ? 1 : 0)
+
 
 
 check("task invitations are not public lookups", () => {
@@ -445,4 +444,5 @@ check("task invitations are not public lookups", () => {
   }
   assert.equal(publicLookupRequest("кто такой Абай")?.kind, "person")
 })
-if (failures) process.exitCode = 1
+console.log(failures ? `\n${failures} failing\n` : "\nall on-topic checks passed\n")
+process.exit(failures ? 1 : 0)
