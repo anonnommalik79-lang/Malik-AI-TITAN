@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto"
 import { resolveRequestEntitlement } from "@/lib/server/request-entitlement"
 import { appendFounderMessage, MAX_FOUNDER_TEXT_CHARS, type FounderMessageSource, type FounderMessageStatus } from "@/lib/server/founder-message-log"
 import { chatCompletionError, MAX_CHAT_SSE_FRAME_CHARS, mergeChatStreamText, parseChatSseFrame } from "@/lib/ai/chat-stream-contract"
+import { normalizeFounderInference, type FounderInferenceReceipt } from "@/lib/ai/founder-inference-receipt"
 
 type Endpoint = (request: Request) => Promise<Response>
 const MAX_TEXT = MAX_FOUNDER_TEXT_CHARS
@@ -62,15 +63,17 @@ export function withFounderRequestAudit(handler: Endpoint, source: FounderMessag
 
     const id = randomUUID(), createdAt = new Date().toISOString(), start = Date.now(), userId = entitlement.userId
     let textTruncated = prompt.length > MAX_TEXT
+    const requested = body && typeof body === "object" ? body as { model?: unknown; modelId?: unknown } : null
+    const requestedModelId = normalizeFounderInference({ requestedModelId: requested?.model || requested?.modelId })?.requestedModelId
     const save = async (input: {
       status: FounderMessageStatus; assistantText?: string; provider?: string; model?: string;
-      errorCode?: string; errorMessage?: string; httpStatus?: number
+      errorCode?: string; errorMessage?: string; httpStatus?: number; inference?: FounderInferenceReceipt
     }) => {
       try {
         const stored = await appendFounderMessage({
           id, userId, source, userText, createdAt, status: input.status,
           assistantText: redact(input.assistantText), provider: redact(input.provider).slice(0, 100),
-          model: redact(input.model).slice(0, 160), errorCode: redact(input.errorCode).slice(0, 120),
+          model: redact(input.model).slice(0, 160), inference: normalizeFounderInference({ requestedModelId, ...input.inference }), errorCode: redact(input.errorCode).slice(0, 120),
           errorMessage: redact(input.errorMessage).slice(0, 800), httpStatus: input.httpStatus,
           durationMs: Date.now() - start,
           textTruncated: textTruncated || String(input.assistantText || "").length > MAX_TEXT,
@@ -100,6 +103,7 @@ export function withFounderRequestAudit(handler: Endpoint, source: FounderMessag
         status: failed ? "failed" : "success",
         assistantText: failed ? "" : bodyAnswer(payload, raw),
         provider: payload?.provider, model: payload?.model,
+        inference: normalizeFounderInference({ ...payload, requestedModelId }),
         errorCode: failed ? codeFor(payload, response.status) : undefined,
         errorMessage: failed ? (payload?.message || payload?.error?.message || payload?.error || response.statusText) : undefined,
         httpStatus: response.status,
@@ -109,7 +113,9 @@ export function withFounderRequestAudit(handler: Endpoint, source: FounderMessag
 
     const reader = response.body.getReader(), decoder = new TextDecoder()
     let pending = "", answer = "", done = false, errored = !response.ok, errorMessage = "", errorCode = ""
-    let provider = "", model = "", finished = false
+    let provider = "", model = ""
+    let inference: FounderInferenceReceipt | undefined
+    let terminalWrite: Promise<void> | undefined
     const recordParseError = (error: unknown) => {
       errored = true; errorCode = "AUDIT_STREAM_PARSE"
       errorMessage = error instanceof Error ? error.message : "Audit stream could not be parsed"
@@ -120,13 +126,15 @@ export function withFounderRequestAudit(handler: Endpoint, source: FounderMessag
         if (!event) return
         const { type, payload } = event
         if (type === "done") {
-          done = true; provider = String(payload.provider || provider); model = String(payload.model || payload.selectedModelId || model)
+          if (done) return
+          done = true; provider = String(payload.provider || provider); model = String(payload.model || model)
+          inference = normalizeFounderInference({ ...payload, requestedModelId })
           const completionError = chatCompletionError(payload)
-          if (completionError) { errored = true; errorMessage = completionError }
+          if (completionError) { errored = true; errorMessage = completionError; errorCode = codeFor(payload, response.status) || "COMPLETION_FAILED" }
           const hasFinalContent = typeof payload.finalContent === "string" && payload.finalContent.trim()
           if (!hasFinalContent && typeof payload.content === "string") {
             textTruncated ||= payload.content.length > MAX_TEXT
-            answer = mergeChatStreamText(answer, payload.content.slice(0, MAX_TEXT), "snapshot").slice(0, MAX_TEXT)
+            answer = payload.content.slice(0, MAX_TEXT)
           }
           // The exact final answer delivered to the UI may replace an earlier
           // draft after verification. Never keep that discarded draft instead.
@@ -134,7 +142,12 @@ export function withFounderRequestAudit(handler: Endpoint, source: FounderMessag
             textTruncated ||= payload.finalContent.length > MAX_TEXT
             answer = payload.finalContent.slice(0, MAX_TEXT)
           }
+          // The terminal event is authoritative; a client may close immediately after it.
+          if (!completionError && errorCode === "AUDIT_STREAM_PARSE" && (hasFinalContent || typeof payload.content === "string")) { errored = false; errorCode = ""; errorMessage = "" }
+          void finish()
+          return
         }
+        if (done) return
         if (type === "error") {
           errored = true; errorMessage = String(payload.message || payload.error || "Streaming failed")
           errorCode = String(payload.code || payload.errorCode || "STREAM_ERROR")
@@ -167,19 +180,20 @@ export function withFounderRequestAudit(handler: Endpoint, source: FounderMessag
         recordParseError(new Error("Audit stream frame exceeds the safe size limit"))
       }
     }
-    const finish = async (interrupted = false) => {
-      if (finished) return
-      finished = true
+    const finish = (interrupted = false): Promise<void> => {
+      if (terminalWrite) return terminalWrite
       if (done && !errored && !answer.trim()) {
         errored = true; errorCode = "EMPTY_ANSWER"; errorMessage = "Stream completed without answer content"
       }
-      await save({
-        status: interrupted || (!done && !errored) ? "interrupted" : errored ? "failed" : "success",
-        assistantText: answer, provider, model,
-        errorCode: errored ? errorCode || `HTTP_${response.status}` : interrupted || !done ? "STREAM_INTERRUPTED" : undefined,
-        errorMessage: errored ? errorMessage : interrupted || !done ? "Stream ended without a completion event" : undefined,
+      const partial = Boolean(inference?.incomplete) || !done && (interrupted || !errored)
+      terminalWrite = save({
+        status: errored ? "failed" : partial ? "interrupted" : "success",
+        assistantText: answer, provider, model, inference,
+        errorCode: errored ? errorCode || `HTTP_${response.status}` : inference?.incomplete ? "ANSWER_INCOMPLETE" : partial ? "STREAM_INTERRUPTED" : undefined,
+        errorMessage: errored ? errorMessage : partial && !done ? "Stream ended without a completion event" : undefined,
         httpStatus: response.status,
       })
+      return terminalWrite
     }
     const stream = new ReadableStream<Uint8Array>({
       async pull(controller) {
