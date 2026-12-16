@@ -226,43 +226,62 @@ export const SIMULATE_3D_JS = String.raw`(function () {
 /** The two runs (each from its own sandbox) put together into one verdict. */
 export function combineRuns(baseline: number, idle: SmokeRun, active: SmokeRun | null): SmokeOutcome {
   return {
-    ok: !idle.error && !(active && active.error),
+    ok: !idle.error && !!active && !active.error,
     baselineOps: baseline,
     idle,
     active: active || undefined,
-    reacts: !!active && (active.sig !== idle.sig || active.score !== idle.score || active.level !== idle.level),
+    reacts: active && !idle.error && !active.error
+      ? active.sig !== idle.sig || active.score !== idle.score || active.level !== idle.level
+      : undefined,
   }
 }
 
-/** Problems worth sending back to the model, from a finished run. */
-export function smokeProblems(outcome: SmokeOutcome, engine: "2d" | "3d" = "2d"): string[] {
-  if (outcome.notRun) return []
+type SmokeAssessment = { problems: string[]; reactsToInput?: boolean; drawProblems?: string[] }
+
+function measured(run: SmokeRun) {
+  return Number.isInteger(run.frames) && run.frames > 0 && run.frames <= SMOKE_FRAMES
+    && (run.frames === SMOKE_FRAMES || !!run.ended)
+    && [run.gameOpsPerFrame, run.lowFrames, run.nan].every((n) => Number.isFinite(n) && n >= 0)
+}
+
+/** Keep the evidence for the passport and the repair prompt in sync. A failed
+ * runner isn't a passing game, nor evidence of blank frames or dead controls. */
+export function assessSmoke(outcome: SmokeOutcome, engine: "2d" | "3d" = "2d"): SmokeAssessment {
   const problems: string[] = []
-  if (!outcome.ok && outcome.stage && outcome.stage !== "simulate" && !outcome.idle) {
+  if (outcome.notRun) return { problems }
+  if (!outcome.ok && !outcome.idle) {
     const line = /game\.js:(\d+)/u.exec(outcome.stack || "")?.[1]
     if (outcome.stage === "load") problems.push(`game.js${line ? `:${line}` : ""} throws while loading: ${outcome.error}`)
     else if (outcome.stage === "contract") problems.push(String(outcome.error))
     else if (outcome.stage === "timeout" || /timed out/iu.test(outcome.error || "")) problems.push("the game froze in its test run: look for an endless while/for loop or work that grows every frame")
-    else if (outcome.error) problems.push(`the test run failed: ${outcome.error}`)
-    return problems
+    else problems.push(`the test run failed: ${outcome.error || outcome.stage || "no simulation result"}`)
+    return { problems }
   }
-  if (outcome.stage === "simulate" && /timed out/iu.test(outcome.error || "")) problems.push("the game froze or is far too slow in its test run: look for an endless loop or work that grows every frame")
   for (const [label, run] of [["without input", outcome.idle], ["while playing", outcome.active]] as const) {
     if (!run) continue
     if (run.error) problems.push(`game.js${run.error.line ? `:${run.error.line}` : ""} crashes in ${run.error.where || "the game"}() ${label} after ${run.frames} frames: ${run.error.message}`)
   }
   const idle = outcome.idle
   const active = outcome.active
-  if (idle && !idle.error && active && !active.error) {
-    if (!outcome.reacts) problems.push(engine === "3d"
-      ? "the controls change nothing: with WASD, Space, Shift, mouse look and clicks the game plays exactly as with no input — create the hero with api.player(...) or read api.axis/api.key/api.pressed/api.look in update()"
-      : "the controls change nothing: with arrows/WASD, Space, Shift, digits and mouse/touch taps the game plays exactly as with no input — read api.key/api.pressed/api.axis/api.pointer in update()")
-    const ran = Math.max(1, active.frames)
-    if (active.gameOpsPerFrame < 3 && active.lowFrames > ran * 0.8) problems.push(engine === "3d"
-      ? "the scene is nearly empty — build the world in start(): api.sky, api.ground and the level's objects, the hero and the enemies"
-      : "draw() puts almost nothing on the screen — draw the world, the player and the objects every frame")
-    if (active.nan > 20 || idle.nan > 20) problems.push(`drawing receives NaN coordinates (${Math.max(active.nan, idle.nan)} times) — some value is undefined in the math (check dt, sizes, positions)`)
-    if (idle.ended && idle.frames < 30) problems.push(`the run ends by itself after ${idle.frames} frames without any input — give the player time to start`)
+  if (problems.length) return { problems }
+  if (!outcome.ok || !idle || !active || !measured(idle) || !measured(active) || typeof outcome.reacts !== "boolean") {
+    return { problems: ["the test run did not finish both simulations with valid measurements"] }
   }
-  return problems
+  if (!outcome.reacts) problems.push(engine === "3d"
+    ? "the controls change nothing: with WASD, Space, Shift, mouse look and clicks the game plays exactly as with no input — create the hero with api.player(...) or read api.axis/api.key/api.pressed/api.look in update()"
+    : "the controls change nothing: with arrows/WASD, Space, Shift, digits and mouse/touch taps the game plays exactly as with no input — read api.key/api.pressed/api.axis/api.pointer in update()")
+  const ran = Math.max(1, active.frames)
+  const drawProblems: string[] = []
+  if (active.gameOpsPerFrame < 3 && active.lowFrames > ran * 0.8) drawProblems.push(engine === "3d"
+    ? "the scene is nearly empty — build the world in start(): api.sky, api.ground and the level's objects, the hero and the enemies"
+    : "draw() puts almost nothing on the screen — draw the world, the player and the objects every frame")
+  if (active.nan > 20 || idle.nan > 20) drawProblems.push(`drawing receives NaN coordinates (${Math.max(active.nan, idle.nan)} times) — some value is undefined in the math (check dt, sizes, positions)`)
+  problems.push(...drawProblems)
+  if (idle.ended && idle.frames < 30) problems.push(`the run ends by itself after ${idle.frames} frames without any input — give the player time to start`)
+  return { problems, reactsToInput: outcome.reacts, drawProblems }
+}
+
+/** Problems worth sending back to the model, from a finished run. */
+export function smokeProblems(outcome: SmokeOutcome, engine: "2d" | "3d" = "2d"): string[] {
+  return assessSmoke(outcome, engine).problems
 }

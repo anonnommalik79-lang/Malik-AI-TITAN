@@ -7,7 +7,7 @@ import { buildGameHtml } from "./page"
 import { gamePassport } from "./passport"
 import { GAME_PLANNER_SYSTEM, fallbackGamePlan, gameLocale, gamePlannerPrompt, mergeGamePlan, parseJsonObject } from "./plan"
 import { staticGameReport } from "./qa"
-import { smokeProblems, type SmokeOutcome } from "./smoke-harness"
+import { assessSmoke, type SmokeOutcome } from "./smoke-harness"
 import type { GamePlan, GameQa, GameResult } from "./types"
 import { GAME_QUESTIONS_SYSTEM, learningGameRequest, readyArcade, readyQuiz } from "./ready-game"
 import { skillGuides } from "./skills"
@@ -144,7 +144,7 @@ export async function buildGame(input: {
         return { ok: false, notRun: true, stage: "runner unavailable" }
       })
       runMs = Date.now() - runStarted
-      const found = smokeProblems(outcome, engine())
+      const { problems: found, reactsToInput, drawProblems } = assessSmoke(outcome, engine())
       const active = outcome.active || outcome.idle
       qa.run = outcome.notRun
         ? { status: "not_run", details: [String(outcome.stage || "not run")] }
@@ -153,7 +153,8 @@ export async function buildGame(input: {
           details: found,
           frames: active?.frames,
           drawOpsPerFrame: active?.gameOpsPerFrame,
-          reactsToInput: outcome.reacts,
+          reactsToInput,
+          drawProblems,
           ended: active?.ended,
         }
       problems = found

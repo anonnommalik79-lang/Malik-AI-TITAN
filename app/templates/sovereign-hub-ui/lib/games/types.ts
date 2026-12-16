@@ -89,7 +89,7 @@ export type GameQa = {
   policy: GameCheck
   contract: GameCheck
   /** The game really ran: frames simulated, input applied, errors caught. */
-  run: GameCheck & { frames?: number; drawOpsPerFrame?: number; reactsToInput?: boolean; ended?: string }
+  run: GameCheck & { frames?: number; drawOpsPerFrame?: number; reactsToInput?: boolean; drawProblems?: string[]; ended?: string }
 }
 
 export type GameResult = {

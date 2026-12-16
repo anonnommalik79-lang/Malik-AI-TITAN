@@ -11,6 +11,9 @@ const load = workTestLoader({})
 const { buildPassport, passportStatus, readPassport, passportMarkdown } = load("lib/proof/passport.ts")
 const { buildGame } = load("lib/games/studio.ts")
 const { smokeRunGame } = load("lib/games/smoke.ts")
+const { gameProjectId } = load("lib/games/passport.ts")
+const { fallbackGamePlan } = load("lib/games/plan.ts")
+const { smokeProblems } = load("lib/games/smoke-harness.ts")
 const { readGamePage } = load("lib/games/page.ts")
 const { gameChatMessage, lastGame } = load("lib/games/chat.ts")
 const { LOGIC_START, LOGIC_END } = load("lib/games/author.ts")
@@ -89,12 +92,98 @@ test("a game's passport comes from its real isolated run and travels inside the 
   assert.equal(edited.passport.projectVersion, 2)
 })
 
-test("a game that crashes gets FAIL, with the crash as a known issue", async () => {
-  const broken = SHOOTER.replace("S.cool -= dt;", "S.cool -= dt; if (api.time > 0.5) S.nothing.go();")
-  const result = await buildGame({ prompt: "сделай игру про космос", model: fakeModel(wrap(broken)), smoke: (plan, logic) => smokeRunGame(plan, logic) })
+const broken = SHOOTER.replace("S.cool -= dt;", "S.cool -= dt; if (api.time > 0.5) S.nothing.go();")
+const base = { plan: fallbackGamePlan("сделай игру про космос", "ru"), logic: SHOOTER, version: 1 }
+const status = (result, id) => result.passport.checks.find((c) => c.id === id).status
+
+test("a rejected new game does not lend its crash or a fake repair to the tested built-in edition", async () => {
+  const runs = []
+  const result = await buildGame({
+    prompt: "сделай игру про космос", model: fakeModel(wrap(broken)),
+    smoke: async (plan, logic) => {
+      const outcome = await smokeRunGame(plan, logic)
+      runs.push({ logic, problems: smokeProblems(outcome) })
+      return outcome
+    },
+  })
+  assert.ok(runs.some((run) => run.logic.includes("S.nothing.go()") && run.problems.some((p) => /crashes in update/.test(p))))
+  assert.ok(result.calls.repairs > 0)
+  assert.equal(result.delivery, "basic")
+  assert.equal(result.ok, true)
+  assert.deepEqual(runs.at(-1), { logic: result.logic, problems: [] })
+  assert.equal(result.qa.run.status, "pass")
+  assert.equal(status(result, "run-idle-active"), "pass")
+  assert.equal(status(result, "browser"), "not_run")
+  assert.equal(result.passport.status, "PARTIAL")
+  assert.deepEqual(result.passport.knownIssues, [])
+  assert.equal(result.passport.projectId, gameProjectId(result.plan, result.logic))
+  assert.equal(readGamePage(result.html).passport.projectId, result.passport.projectId)
+  const message = gameChatMessage(result, "new")
+  assert.match(message, /встроенная базовая игровая версия/iu)
+  assert.doesNotMatch(message, /исправлены автоматически|S\.nothing\.go|crashes in update/iu)
+})
+
+test("a crashing edit gets FAIL, never a new game, a playable attachment or unmeasured checks", async () => {
+  const prompt = "сделай врагов быстрее"
+  const result = await buildGame({ prompt, base, model: fakeModel(wrap(broken)), smoke: smokeRunGame })
+  assert.equal(result.ok, false)
+  assert.notEqual(result.delivery, "basic")
+  assert.equal(result.passport.projectVersion, 2)
   assert.equal(result.passport.status, "FAIL")
+  assert.equal(status(result, "run-idle-active"), "fail")
   assert.ok(result.passport.knownIssues.some((line) => /crashes in update/.test(line)))
-  assert.match(gameChatMessage(result, "new"), /`FAIL`/)
+  for (const id of ["controls", "draws", "browser"]) assert.equal(status(result, id), "not_run", id)
+  const message = gameChatMessage(result, "edit")
+  assert.match(message, /`FAIL`/)
+  assert.doesNotMatch(message, /filename=index\.html|S\.nothing\.go|обновлена/iu)
+  const { runGameStudioTurn } = workTestLoader({
+    "@/lib/server/malik-model-router": { runStrictMalikModel: async () => ({ content: wrap(broken) }) },
+  })("lib/games/chat-turn.ts")
+  const original = await buildGame({ prompt: "сделай игру про космос", model: fakeModel(wrap(SHOOTER)), polishUntil: 1 })
+  const messages = [{ role: "assistant", content: gameChatMessage(original, "new") }]
+  const turn = await runGameStudioTurn({ prompt, body: { messages }, modelId: "malik-max", defaultModelId: "malik-flash" })
+  assert.equal(turn.mode, "edit")
+  assert.equal(turn.failed, "GAME_CHECK_FAILED")
+  assert.equal(turn.result, null)
+  assert.doesNotMatch(turn.content, /filename=index\.html|S\.nothing\.go|обновлена/iu)
+  assert.equal(lastGame([...messages, { role: "assistant", content: turn.content }]).logic.trim(), SHOOTER.trim())
+})
+
+test("a failed or incomplete simulation cannot become a successful launch", async () => {
+  for (const outcome of [
+    { ok: false, stage: "simulate", error: "simulation interrupted" },
+    { ok: false, stage: "output" },
+    { ok: true, idle: { frames: 600 } },
+  ]) {
+    const result = await buildGame({ prompt: "сделай врагов быстрее", base, model: fakeModel(wrap(SHOOTER)), smoke: async () => outcome })
+    assert.equal(result.ok, false, JSON.stringify(outcome))
+    assert.equal(result.passport.status, "FAIL")
+    assert.equal(status(result, "run-idle-active"), "fail")
+    assert.equal(status(result, "controls"), "not_run")
+    assert.equal(status(result, "draws"), "not_run")
+    assert.ok(result.passport.knownIssues.length)
+  }
+})
+
+test("runtime rejections without a crash still fail the required run, including near-empty 3D scenes", async () => {
+  const valid = { frames: 600, gameOpsPerFrame: 7, lowFrames: 0, nan: 0 }
+  for (const [engine, idle, active, draws] of [
+    ["2d", { ...valid, frames: 5, ended: "over" }, valid, "pass"],
+    ["2d", valid, { ...valid, nan: 25 }, "fail"],
+    ["3d", valid, { ...valid, lowFrames: 600, gameOpsPerFrame: 1 }, "fail"],
+  ]) {
+    const fixture = engine === "3d" ? (await import("./game-acceptance-fixtures.mjs")).RUNNER_3D : SHOOTER
+    const result = await buildGame({
+      prompt: "сделай быстрее", base: { ...base, plan: { ...base.plan, engine }, logic: fixture },
+      model: fakeModel(wrap(fixture)), smoke: async () => ({ ok: true, idle, active, reacts: true }),
+    })
+    assert.equal(result.ok, false)
+    assert.equal(result.qa.run.status, "fail")
+    assert.equal(result.passport.status, "FAIL", JSON.stringify(result.qa.run))
+    assert.equal(status(result, "run-idle-active"), "fail")
+    assert.equal(status(result, "controls"), "pass")
+    assert.equal(status(result, "draws"), draws)
+  }
 })
 
 test("a game whose run did not happen is never PASS", async () => {
