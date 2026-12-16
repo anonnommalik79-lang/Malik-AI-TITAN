@@ -26,28 +26,29 @@ export function gamePassport(input: { plan: GamePlan; logic: string; qa: GameQa;
     ranAt: input.checkedAt, details: check.details,
   })
   const run = qa.run
-  const ran = run.status !== "not_run"
+  const measured = run.status !== "not_run" && run.frames !== undefined && run.drawOpsPerFrame !== undefined
+  const stats = en ? `${run.frames} frames, ~${run.drawOpsPerFrame} shapes per frame` : `${run.frames} кадров, ~${run.drawOpsPerFrame} элементов за кадр`
   const runChecks: PassportCheck[] = [
     {
       id: "run-idle-active", kind: "runtime", required: true,
-      label: en ? "Isolated run: 600 frames without input and 600 with scripted input" : "Изолированный запуск: 600 кадров без ввода и 600 с управлением",
+      label: en ? "Isolated run: up to 600 frames each without and with scripted input" : "Изолированный запуск: до 600 кадров без ввода и до 600 с управлением",
       command: "node --permission --disallow-code-generation-from-strings (vm sandbox, lib/games/smoke.ts)",
-      status: ran ? (run.status === "pass" || !run.details.some((line) => /crash|froze|freez|throws/iu.test(line)) ? "pass" : "fail") : "not_run",
+      status: run.status,
       ranAt: input.checkedAt, durationMs: input.runMs,
-      details: ran ? [en ? `${run.frames ?? 0} frames, ~${run.drawOpsPerFrame ?? 0} shapes per frame` : `${run.frames ?? 0} кадров, ~${run.drawOpsPerFrame ?? 0} элементов за кадр`, ...run.details.filter((line) => /crash|froze|freez|throws/iu.test(line))] : run.details,
+      details: measured ? [stats, ...run.details] : run.details,
     },
     {
       id: "controls", kind: "runtime", required: true,
       label: en ? "Controls change the game" : "Управление меняет ход игры",
       command: "compare frame signatures: no input vs scripted input",
-      status: ran ? (run.reactsToInput ? "pass" : "fail") : "not_run",
-      ranAt: input.checkedAt, details: ran && !run.reactsToInput ? run.details.filter((line) => /controls/iu.test(line)) : [],
+      status: !measured || run.reactsToInput === undefined ? "not_run" : run.reactsToInput ? "pass" : "fail",
+      ranAt: input.checkedAt, details: run.reactsToInput === false ? run.details.filter((line) => /controls/iu.test(line)) : [],
     },
     {
       id: "draws", kind: "runtime", required: false,
-      label: en ? "Every frame draws the world (no blank frames, no NaN coordinates)" : "Каждый кадр рисует мир (без пустых кадров и NaN)",
-      status: ran ? (run.details.some((line) => /NaN|almost nothing/iu.test(line)) ? "fail" : "pass") : "not_run",
-      ranAt: input.checkedAt, details: run.details.filter((line) => /NaN|almost nothing/iu.test(line)),
+      label: en ? "Drawing check: near-empty scenes and repeated NaN coordinates" : "Проверка отрисовки: почти пустые сцены и повторяющиеся координаты NaN",
+      status: !measured || !run.drawProblems ? "not_run" : run.drawProblems.length ? "fail" : "pass",
+      ranAt: input.checkedAt, details: run.drawProblems || [],
     },
     {
       id: "browser", kind: "browser", required: true,
@@ -69,7 +70,7 @@ export function gamePassport(input: { plan: GamePlan; logic: string; qa: GameQa;
     knownIssues: [...qa.syntax.details, ...qa.policy.details, ...qa.contract.details, ...(run.status === "fail" ? run.details : [])],
     blindSpots: [en ? "How it looks, sounds and feels is judged by a person" : "Как игра выглядит, звучит и ощущается — оценивает человек"],
     artifacts: [{ name: "index.html" }, { name: "game.js", bytes: input.logic.length }],
-    logs: input.repairs ? [en ? `Automatic repairs: ${input.repairs}` : `Автоматических исправлений: ${input.repairs}`] : [],
+    logs: input.repairs ? [en ? `Automatic repair attempts: ${input.repairs}` : `Попыток автоматического исправления: ${input.repairs}`] : [],
     now: new Date(input.checkedAt),
   })
 }

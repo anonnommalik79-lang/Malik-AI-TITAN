@@ -7,7 +7,7 @@ import { buildGameHtml } from "./page"
 import { gamePassport } from "./passport"
 import { GAME_PLANNER_SYSTEM, fallbackGamePlan, gameLocale, gamePlannerPrompt, mergeGamePlan, parseJsonObject } from "./plan"
 import { staticGameReport } from "./qa"
-import { smokeProblems, type SmokeOutcome } from "./smoke-harness"
+import { assessSmoke, type SmokeOutcome } from "./smoke-harness"
 import type { GamePlan, GameQa, GameResult } from "./types"
 import { GAME_QUESTIONS_SYSTEM, learningGameRequest, readyArcade, readyQuiz } from "./ready-game"
 import { skillGuides } from "./skills"
@@ -144,7 +144,7 @@ export async function buildGame(input: {
         return { ok: false, notRun: true, stage: "runner unavailable" }
       })
       runMs = Date.now() - runStarted
-      const found = smokeProblems(outcome, engine())
+      const { problems: found, reactsToInput, drawProblems } = assessSmoke(outcome, engine())
       const active = outcome.active || outcome.idle
       qa.run = outcome.notRun
         ? { status: "not_run", details: [String(outcome.stage || "not run")] }
@@ -153,7 +153,8 @@ export async function buildGame(input: {
           details: found,
           frames: active?.frames,
           drawOpsPerFrame: active?.gameOpsPerFrame,
-          reactsToInput: outcome.reacts,
+          reactsToInput,
+          drawProblems,
           ended: active?.ended,
         }
       problems = found
@@ -187,7 +188,7 @@ export async function buildGame(input: {
       const originalPlan = plan
       plan = { ...plan, levels: plan.levels ? 1 : 0 }
       const candidate = await check(compact.code)
-      if (!candidate.problems.length) {
+      if (!candidate.problems.length && (!best || rank(candidate) <= rank(best))) {
         best = candidate
         delivery = "compact"
       } else plan = originalPlan
@@ -231,5 +232,9 @@ function rank(version: Version) {
   const { qa } = version
   if (qa.syntax.status === "fail") return 1000 + qa.syntax.details.length
   if (qa.policy.status === "fail" || qa.contract.status === "fail") return 500 + qa.policy.details.length + qa.contract.details.length
+  // An unavailable runner must not erase evidence from a previous run.
+  // Keep the tested version on polish; after a crash require a tested fix.
+  // With no earlier run, a statically valid game can still be shown as untested.
+  if (qa.run.status === "not_run") return 300
   return qa.run.status === "fail" ? 100 + qa.run.details.length : 0
 }

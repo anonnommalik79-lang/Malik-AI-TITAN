@@ -477,6 +477,22 @@ try {
   delete process.env.TAVILY_FREE_API_KEY
   const publicRouter = load("lib/malik-god-router.ts")
   const publicTurn = (question) => publicRouter.malikGodAnswer({ originalQuestion: question, research: false }, { modelId: "malik-max" })
+  await check("native chat does not fetch, read, or cite the previous biography for a casual turn", async () => {
+    scenario = "public-lookup"
+    const messages = [{ role: "user", content: "Кто такая Лейла Сарынова?" }, { role: "assistant", content: "Она актриса." }]
+    const providers = calls.length, reads = readUrls.length
+    try {
+      for (const [question, draft] of [["И?", "Что именно уточнить?"], ["спс бро", "Пожалуйста!"], ["Қалайсың?", "Жақсымын!"], ["Hey there!", "Hi!"]]) {
+        modelDraft = draft
+        const result = await publicRouter.malikGodAnswer({ originalQuestion: question, messages, research: true }, { modelId: "malik-max" })
+        assert.equal(calls.length, providers, question)
+        assert.equal(readUrls.length, reads, question)
+        assert.equal(result.usedWeb, false, question)
+        assert.deepEqual(result.sources, [], question)
+        assert.equal(result.content, draft, question)
+      }
+    } finally { modelDraft = undefined }
+  })
   await check("an unfamiliar Cyrillic name auto-searches again with a failed primary and reads a matching Latin bio", async () => {
     scenario = "public-lookup"
     modelDraft = "Лейла Сарынова — театральная актриса [1]."

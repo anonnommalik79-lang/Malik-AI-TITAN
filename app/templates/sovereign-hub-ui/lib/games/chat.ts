@@ -117,18 +117,19 @@ export function gameChatMessage(result: GameResult, mode: "new" | "edit") {
   const touchLine = plan.touch.joystick ? copy.touch(buttons) : plan.input !== "keyboard" ? copy.touchStick : ""
   const qa = result.qa
   const staticOk = qa.syntax.status === "pass" && qa.policy.status === "pass" && qa.contract.status === "pass"
+  if (!result.ok) return [staticOk ? copy.failRun : copy.failStatic, passportMarkdown(result.passport, plan.locale), copy.ask].join("\n\n")
   const checks: string[] = []
   if (staticOk) checks.push(copy.passStatic)
   if (qa.run.status === "pass") {
     checks.push(copy.passRun(qa.run.frames || 0, qa.run.drawOpsPerFrame || 0))
     if (qa.run.reactsToInput) checks.push(copy.reacts)
   } else if (qa.run.status === "not_run" && staticOk) checks.push(copy.notRun)
-  if (result.calls.repairs > 0 && result.ok) checks.push(copy.fixed(result.calls.repairs))
+  if (result.calls.repairs > 0 && result.delivery === "full" && qa.run.status === "pass") checks.push(copy.fixed(result.calls.repairs))
   const problems = [...qa.syntax.details, ...qa.policy.details, ...qa.contract.details, ...(qa.run.status === "fail" ? qa.run.details : [])].slice(0, 4)
   const simpler = result.delivery === "compact" ? {
     ru: "Готова облегчённая версия с основными механиками.", kk: "Негізгі механикалары бар жеңіл нұсқа дайын.", en: "The lightweight edition includes the core mechanics.",
   }[plan.locale] : result.delivery === "basic" ? {
-    ru: "Доступна базовая игровая версия.", kk: "Ойынның негізгі нұсқасы дайын.", en: "The built-in game edition is ready.",
+    ru: "Вместо генерации по запросу доступна встроенная базовая игровая версия.", kk: "Сұраныс бойынша ойынды жасау мүмкін болмады. Кірістірілген негізгі нұсқа дайын.", en: "The custom game was unavailable. This is the built-in edition.",
   }[plan.locale] : result.delivery === "quiz-warmup" ? {
     ru: "Доступна разминка на логику. Подходящий набор вопросов по указанной теме пока недоступен.",
     kk: "Логикалық жаттығу дайын. Сұралған тақырып бойынша сұрақтар әзірге қолжетімсіз.",

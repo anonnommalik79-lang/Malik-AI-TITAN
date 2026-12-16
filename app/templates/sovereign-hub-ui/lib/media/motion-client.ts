@@ -1,4 +1,4 @@
-import type { MotionCaptionUrls, MotionFormat, MotionQuality } from "./motion-quality"
+import { MOTION_STAGES, type MotionCaptionUrls, type MotionFormat, type MotionQuality } from "./motion-quality"
 import type { MotionUpdate } from "./motion-pipeline"
 
 // Retry only a server-confirmed rejection before a render was admitted.
@@ -19,20 +19,25 @@ function abortablePause(ms:number,signal?:AbortSignal):Promise<void>{
     signal?.addEventListener("abort",abort,{once:true})
   })
 }
+function retryDelay(response: Response | null, now: number, fallback: number, minimum: number) {
+  const hint = response?.headers.get("Retry-After")?.trim()
+  const ms = !hint ? fallback : /^\d+$/.test(hint) ? Number(hint) * 1000 : Date.parse(hint) - now
+  return Number.isFinite(ms) ? Math.max(minimum, ms) : fallback
+}
 export async function submitMotionWithRetry(options:Options){
   const now=options.now||Date.now
   const pause=options.pause||abortablePause
   const deadline=now()+150000
   for(let attempt=0;attempt<=30;attempt++){
     options.signal?.throwIfAborted()
+    // A suspended tab may resume well after the requested pause.
+    if (attempt > 0 && now() > deadline) break
     options.onSubmit()
     const response=await options.submit()
     const result=await response.json().catch(()=>({}))
     options.signal?.throwIfAborted()
     if(response.status!==429||!["MOTION_BUSY","video_queue_full"].includes(result?.code))return {response,result}
-    const hint = response.headers.get("Retry-After")?.trim()
-    const ms = !hint ? 5000 : /^\d+$/.test(hint) ? Number(hint) * 1000 : Date.parse(hint) - now()
-    const delay = Number.isFinite(ms) ? Math.max(3000, ms) : 5000
+    const delay = retryDelay(response, now(), 5000, 3000)
     if(attempt===30||now()+delay>deadline)throw new Error("Движок всё ещё занят. Попробуйте позднее.")
     options.onWaiting()
     await pause(delay,options.signal)
@@ -42,7 +47,47 @@ export async function submitMotionWithRetry(options:Options){
 
 
 const ENDPOINT = "/api/procedural-video"
+const JOB_ID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
+const RETRYABLE_STATUS = new Set([408, 429, 500, 502, 503, 504])
 type RenderedMotion = { videoUrl: string; previewUrl?: string; mode?: MotionUpdate["mode"]; bytes?: number; format?: MotionFormat; captionUrls?: MotionCaptionUrls }
+
+// Only GETs are safe to repeat after an ambiguous POST. A first 404 can race
+// with admission, but a missing confirmed job must not start a new render.
+async function readMotionStatus(jobId: string, signal: AbortSignal | undefined, deadline: number, recovering = false) {
+  let delay = recovering ? 0 : 2000
+  let failure = "Malik Motion потерял соединение с сервером."
+  const attempts = recovering ? 3 : 5
+  for (let attempt = 0; attempt < attempts; attempt++) {
+    signal?.throwIfAborted()
+    if (Date.now() + delay >= deadline) break
+    if (delay) await abortablePause(delay, signal)
+    signal?.throwIfAborted()
+    const remaining = deadline - Date.now()
+    if (remaining <= 0) break
+    const timeout = AbortSignal.timeout(Math.min(recovering ? 4000 : 12_000, remaining))
+    const response = await fetch(ENDPOINT + "?job=" + jobId, {
+      cache: "no-store", signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+    }).catch(() => null)
+    signal?.throwIfAborted()
+    if (response && !RETRYABLE_STATUS.has(response.status) && !(recovering && response.status === 404)) {
+      const job = await response.json().catch(() => null)
+      signal?.throwIfAborted()
+      if (!response.ok) throw new Error(job?.error || "Malik Motion не нашёл задачу.")
+      if (job !== null) {
+        if (job.jobId !== jobId || !MOTION_STAGES.includes(job.stage)) throw new Error("Получен неверный статус задачи Malik Motion.")
+        return job
+      }
+      failure = "Не удалось прочитать статус рендера."
+    } else {
+      void response?.body?.cancel().catch(() => {})
+      failure = response?.status === 429 ? "Сервер временно ограничил проверку статуса рендера." : "Malik Motion потерял соединение с сервером."
+    }
+    delay = retryDelay(response, Date.now(), recovering ? 1000 : 2000, 1000)
+  }
+  if (recovering) throw new Error("Не удалось подтвердить запуск рендера. Проверьте соединение.")
+  if (Date.now() + delay >= deadline) throw new Error("Не удалось дождаться статуса рендера вовремя.")
+  throw new Error(failure)
+}
 
 export function verifiedMotionResult(result: RenderedMotion, duration: number) {
   if (!/^\/api\/media\/asset\/[a-f0-9-]{36}\?file=motion\.mp4$/i.test(result.videoUrl || "")) {
@@ -89,63 +134,38 @@ export async function requestMotionVideo(options: {
         if (response?.status === 202) {
           const accepted = await response.json().catch(() => null)
           signal?.throwIfAborted()
-          if (accepted?.jobId && accepted?.stage) return Response.json(accepted, { status: 202 })
-        } else if (response && response.status < 500) return response
-        // An interrupted POST may already have started a render. Look up the
-        // original idempotency key once, never submit a second render blindly.
-        const recovered = await fetch(jobUrl, {
-          cache: "no-store",
-          signal: AbortSignal.any([AbortSignal.timeout(12_000), ...(signal ? [signal] : [])]),
-        }).catch(() => null)
-        signal?.throwIfAborted()
-        if (recovered?.ok) {
-          const job = await recovered.json().catch(() => null)
-          if (job?.jobId === requestId) return Response.json(job, { status: 202 })
+          if (typeof accepted?.jobId === "string" && JOB_ID.test(accepted.jobId) && MOTION_STAGES.includes(accepted.stage)) {
+            return Response.json(accepted, { status: 202 })
+          }
+        } else if (response) {
+          if (response.status < 500) return response
+          // Known pre-admission errors (e.g. a disabled runtime) are final.
+          const failure = await response.json().catch(() => null)
+          signal?.throwIfAborted()
+          if (failure?.ok === false && typeof failure.error === "string") return Response.json(failure, { status: response.status })
         }
-        if (response && !response.bodyUsed) return response
-        throw new Error("Не удалось подтвердить запуск рендера. Проверьте соединение.")
+        const recovered = await readMotionStatus(requestId, signal, Date.now() + 15_000, true)
+        return Response.json(recovered, { status: 202 })
       },
     })
     let result = submitted.result
-    if (submitted.response.status !== 202 || !/^[a-f0-9-]{36}$/i.test(result?.jobId || "")) {
+    if (submitted.response.status !== 202 || !JOB_ID.test(result?.jobId || "")) {
       throw new Error(result?.error || "Malik Motion не принял задачу.")
     }
     jobUrl = ENDPOINT + "?job=" + result.jobId
     const jobId = result.jobId
     const deadline = Date.now() + 360_000
-    let transientErrors = 0
     for (;;) {
       signal?.throwIfAborted()
-      if (Date.now() >= deadline) throw new Error("Malik Motion не завершил задачу вовремя.")
-      if (result) {
-        if (result.jobId !== jobId || !result.stage) throw new Error("Получен неверный статус задачи Malik Motion.")
-        if (result.stage === "ready") {
-          return verifiedMotionResult(result, options.duration)
-        }
-        if (result.stage === "failed" || result.stage === "cancelled") {
-          throw new Error(result.error || "Рендер остановлен.")
-        }
-        const queuePosition = result.stage === "queued" && Number.isSafeInteger(result.queuePosition) && result.queuePosition > 0 ? result.queuePosition : undefined
-        options.onUpdate({ stage: result.stage, mode: result.mode, previewUrl: result.previewUrl, queuePosition })
+      if (result.stage === "ready") {
+        return verifiedMotionResult(result, options.duration)
       }
-      await abortablePause(2000, signal)
-      const response = await fetch(jobUrl, {
-        cache: "no-store",
-        signal: AbortSignal.any([AbortSignal.timeout(12_000), ...(signal ? [signal] : [])]),
-      }).catch(() => null)
-      if (!response || response.status === 502 || response.status === 503 || response.status === 504) {
-        if (++transientErrors > 4) throw new Error("Malik Motion потерял соединение с сервером.")
-        result = null
-        continue
+      if (result.stage === "failed" || result.stage === "cancelled") {
+        throw new Error(result.error || "Рендер остановлен.")
       }
-      result = await response.json().catch(() => null)
-      signal?.throwIfAborted()
-      if (!response.ok) throw new Error(result?.error || "Malik Motion не нашёл задачу.")
-      if (!result) {
-        if (++transientErrors > 4) throw new Error("Не удалось прочитать статус рендера.")
-        continue
-      }
-      transientErrors = 0
+      const queuePosition = result.stage === "queued" && Number.isSafeInteger(result.queuePosition) && result.queuePosition > 0 ? result.queuePosition : undefined
+      options.onUpdate({ stage: result.stage, mode: result.mode, previewUrl: result.previewUrl, queuePosition })
+      result = await readMotionStatus(jobId, signal, deadline)
     }
   } finally {
     signal?.removeEventListener("abort", cancel)

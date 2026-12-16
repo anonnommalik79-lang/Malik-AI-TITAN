@@ -13,11 +13,10 @@ type Turn = { role?: unknown; content?: unknown }
 import { isBareContextTurn, isContextEdit, shortFollowUp } from "./short-follow-up"
 export { shortFollowUp, type ShortFollowUp } from "./short-follow-up"
 import { NO_WEB } from "./freshness-intent"
-import { isCasualConversationTurn, isConversationNudge, isConversationalReaction, isNumberReaction, isUnderstandingCheck, normalizeColloquial } from "./colloquial"
+import { isCasualConversationTurn, isConversationAcknowledgement, isConversationNudge, isConversationalReaction, isNumberReaction, isUnderstandingCheck, normalizeColloquial } from "./colloquial"
 import { publicLookupRequest } from "./public-lookup"
 export { isNumberReaction } from "./colloquial"
 
-const ACKNOWLEDGEMENT = /^(?:спасибо|спс|рахмет|благодарю|thanks|thank\s+you|thx|ок|окей|ok|okay|да|нет|ага|угу|yes|no|понятно|ясно|хорошо|отлично|супер|класс|круто|жақсы|иә|жоқ)[\s!.)]*$/iu
 const FOLLOW_START = /^(?:а|и|но|ну|так|тогда|ещё|еще|(?:(?:and|but)\s+)?(?:what|how)\s+about|and|but|so|ал)(?![\p{L}])[,\s]*/iu
 const REFERENCE = /(?<![\p{L}])(?:он|она|оно|они|его|её|ее|их|ему|ей|им|ним|ними|ней|нему|него|неё|них|этот|эта|это|эти|этого|этой|этих|этому|тот|та|те|того|той|тех|там|туда|оттуда|it|its|he|him|his|she|her|they|them|their|this|that|these|those|ол|олар|оның|оған|бұл|сол)(?![\p{L}])/iu
 /** «третий?», «а следующий?» - an ordinal with nothing else; «второй президент» names its subject. */
@@ -65,10 +64,12 @@ function hasStandaloneSubjectAfterOpener(clause: string): boolean {
 /** True when the message only makes sense together with the previous turn. */
 export function isContextDependent(prompt: string): boolean {
   const text = String(prompt || "").trim()
-  if (!text || text.length > 140 || ACKNOWLEDGEMENT.test(text)) return false
+  if (!text || text.length > 140 || isConversationAcknowledgement(text)) return false
   const count = words(text).length
   if (count > 10) return false
-  if (isConversationalReaction(text) || isUnderstandingCheck(text) || shortFollowUp(text) || isContextEdit(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) return true
+  // “How’s it going?” contains a pronoun but is not about the previous topic.
+  if (isCasualConversationTurn(text)) return isConversationalReaction(text)
+  if (isUnderstandingCheck(text) || shortFollowUp(text) || isContextEdit(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) return true
   if (TIME_ONLY.test(strip(text))) return true
   if (isBareContextTurn(text) || isNumberReaction(text) || RANK_FOLLOW_UP.test(normalizeColloquial(text))) return true
   if (CORRECTION.test(text)) {
@@ -154,8 +155,8 @@ export function conversationFocus(prompt: string, history: unknown): Conversatio
   const earlier = previousUserQuestions(text, history)
   // In a chain («про второго президента» → «а третий?» → «а четвёртый?») the
   // subject comes from the last question that made sense on its own.
-  const index = earlier.findIndex(question => !isCasualConversationTurn(question) && !ACKNOWLEDGEMENT.test(question) && !isContextDependent(question))
-  const anchor = (index >= 0 ? earlier[index] : earlier.find(question => !isCasualConversationTurn(question) && !ACKNOWLEDGEMENT.test(question))) || ""
+  const index = earlier.findIndex(question => !isCasualConversationTurn(question) && !isContextDependent(question))
+  const anchor = (index >= 0 ? earlier[index] : earlier.find(question => !isCasualConversationTurn(question))) || ""
   if (!anchor) return plain
   if (isConversationalReaction(text) || isUnderstandingCheck(text)) return { ...plain, followUp: true, anchor }
   const rest = strip(text)

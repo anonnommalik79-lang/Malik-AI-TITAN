@@ -9,9 +9,9 @@ import { motionHdMemoryIsLow, motionRuntime, runMotion } from "./motion-runtime"
 import { planMotion } from "./motion-storyboard"
 import { motionBrief, type MotionAspect, type MotionNarration } from "./motion-brief"
 import { MotionVoiceUnavailable, synthesizeMotionVoice, type MotionVoiceTrack } from "./motion-voice"
-import { MOTION_CAPTION_MIME, MOTION_HD_MAX_SECONDS, MOTION_HD_MIN_BUDGET, type MotionCaptionFormat, type MotionCaptionUrls, type MotionFormat, type MotionQuality } from "./motion-quality"
+import { MOTION_CAPTION_MIME, MOTION_HD_MAX_SECONDS, MOTION_HD_MIN_BUDGET, type MOTION_STAGES, type MotionCaptionFormat, type MotionCaptionUrls, type MotionFormat, type MotionQuality } from "./motion-quality"
 
-export type MotionStage = "queued" | "planning" | "scenes" | "narrating" | "executing" | "rendering" | "composing" | "encoding" | "verifying" | "repairing" | "ready" | "failed" | "cancelled"
+export type MotionStage = typeof MOTION_STAGES[number]
 export type MotionMode = "ai" | "local" | "manual"
 export type MotionUpdate = { stage?: MotionStage; mode?: MotionMode; previewUrl?: string; queuePosition?: number }
 export type MotionInput = { duration: number; prompt: string; scenes: { kind: string; caption: string; narration?: string }[]; quality?: MotionQuality; aspect?: MotionAspect; narration?: MotionNarration }
@@ -162,6 +162,11 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
     ))) as Record<MotionCaptionFormat, Buffer> : undefined
     console.info("[Malik Motion] verified MP4", { duration, mode, bytes: data.length, ...format })
     return { data, mode, previewUrl, format, captions, narration: preparedSpeech && { locale: preparedSpeech.track.locale, provider: preparedSpeech.track.provider, voice: preparedSpeech.track.voice } }
+  } catch (error) {
+    // The worker reports "Render cancelled" for both user stops and elapsed
+    // budgets. Preserve the deadline's TimeoutError when it fired first.
+    deadline.throwIfAborted()
+    throw error
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
@@ -182,6 +187,6 @@ export async function saveMotionVideo(data: Buffer, ownerUserId: string, caption
 
 export function motionErrorMessage(error: unknown) {
   if (error instanceof MotionError || error instanceof MotionVoiceUnavailable) return error.message
-  if (error instanceof Error && /timed out|TimeoutError/i.test(error.message)) return "Сервер не успел завершить рендер."
+  if (error instanceof Error && (error.name === "TimeoutError" || /timed out|TimeoutError/i.test(error.message))) return "Сервер не успел завершить рендер."
   return "Движок не смог создать проверенный MP4. Попробуйте позже."
 }

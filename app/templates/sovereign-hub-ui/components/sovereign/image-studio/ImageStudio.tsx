@@ -460,13 +460,11 @@ export function ImageStudio({
           if (signal.aborted) throw new Error("aborted")
           continue
         }
-        if ((response.status === 503 || payload?.retryable) && attempt < 2) {
-          await wait(Math.min(15000, Math.max(1000, Number(payload?.retryAfterMs) || 2000)), signal)
-          if (signal.aborted) throw new Error("aborted")
-          continue
-        }
+        // ImageJobRuntime already handles a provider's explicit retry signal.
+        // Replaying every 503 here can double-charge a completed render whose
+        // credit write was not acknowledged. Stop the remaining batch too.
         if (!response.ok || !payload?.ok) {
-          const stop = response.status === 429 || response.status === 403 || response.status === 401
+          const stop = [401, 403, 429, 503].includes(response.status)
           const message = payload?.publicError || payload?.error || `Не удалось создать изображение (HTTP ${response.status}).`
           return { ok: false as const, stop, error: String(message) }
         }

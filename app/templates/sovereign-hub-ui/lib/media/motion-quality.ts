@@ -1,5 +1,9 @@
 export type MotionQuality = "standard" | "1080p"
 export type MotionFormat = { quality: MotionQuality; width: number; height: number; fps: number; frames: number; audio: boolean }
+export const MOTION_STAGES = [
+  "queued", "planning", "scenes", "narrating", "executing", "rendering", "composing",
+  "encoding", "verifying", "repairing", "ready", "failed", "cancelled",
+] as const
 
 export function requestsMotionHd(prompt: string) {
   return /\b1080\s*p\b|\bfull[\s-]+hd\b|\b(?:1080\s*[x×х]\s*1920|1920\s*[x×х]\s*1080)\b/iu.test(prompt)

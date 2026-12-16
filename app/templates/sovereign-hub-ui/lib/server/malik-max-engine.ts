@@ -21,7 +21,6 @@ import { isTinyCodeRequest, wantsFullShape } from "@/lib/ai/request-kind"
 import {
   buildMessages,
   codeAnswerNeedsMore,
-  contentFrom,
   contentPart,
   continuationPrompt,
   estimateProviderInputTokens,
@@ -606,6 +605,21 @@ export { ThinkFilter } from "@/lib/ai/chat-stream-contract"
 
 type StreamEvent = { completionId?: string; textMode?: "delta" | "snapshot"; text: string; activity: boolean; finishReason?: string; usage?: unknown; error?: string; terminal?: boolean }
 
+type OpenAiChoice = {
+  index?: number | string
+  message?: { content?: unknown }
+  delta?: { content?: unknown; reasoning?: unknown; reasoning_content?: unknown; reasoning_details?: unknown }
+  text?: unknown
+  finish_reason?: unknown
+}
+
+/** Apply the same public-text policy to JSON and streaming replies. */
+function openAiVisibleText(value: unknown) {
+  return contentPart(Array.isArray(value)
+    ? value.filter(part => part?.thought !== true && (!part?.type || part.type === "text" || part.type === "output_text"))
+    : value)
+}
+
 /** One parsed line of a provider's stream, in any of the three protocols. */
 export function parseStreamLine(protocol: Protocol, line: string): StreamEvent | null {
   const raw = line.trim().replace(/^data:\s*/, "")
@@ -631,9 +645,9 @@ export function parseStreamLine(protocol: Protocol, line: string): StreamEvent |
     return { text, activity: true, finishReason: candidate?.finishReason ? String(candidate.finishReason) : undefined, usage: event?.usageMetadata }
   }
   if (event?.error) return { text: "", activity: false, error: String(event.error?.message || event.error) }
-  const choice = primaryProviderChoice(event?.choices) as any
+  const choice = primaryProviderChoice<OpenAiChoice>(event?.choices)
   const value = choice?.delta?.content ?? choice?.message?.content ?? choice?.text
-  const text = contentPart(Array.isArray(value) ? value.filter(part => part?.thought !== true && (!part?.type || part.type === "text" || part.type === "output_text")) : value)
+  const text = openAiVisibleText(value)
   const reasoning = Boolean(choice?.delta?.reasoning_content || choice?.delta?.reasoning || choice?.delta?.reasoning_details)
   return {
     text,
@@ -655,9 +669,9 @@ export function structuredAnswerNeedsMore(prompt: string, content: string) {
   if (!request || !answer) return false
   if (missingBriefItems(request,answer).length > 0 || briefMissingMarker(request,answer)) return true
 
-  // An unfinished Markdown/code fence is always a strong sign that the visible
-  // answer ended before the deliverable did, even when the provider said "stop".
-  if ((answer.match(/```/g) || []).length % 2 === 1) return true
+  // Decide on real, line-delimited fences just like the persisted completion
+  // notice. A literal marker in prose must not trigger a second generation.
+  if (hasOpenFence(content)) return true
 
   const numbered = [...request.matchAll(/^\s*(\d{1,2})[.)]\s+\S.*$/gmu)]
     .map((match) => Number(match[1]))
@@ -1102,6 +1116,7 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
     options.signal?.addEventListener("abort", cancel, { once: true })
 
     const scheduleHedge = () => {
+      if (settled || winner) return
       if (hedgeTimer) clearTimeout(hedgeTimer)
       hedgeTimer = setTimeout(() => {
         if (settled || winner) return
@@ -1146,7 +1161,8 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
       let first = attempt.buffer
       if (options.overlapWith) first = trimOverlap(options.overlapWith, first)
       attempt.full = first
-      if (first) options.onToken(first)
+      // The consumer can synchronously stop on its first token. Register all
+      // timers before handing off so cancellation cannot leave an interval alive.
       idleTimer = setInterval(() => {
         if (Date.now() - attempt.lastVisibleAt >= options.idleMs) interruptWinner(attempt, true)
       }, Math.min(2_000, options.idleMs))
@@ -1154,6 +1170,7 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
         () => interruptWinner(attempt, false),
         Math.max(0, options.totalMs - (Date.now() - started)),
       )
+      if (first) options.onToken(first)
     }
 
     const run = async (attempt: Attempt) => {
@@ -1250,17 +1267,8 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
         drop(attempt, interrupted ? "interrupted-before-text" : "empty-answer", interrupted ? 20_000 : 2 * 60 * 1000)
       }
 
-      const type = response.headers.get("content-type") || ""
+      const type = (response.headers.get("content-type") || "").split(";", 1)[0].trim().toLowerCase()
       try {
-        if (!type.includes("event-stream") && response.body && lane.protocol === "openai" && type.includes("json")) {
-          const payload = await response.json()
-          const primary = primaryProviderChoice(payload?.choices) as any
-          attempt.finishReason = primary?.finish_reason ? String(primary.finish_reason) : undefined
-          attempt.usage = payload?.usage
-          receive(contentFrom(payload, options.call.codeMode), true)
-          end(false)
-          return
-        }
         if (!response.body) {
           end(false)
           return
@@ -1270,6 +1278,7 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
         const decoder = new TextDecoder("utf-8", { fatal: true })
         const sse = new ChatSseDecoder()
         const isSse = type.includes("event-stream")
+        const isJson = lane.protocol === "openai" && (type.endsWith("/json") || type.endsWith("+json"))
         let pending = ""
         let completionId: string | undefined
         const consume = (line: string) => {
@@ -1290,7 +1299,26 @@ export function raceLanes(options: RaceOptions): Promise<RaceResult> {
           const { value, done } = await reader.read()
           if (attempt.done) return
           let terminal = false
-          if (isSse) {
+          if (isJson) {
+            // Gateways can return a whole JSON document despite stream:true.
+            // Own its reader too: Stop, timeouts and a faster lane must release
+            // it even when the transport ignores AbortSignal after headers.
+            pending += decoder.decode(value, { stream: !done })
+            if (pending.length > MAX_CHAT_SSE_FRAME_CHARS) throw new Error("Provider JSON exceeds the safe size limit")
+            if (!done) continue
+            const payload = JSON.parse(pending)
+            if (payload?.error) throw new Error("Provider returned an error document")
+            const primary = primaryProviderChoice<OpenAiChoice>(payload?.choices)
+            const candidates = payload?.choices?.length
+              ? [primary?.message?.content ?? primary?.text]
+              : [payload?.result?.response, payload?.result?.text, payload?.response, payload?.output_text]
+            attempt.finishReason = primary?.finish_reason ? String(primary.finish_reason) : undefined
+            attempt.usage = payload?.usage
+            // Trimming would join words or remove Markdown paragraph breaks
+            // when an interrupted stream resumes via a JSON-only provider.
+            receive(candidates.map(openAiVisibleText).find(text => text.trim()) || "", true)
+            terminal = true
+          } else if (isSse) {
             for (const frame of sse.frames(value, done)) {
               const data = sseFrameData(frame)
               if (data !== null && consume(data)) { terminal = true; break }

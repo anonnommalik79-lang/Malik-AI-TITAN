@@ -274,6 +274,27 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
     overflow: hidden;
   }
 
+  /* Keep this live region above the artwork, outside the row that sizes
+     the poster. Even a two-line hint must leave the card targets in place. */
+  html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-hint {
+    position: absolute;
+    top: 6px;
+    z-index: 1;
+    max-width: calc(100% - 28px);
+    pointer-events: none;
+    text-align: center;
+    font-size: 13px;
+    line-height: 1.35;
+    color: #f4f4f5;
+  }
+
+  html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-hint:not(:empty) {
+    padding: 6px 10px;
+    border: 1px solid #343434;
+    border-radius: 12px;
+    background: #161616;
+  }
+
   html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-poster {
     /* The poster is sized by its available container, never frozen by JS. */
     position: relative;
