@@ -130,7 +130,9 @@ test("Flash stays usable on the native MALIKII engine while the Google integrati
   assert.equal(hidden.PUBLIC_MALIK_MODELS.some(model => model.id === "malik-flash"), false)
 
   const stream = readFileSync("app/api/stream/route-impl.ts", "utf8")
-  assert.match(stream, /const flashBrowser = flashRequested && MALIK_FLASH_BROWSER_ENABLED\s+const flashNative = flashRequested && !flashBrowser/u)
+  // Game Studio requests stay native even with the optional browser worker enabled.
+  assert.match(stream, /const flashGame = flashRequested && flashGameTurn\(body\)\s+const flashBrowser = flashRequested && MALIK_FLASH_BROWSER_ENABLED && !flashGame\s+const flashNative = flashRequested && !flashBrowser/u)
+  assert.match(stream, /function flashNativeTurn\(body: any\): boolean \{\s+return selectsMalikFlash\(body\) && \(!MALIK_FLASH_BROWSER_ENABLED \|\| flashInlineCode\(body\) \|\| flashGameTurn\(body\)\)\s+\}/u)
   assert.match(stream, /const flashUsesMax = flashBrowser && /u)
   assert.match(stream, /const selection = \(flashUsesMax \|\| flashNative \|\| flashCode\) && requestedSelection\s+\? \{ \.\.\.requestedSelection, modelId: "malik-max" \}/u)
   assert.match(stream, /selectedModelId: flashNativeTurn\(body\) \? "malik-flash" : answer\.selectedModelId/u)
