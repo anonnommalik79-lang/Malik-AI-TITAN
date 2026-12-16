@@ -203,5 +203,5 @@ export async function runMalikTurbo(input: TurboInput, build: Build, fetcher: ty
       last = error
     }
   }
-  throw last || new TurboError("TURBO_UNAVAILABLE", "Все подходящие движки Turbo недоступны.")
+  throw last instanceof TurboError ? last : new TurboError("TURBO_UNAVAILABLE", "Все подходящие движки Turbo недоступны.")
 }
