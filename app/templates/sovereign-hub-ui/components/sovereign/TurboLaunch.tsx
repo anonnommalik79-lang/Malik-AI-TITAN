@@ -47,18 +47,24 @@ export function TurboLaunch({ enabled, guest, accountScope, onTry }: {
   const dialog = useRef<HTMLDialogElement>(null)
   const pending = useRef<{ scope: string; result: Promise<boolean> } | null>(null)
   const generation = useRef(0)
+  const presented = useRef(new Set<string>())
 
   useEffect(() => {
     const run = ++generation.current
     if (!enabled || !accountScope) { setOpen(false); return }
+    if (presented.current.has(accountScope)) return
     if (pending.current?.scope !== accountScope) {
+      setOpen(false)
       pending.current = {
         scope: accountScope,
         result: loadPoster().then(ok => ok ? claim(guest) : false).catch(() => false),
       }
     }
     pending.current.result.then(show => {
-      if (generation.current === run && show) setOpen(true)
+      if (generation.current === run && show && !presented.current.has(accountScope)) {
+        presented.current.add(accountScope)
+        setOpen(true)
+      }
     })
     return () => { generation.current++ }
   }, [enabled, guest, accountScope])
