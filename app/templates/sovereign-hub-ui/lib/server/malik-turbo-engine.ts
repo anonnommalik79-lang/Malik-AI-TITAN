@@ -4,6 +4,7 @@ import { isCodeRequest, isFastChatRequest } from "@/lib/ai/request-kind"
 import { normalizeProviderTokenUsage } from "@/lib/ai/token-telemetry"
 import { assessAnswerCompletion } from "@/lib/ai/answer-completion"
 import { turboScientificEvidence } from "@/lib/ai/turbo-science"
+import { durablePostgresConfigured, incrementPostgresQuota, reconcilePostgresQuota, sweepPostgresQuotas } from "./durable-postgres"
 import type { ExecutionReporter } from "@/lib/ai/chat-execution"
 import type { MalikModelId } from "@/lib/ai/malik-models"
 import type { HistoryMessage, MalikAttachment, ProviderMessage, StrictMalikResult } from "./malik-model-router"
@@ -42,20 +43,51 @@ function day() {
   const today = new Date().toISOString().slice(0, 10)
   if (state.day !== today) { state.day = today; state.used.clear() }
 }
-function reserve(lane: TurboLane, tokens: number) {
+async function reserve(lane: TurboLane, tokens: number) {
   day()
   if ((state.cooldown.get(lane) || 0) > Date.now()) throw new TurboError("TURBO_COOLDOWN", "Движок временно недоступен.", 429)
-  if ((state.active.get(lane) || 0) >= 2) throw new TurboError("TURBO_BUSY", "Движок занят.", 429)
+  if ((state.active.get(lane) || 0) >= 2 || [...state.active.values()].reduce((a,b)=>a+b,0) >= 4) throw new TurboError("TURBO_BUSY", "Движок занят.", 429)
+  const shared = durablePostgresConfigured()
+  const limit = shared ? TURBO_LANES[lane].daily : Math.min(TURBO_LANES[lane].daily, 250000)
   const used = state.used.get(lane) || 0
-  if (used + tokens > TURBO_LANES[lane].daily) throw new TurboError("TURBO_QUOTA", "Лимит движка исчерпан.", 429)
+  if (used + tokens > limit) throw new TurboError("TURBO_QUOTA", "Лимит движка исчерпан.", 429)
   const reservedDay = state.day
+  const bucket = Math.floor(Date.now() / 86_400_000) * 1440
+  const key = "turbo:daily:" + TURBO_LANES[lane].provider + ":" + TURBO_LANES[lane].model
   state.used.set(lane, used + tokens)
   state.active.set(lane, (state.active.get(lane) || 0) + 1)
-  return (actual?: number) => {
+  const releaseLocal = (actual?: number) => {
     day()
-    if (state.day === reservedDay && typeof actual === "number" && Number.isFinite(actual) && actual >= 0) state.used.set(lane, Math.max(0, (state.used.get(lane) || 0) - tokens + actual))
+    if (state.day === reservedDay && typeof actual === "number" && Number.isSafeInteger(actual) && actual >= 0) state.used.set(lane, Math.max(0, (state.used.get(lane) || 0) - tokens + actual))
     state.active.set(lane, Math.max(0, (state.active.get(lane) || 1) - 1))
   }
+  if (shared) {
+    try {
+      if (!await incrementPostgresQuota(key, bucket, tokens, limit)) throw new TurboError("TURBO_QUOTA", "Общий суточный лимит движка исчерпан.", 429)
+      sweepPostgresQuotas()
+    } catch (error) {
+      releaseLocal(0)
+      if (error instanceof TurboError) throw error
+      throw new TurboError("TURBO_QUOTA_STORAGE", "Счётчик квот временно недоступен.")
+    }
+  }
+  let released = false
+  return async (actual?: number) => {
+    if (released) return
+    released = true
+    releaseLocal(actual)
+    if (shared && typeof actual === "number" && Number.isSafeInteger(actual) && actual >= 0) {
+      try { await reconcilePostgresQuota(key, bucket, actual - tokens) }
+      catch { console.warn("[TURBO] quota reconciliation unconfirmed", lane) }
+    }
+  }
+}
+export function estimateTurboInput(messages: ProviderMessage[]) {
+  // Image bytes are transport data, not text tokens; reserve an explicit
+  // conservative image allowance and reconcile against official usage.
+  return messages.reduce((total, message) => total + 12 + (typeof message.content === "string"
+    ? Math.ceil(message.content.length / 2)
+    : message.content.reduce((n, part) => n + (part.type === "text" ? Math.ceil(part.text.length / 2) : 8192), 0)), 1)
 }
 export function classifyTurbo(input: Pick<TurboInput, "prompt" | "taskPrompt" | "attachments" | "turboLane">): PrivateLane {
   const p = input.taskPrompt || input.prompt
@@ -82,10 +114,10 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
   const key = process.env[cfg.provider === "munito" ? "MUNITO_API_KEY" : "FORTYTWO_API_KEY"]?.trim()
   if (!key) throw new TurboError("TURBO_KEY_MISSING", "API движка не настроен.")
   signal?.throwIfAborted()
-  const estimate = Math.max(1, Math.ceil(JSON.stringify(messages).length / 2))
+  const estimate = estimateTurboInput(messages)
   const max_tokens = Math.floor(Math.min(budget, cfg.cap, cfg.context - estimate))
   if (max_tokens < 1) throw new TurboError("TURBO_BUDGET", "Недостаточно токенов.", 429)
-  const release = reserve(lane, estimate + max_tokens)
+  const release = await reserve(lane, estimate + max_tokens)
   const controller = new AbortController()
   const abort = () => controller.abort(signal?.reason)
   signal?.addEventListener("abort", abort, { once: true })
@@ -93,7 +125,7 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
   const timer = setTimeout(() => controller.abort(), cfg.timeout)
   const stream = !!emit
   const level = lane === "chat" ? "none" : effort === "high" ? cfg.effort : effort === "low" ? "low" : "high"
-  const step = activity?.start("Специалист Turbo: " + lane, "model", "turbo." + lane, { maxTokens: max_tokens, effort: level })
+  const step = activity?.start("Специалист Turbo: " + lane, "model", "turbo." + lane, { maxTokens: max_tokens, effort: level, quotaMode: durablePostgresConfigured() ? "shared" : "local-restricted" })
   let retries = 0
   let actual: Usage | undefined
   let content = "", finish = "", model: string = cfg.model
@@ -128,6 +160,7 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
         await response.body?.cancel().catch(() => {})
         throw new TurboError("TURBO_UPSTREAM", "Движок временно занят.", response.status)
       }
+      await response.body?.cancel().catch(() => {})
       if (response.status === 503) await new Promise<void>((resolve, reject) => {
         const stop = () => { clearTimeout(delay); controller.signal.removeEventListener("abort", stop); reject(controller.signal.reason) }
         const delay = setTimeout(() => { controller.signal.removeEventListener("abort", stop); resolve() }, Math.max(waitMs || 0, 250 + Math.random() * 250))
@@ -136,7 +169,6 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
       })
       retries++
       console.warn("[TURBO] baseline retry", JSON.stringify({lane, provider:cfg.provider, model:cfg.model, status:response.status}))
-      await response.body?.cancel().catch(() => {})
       signal?.throwIfAborted()
       response = await send(true)
     }
@@ -187,12 +219,12 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
     const code = error instanceof TurboError ? error.code : "TURBO_NETWORK_OR_TIMEOUT"
     activity?.finish(step, { provider: cfg.provider, model, retries, code, ...(error instanceof TurboError ? { status: error.status } : {}) }, signal?.aborted ? "cancelled" : "failed", code)
     // Preserve an already delivered prefix; do not replace it with a new answer.
-    if (!signal?.aborted && emit && content.trim()) return { content, finish: "interrupted", model, usage: actual }
+    if (emit && content.trim()) return { content, finish: "interrupted", model, usage: actual }
     throw error
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener("abort", abort)
-    release(actual?.total_tokens)
+    await release(actual?.total_tokens)
   }
 }
 const sumUsage = (a?: Usage, b?: Usage): Usage | undefined => a && b ? ({ prompt_tokens:a.prompt_tokens+b.prompt_tokens, completion_tokens:a.completion_tokens+b.completion_tokens, total_tokens:a.total_tokens+b.total_tokens }) : undefined
@@ -221,16 +253,17 @@ export async function runMalikTurbo(input: TurboInput, build: Build, fetcher: ty
     try {
       const messages = build(lane, input)
       // Code/game/site pipelines already run dedicated verification. Do not rewrite their structured output.
-      const deep = primary === "science" && input.reasoningEffort !== "low" && lane === primary && budget >= 2400 && !input.turboLane
+      const deep = primary === "science" && !input.attachments?.length && input.reasoningEffort !== "low" && lane === primary && budget >= 2400 && !input.turboLane
       const draftBudget = deep ? Math.floor(budget * 0.65) : budget
       const answer = await callLane(lane, messages, draftBudget, turnSignal, deep || !input.onToken ? undefined : (s) => { wrote = true; input.onToken?.(s) }, fetcher, input.reasoningEffort, input.activity)
+      input.signal?.throwIfAborted()
       let final = answer
       let finalLane: PrivateLane = lane
       let usage = answer.usage
       if (deep && answer.finish === "stop") {
         // Review only when requested depth allows it. Critic is advisory, not proof.
         try {
-          const reviewLane = lane === "code" ? "science" : "code"
+          const reviewLane = "code" as const
           const review = await callLane(reviewLane, [...messages, {role:"assistant",content:answer.content}, {role:"user",content:"Independently verify the preceding draft against the original task. Return a corrected, complete final answer only. Do not invent tests or evidence."}], budget - draftBudget, turnSignal, undefined, fetcher, "medium", input.activity)
           usage = sumUsage(usage, review.usage)
           if (review.finish === "stop" && !assessAnswerCompletion(review.content, {interrupted:false, finishReason:review.finish}) && review.content.length >= answer.content.length * 0.65) { final = review; finalLane = reviewLane }
