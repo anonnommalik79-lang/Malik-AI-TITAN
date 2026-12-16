@@ -955,6 +955,21 @@ export async function runStrictMalikModel(input: {
   input.signal?.throwIfAborted()
   // Flash has no engine of its own: here it is the native orchestrator.
   input = { ...input, modelId: nativeMalikEngineId(input.modelId) }
+  // Turbo owns its text/image lanes. Audio/video retain the existing media engine.
+  if (input.modelId === "malik-turbo" && !input.attachments?.some(a => a.kind === "audio" || a.kind === "video" || /^(audio|video)\//i.test(a.mime || ""))) {
+    const { runMalikTurbo, TurboError } = await import("./malik-turbo-engine")
+    try {
+      return await runMalikTurbo(input, (lane, request) => buildMessages({
+        ...request,
+        model: { ...getMalikModel("malik-turbo"), capabilities: lane === "vision" ? ["text", "vision", "reasoning"] : ["text", "code", "reasoning"] },
+        publicModelLabel: "MalikLLM Turbo",
+        fastMode: lane === "chat",
+      }))
+    } catch (error) {
+      if (error instanceof TurboError) throw new MalikModelRouteError(error.code, error.message, error.status, input.modelId)
+      throw error
+    }
+  }
   if (hasHiddenGeminiMedia(input.attachments)) {
     try {
       const started = Date.now()

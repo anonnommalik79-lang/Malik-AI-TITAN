@@ -6,7 +6,7 @@ export type MalikModelTier = "free" | "pro"
 export type MalikModelProvider =
   | "malik-orchestrator" | "modelscope" | "aihubmix" | "groq" | "cloudflare"
   | "cerebras" | "nemotron-openrouter" | "together" | "deepseek"
-  | "xkiro" | "llm7" | "nara" | "google-ai" | "ling-openrouter" | "malik-oil-ensemble" | "malik-browser-bridge"
+  | "xkiro" | "llm7" | "nara" | "google-ai" | "ling-openrouter" | "malik-oil-ensemble" | "malik-browser-bridge" | "malik-turbo-ensemble"
 
 export type MalikModelBrand = RouterCatalogBrand | "malik" | "baidu" | "ling" | "malik-oil"
 
@@ -238,8 +238,23 @@ export const MALIK_OIL_1TB_MODEL: MalikModelDefinition = {
   autoEligible: false,
 }
 
+/** Dedicated multi-provider Turbo; never a lane in MAX's automatic pool. */
+export const MALIK_TURBO_MODEL: MalikModelDefinition = {
+  id: "malik-turbo",
+  label: "MalikLLM Turbo",
+  description: "Бесплатно · быстрый чат, код, анализ и глубокие рассуждения",
+  tier: "free",
+  provider: "malik-turbo-ensemble",
+  providerModel: "turbo",
+  capabilities: ["text", "vision", "code", "reasoning"],
+  brand: "malik",
+  access: "free",
+  autoEligible: false,
+}
+
 export const MALIK_MODELS: readonly MalikModelDefinition[] = [
   MALIK_MAX_MODEL,
+  MALIK_TURBO_MODEL,
   ...(MALIK_FLASH_PREVIEW_ENABLED ? [MALIK_FLASH_MODEL] : []),
   MALIK_OIL_1TB_MODEL,
   ...GOOGLE_AI_POOL_MODELS,
