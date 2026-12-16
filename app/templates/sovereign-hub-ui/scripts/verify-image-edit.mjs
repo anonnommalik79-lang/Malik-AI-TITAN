@@ -85,9 +85,11 @@ assert.match(imageResultSource, /requestMalikImageEditor\(\{/)
 assert.match(imageResultSource, /sourceSrc: image\.src/)
 assert.doesNotMatch(imageResultSource, /prefillPrompt\(prompt\)/)
 assert.match(dashboardSource, /const forcedImageEdit = hasRequestImageAttachment && isExplicitImageEditRequest\(cleanContent, true\)/)
-// Oil-specific visual routes now precede the generic image-edit branch.
-// Guard the real invariant, not an outdated assignment order.
-assert.match(dashboardSource, /const requestedInlineMediaKind = codeVideo \? "video" : flashImage \? "image" : petroleumAnalytic \? null[^\n]* : forcedImageEdit\s*\n\s*\? "image"/)
+// Both video paths precede still-image edits. Keep the checks scoped to the
+// media choice, not the entire (large) dashboard in assertion output.
+assert.match(dashboardSource, /const videoJob = codeVideo \|\| montageTurn/)
+const mediaChoice = dashboardSource.match(/const requestedInlineMediaKind = [\s\S]*?(?=const editingImage = )/)?.[0] || ''
+assert.match(mediaChoice.replace(/\s+/g, ' '), /const requestedInlineMediaKind = videoJob \? "video" : flashImage \? "image" : petroleumAnalytic \? null.* : forcedImageEdit \? "image"/)
 assert.match(dashboardSource, /const editingImage = flashSelected \? flashImage === "edit" : forcedImageEdit \|\|/)
 assert.match(dashboardSource, /promptLikelyEditsRecentImage/)
 assert.match(dashboardSource, /previousUpload/)
@@ -128,7 +130,7 @@ process.env.CLOUDFLARE_IMAGE_ACCOUNT_ID = 'offline-test'
 process.env.CLOUDFLARE_IMAGE_API_TOKEN = 'offline-test'
 const provider = load('lib/media/providers/cloudflare-image-prepared.ts')
 const savedFetch = globalThis.fetch
-let calls = []
+const calls = []
 globalThis.fetch = async (url, init) => { calls.push({ url, init }); return Response.json({ success: true, result: { image: original.toString('base64') } }) }
 try {
   await provider.generatePreparedCloudflareImage({ strictPrompt: 'напиши «Алматы»', negativePrompt: '', modelId: 'flux-klein-4b', editSource: prepared })
@@ -164,26 +166,118 @@ try {
   delete process.env.CLOUDFLARE_IMAGE_API_TOKEN
   assert.equal((await router.routeImageGeneration(request)).ok, false)
 
-  let generated = 0, charged = 0
+  // Exercise the actual credit gate with only the DB and providers replaced.
+  Object.assign(process.env, { IMAGE_DAILY_CREDITS: '10', IMAGE_COST_1K: '1', IMAGE_COST_4K: '5', IMAGE_MAX_4K_PER_DAY: '2' })
+  let generated = 0, charged = 0, writeAttempts = 0, offline = '', holdRead
+  const usage = { image: 0, image4k: 0 }
+  const account = { resolveMediaUser: async () => ({ userId: 'test', plan: 'free' }) }
+  const limits = load('lib/media/limits.ts', {
+    '@/lib/server/usage-persistence': {
+      getPersistedUsage: async (id, kind) => {
+        assert.equal(id, 'test')
+        if (offline === kind) throw new Error('private database detail')
+        const count = usage[kind]
+        if (kind === 'image' && holdRead) await holdRead()
+        return count
+      },
+      incrementPersistedUsage: async (id, kind, delta) => {
+        assert.equal(id, 'test')
+        writeAttempts++
+        if (offline === 'write') throw new Error('private database detail')
+        usage[kind] += delta
+        charged += delta
+      },
+    },
+  })
+  const credits = load('app/api/ai/image/credits/route.ts', {
+    '@/lib/media/limits': limits, '@/lib/media/request': account,
+  })
   const handler = load('lib/media/generate-photo-route.ts', {
     './asset-store': { mediaAssetExtension: () => 'png' },
     './image-display-preview': { createMalikImageDisplayPreview: async () => null },
     './image-postprocess': { postProcessGeneratedImage: async ({ imageUrl }) => ({ imageUrl }) },
     './image-router': { routeImageGeneration: async (value) => { generated++; assert.ok(value.editSource); assert.equal(value.prompt, request.prompt); return { ok: true, provider: 'cloudflare', modelId: 'flux-klein-4b', imageUrl: 'data:image/png;base64,' + original.toString('base64') } } },
-    './limits': { normalizeImageCreditSize: () => '1K', checkImageCreditLimit: async () => ({ ok: true, remaining: 10, daily: 10, cost: 1 }), recordImageCreditUsage: async () => { charged++; return { remaining: 9 } } },
+    './limits': limits,
+    '../ai/malik-models': { usesMalikFlashBrowser: id => id === 'malik-flash' },
+    '../server/malik-flash-media': { runFlashMedia: async () => { generated++; return { ok: true, imageUrl: 'https://malik.test/flash.png' } } },
     './providers/agnes-image': { agnesImageConfigured: () => true, generateWithAgnesImage: forbidden },
-    './request': { resolveMediaUser: async () => ({ userId: 'test', plan: 'free' }) },
+    './request': account,
   })
   const post = (body) => handler.handleMalikPhotoGenerationRequest(new Request('https://malik.test/api/ai/image', { method: 'POST', body: JSON.stringify(body) }))
   const missing = await post({ prompt: request.prompt, operation: 'edit' })
   assert.equal(missing.status, 400)
   assert.equal(generated, 0)
   assert.equal(charged, 0)
-  const response = await post({ prompt: request.prompt, attachments: input.attachments })
+  const editBody = { prompt: request.prompt, attachments: input.attachments }
+  const flashBody = { prompt: 'Нарисуй кота', chatModelId: 'malik-flash' }
+  for (offline of ['image', 'image4k']) {
+    const badge = await credits.GET(new Request('https://malik.test/api/ai/image/credits'))
+    assert.equal(badge.status, 503)
+    assert.equal((await badge.json()).error, 'USAGE_STORAGE_UNAVAILABLE')
+    for (const body of [{ prompt: 'Нарисуй кота' }, editBody, flashBody]) {
+      const failure = await post(body)
+      assert.equal(failure.status, 503)
+      assert.equal(failure.headers.get('Retry-After'), '30')
+      assert.match(failure.headers.get('Cache-Control'), /no-store/)
+      const data = await failure.json()
+      assert.equal(data.error, 'USAGE_STORAGE_UNAVAILABLE')
+      assert.equal(data.retryable, false, 'do not auto-replay a storage outage')
+      assert.equal(data.remainingImageCredits, undefined, 'unavailable does not mean zero')
+      assert.doesNotMatch(JSON.stringify(data), /private database detail/)
+    }
+  }
+  offline = ''
+  usage.image = 10
+  const exhausted = await post(editBody)
+  assert.equal(exhausted.status, 429)
+  assert.equal((await exhausted.json()).error, 'IMAGE_CREDITS_EXHAUSTED')
+  usage.image = 0
+  usage.image4k = 2
+  const capped = await post({ ...flashBody, imageSize: '4K' })
+  assert.equal(capped.status, 429)
+  assert.equal((await capped.json()).error, 'IMAGE_4K_DAILY_LIMIT_REACHED')
+  usage.image4k = 0
+  assert.equal(generated, 0, 'no provider calls on a failed credit check')
+  assert.equal(writeAttempts, 0, 'no charges on a failed credit check')
+  const response = await post(editBody)
   assert.equal(response.status, 200)
   const payload = await response.json()
   assert.equal(payload.operation, 'edit')
   assert.equal(payload.originalPrompt, request.prompt)
   assert.equal(charged, 1)
+  assert.equal(payload.remainingImageCredits, 9)
+  assert.equal(generated, 1)
+  console.log('PASS: credit outages, daily/4K caps, and recovery for edits and generation.')
+
+  offline = 'write'
+  for (const body of [editBody, flashBody]) {
+    const failed = await post(body)
+    assert.equal(failed.status, 503)
+    const detail = await failed.json()
+    assert.equal(detail.error, 'IMAGE_CREDIT_WRITE_UNCONFIRMED')
+    assert.equal(detail.retryable, false)
+    assert.equal(detail.imageUrl, undefined)
+    assert.doesNotMatch(JSON.stringify(detail), /private database detail|не списаны/)
+  }
+  assert.equal(generated, 3)
+  assert.equal(writeAttempts, 3, 'a lost acknowledgement must not trigger another write')
+  offline = ''
+
+  // The first request is still reading the last credit. A competing request
+  // must not reuse the same balance before the first write completes.
+  usage.image = 9
+  const started = Promise.withResolvers()
+  const resume = Promise.withResolvers()
+  holdRead = () => { holdRead = null; started.resolve(); return resume.promise }
+  const first = post(flashBody)
+  await started.promise
+  const competing = await post(flashBody)
+  resume.resolve()
+  assert.equal(competing.status, 409)
+  assert.equal((await first).status, 200)
+  assert.equal((await post(flashBody)).status, 429)
+  assert.equal(generated, 4)
+  assert.equal(usage.image, 10)
+  console.log('PASS: failed writes fail closed; one active credit check per account; no double use of the last credit.')
   console.log('PASS: edit intent, upload validation, original pixels in multipart, aspect ratio, exact lettering, no text-only fallback, API result and usage.')
 } finally { globalThis.fetch = savedFetch }

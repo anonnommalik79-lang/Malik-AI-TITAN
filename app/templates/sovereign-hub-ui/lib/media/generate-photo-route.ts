@@ -181,30 +181,8 @@ export async function handleMalikPhotoGenerationRequest(request: Request) {
     }, { status: 403 })
   }
 
-  const credit = await checkImageCreditLimit({
-    userId: user.userId,
-    plan: user.plan,
-    size: imageSize,
-  })
-  if (!credit.ok) {
-    return Response.json({
-      ok: false,
-      status: "failed",
-      error: credit.code,
-      publicError: credit.error,
-      resetAt: credit.resetAt,
-      remainingDailyImages: credit.remaining,
-      remainingImageCredits: credit.remaining,
-      dailyImageCredits: credit.daily,
-      imageCreditCost: credit.cost,
-      imageSize,
-      remaining4k: credit.remaining4k,
-      modelId: requestedModelId,
-      modelLabel: requestedModelId ? getMalikImageModel(requestedModelId).label : "MalikImage Auto",
-      quality,
-    }, { status: 429 })
-  }
-
+  // Read and consume the balance under the same per-account lock. Otherwise
+  // a delayed read can outlive another render and reuse its last credit.
   const generationLock = acquireImageGenerationLock(user.userId)
   if (!generationLock) {
     return Response.json({
@@ -218,13 +196,64 @@ export async function handleMalikPhotoGenerationRequest(request: Request) {
   }
 
   try {
+    let credit: Awaited<ReturnType<typeof checkImageCreditLimit>>
+    try {
+      credit = await checkImageCreditLimit({ userId: user.userId, plan: user.plan, size: imageSize })
+    } catch {
+      // A storage outage is not a zero balance. Never call a provider without
+      // a verified allowance, or ask clients to automatically replay this POST.
+      return Response.json({
+        ok: false,
+        status: "failed",
+        error: "USAGE_STORAGE_UNAVAILABLE",
+        publicError: "Не удалось проверить фото-кредиты. Генерация не началась, кредиты не списаны. Попробуйте позже.",
+        retryable: false,
+      }, { status: 503, headers: { "Cache-Control": "private, no-store", "Retry-After": "30" } })
+    }
+    if (!credit.ok) {
+      return Response.json({
+        ok: false,
+        status: "failed",
+        error: credit.code,
+        publicError: credit.error,
+        resetAt: credit.resetAt,
+        remainingDailyImages: credit.remaining,
+        remainingImageCredits: credit.remaining,
+        dailyImageCredits: credit.daily,
+        imageCreditCost: credit.cost,
+        imageSize,
+        remaining4k: credit.remaining4k,
+        modelId: requestedModelId,
+        modelLabel: requestedModelId ? getMalikImageModel(requestedModelId).label : "MalikImage Auto",
+        quality,
+      }, { status: 429 })
+    }
+
+    const recordUsage = async () => {
+      try {
+        await recordImageCreditUsage(user.userId, imageSize)
+        return null
+      } catch {
+        // A lost acknowledgement may mean the write already committed. Never
+        // repeat it, release unaccounted media, or promise a refund.
+        return Response.json({
+          ok: false,
+          status: "failed",
+          error: "IMAGE_CREDIT_WRITE_UNCONFIRMED",
+          publicError: "Не удалось подтвердить списание фото-кредитов. Проверьте баланс, прежде чем повторять запрос.",
+          retryable: false,
+        }, { status: 503, headers: { "Cache-Control": "private, no-store" } })
+      }
+    }
+
     let result: ImageGenerateResult | undefined
     const directDelivery = !flashRequested && !editing && ephemeralDirectImageDeliveryEnabled()
 
     if (flashRequested) {
       try {
         const image = await runFlashMedia({ body, account: user, question: rawPrompt, editing: flashEditing, signal: request.signal })
-        await recordImageCreditUsage(user.userId, imageSize)
+        const creditFailure = await recordUsage()
+        if (creditFailure) return creditFailure
         const remaining = credit.plan === "owner" ? credit.remaining : Math.max(0, credit.remaining - credit.cost)
         return Response.json({
           ...image, remainingDailyImages: remaining, remainingImageCredits: remaining, dailyImageCredits: credit.daily, imageCreditCost: credit.cost,
@@ -405,7 +434,8 @@ export async function handleMalikPhotoGenerationRequest(request: Request) {
       displayPreview = await createMalikImageDisplayPreview({ sourceUrl: result.imageUrl })
     }
 
-    await recordImageCreditUsage(user.userId, imageSize)
+    const creditFailure = await recordUsage()
+    if (creditFailure) return creditFailure
     const remaining = credit.plan === "owner"
       ? credit.remaining
       : Math.max(0, credit.remaining - credit.cost)
