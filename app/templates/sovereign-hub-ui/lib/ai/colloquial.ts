@@ -1,3 +1,5 @@
+import { isTinyCasual } from "./instant-replies"
+
 /**
  * People type the way they talk: «а щя скоко оценивается …». The words that
  * decide whether an answer needs today's facts must still be recognised, so
@@ -32,19 +34,28 @@ export function isUnderstandingCheck(prompt: string): boolean {
   return /^(?:(?:теперь\s+)?(?:ты\s+)?(?:понял(?:а|и)?|понимаешь)(?:\s+теперь)?|(?:енді\s+)?(?:түсіндің|түсіндіңіз)(?:\s+(?:бе|ба))?|(?:now[,\s]+)?(?:do|did)\s+you\s+(?:understand|(?:get|got)\s+it)(?:\s+now)?)[?!.…\s]*$/iu.test(text)
 }
 
-const REACTION_RU = /^(?:(?:а{1,4}|а-а+|ну|да|о{1,4}|вау|ага)[,\s]+){0,2}(?:м[оа]л[оа]дец|м[оа]л[оа]дцы|классно|класс|круто|хорошо|ч[её]тко|отлично|супер|(?:большое\s+)?спасиб[оа](?:\s+большое)?|благодарю|понятно|ясно|ага|ладно|о[кk](?:ей)?)(?:[,\s]+(?:бро|брат|малик))?$/iu
-const REACTION_KK = /^(?:(?:иә|ой|о)[,\s]+)?(?:жарайсың|жарайсыз|керемет|тамаша|ра[хқ]мет|к[өо]п\s+ра[хқ]мет|түсінікті|жарайды)(?:[,\s]+бауырым)?$/iu
-const REACTION_EN = /^(?:(?:ah|oh|wow|yeah)[,\s]+)?(?:great\s+job|good\s+job|nice\s+work|well\s+done|thanks(?:\s+a\s+lot)?|thank\s+you(?:\s+very\s+much)?|got\s+it|sounds\s+good|great|awesome|nice|cool|okay|ok)(?:[,\s]+(?:bro|malik))?$/iu
-const CASUAL_GREETING = /^(?:пр[ие]вет(?:ик)?|доброе\s+утро|с[аә]лем|salam|hi|hello|hey)(?:[,\s]+(?:бро|брат|малик|bro|malik|бауырым))?$/iu
+// The same acknowledgements skipped as topic anchors must not be searched
+// as names. Yes/no may answer a pending question; they are not praise.
+const ACKNOWLEDGEMENT = /^(?:спасибо|спс|рахмет|благодарю|thanks|thank\s+you|thx|ок|окей|ok|okay|да|нет|ага|угу|yes|no|yep|nope|sure|понятно|ясно|хорошо|отлично|супер|класс|круто|жақсы|иә|жоқ)[\s!.)]*$/iu
+export const isConversationAcknowledgement = (text: string) => ACKNOWLEDGEMENT.test(text)
+
+const REACTION_RU = /^(?:(?:а{1,4}|а-а+|ну|да|о{1,4}|вау|ага|понял|ок(?:ей)?)[,\s]+){0,2}(?:м[оа]л[оа]дец|м[оа]л[оа]дцы|классно|класс|круто|хорошо|(?:вс[её]\s+)?ч[её]тко|отлично|супер|(?:большое\s+)?спасиб[оа](?:\s+(?:большое|тебе|вам))?|спс|благодарю|понятно|ясно|ага|угу|ладно|о[кk](?:ей)?)(?:[,\s]+(?:бро|брат|малик))?$/iu
+const REACTION_KK = /^(?:(?:иә|ой|о|жақсы|жарайды)[,\s]+)?(?:жарайсың|жарайсыз|керемет|тамаша|(?:к[өо]п\s+)?ра[хқ]мет(?:\s+(?:саған|сізге))?|түсінікті|түсіндім|жарайды|жақсы)(?:[,\s]+бауырым)?$/iu
+const REACTION_EN = /^(?:(?:ah|oh|wow|yeah|ok(?:ay)?)[,\s]+)?(?:great\s+job|good\s+job|nice\s+work|well\s+done|thanks(?:\s+a\s+lot)?|thank\s+(?:you|u)(?:\s+very\s+much)?|thx|got\s+it|sounds\s+good|great|awesome|nice|cool|okay|ok)(?:[,\s]+(?:bro|malik))?$/iu
+const CASUAL_GREETING = /^(?:пр[ие]вет(?:ик)?|привт|првиет|доброе\s+утро|с[аә]лем|salam|hi|hello|hey)(?:[,\s]+(?:бро|брат|малик|bro|malik|бауырым|there))?$/iu
+const SOCIAL_KK = /^(?:с[әа]леметсіз\s+бе|[қк]айырлы\s+(?:та[ңн]|к[үу]н|кеш)|(?:с[әа]лем[,\s!]+)?[қк]алай(?:сы[ңн]|сыз))$/iu
+const SOCIAL_EN = /^(?:good\s+(?:morning|afternoon|evening)|what['’]s\s+up|how['’]s\s+it\s+going|are\s+you\s+there)$/iu
 const REACTION_DECORATION = /(?:[.!,?…]+|(?:👍|👏|🙏|🔥|❤|✅|🙂|😄|😂|🎉)\uFE0F?)[\s]*$/u
 
 /** A closed conversational nudge is not an entity or a new task. */
 export function isConversationNudge(prompt: string): boolean {
-  return /^(?:(?:ну|ну\s+и|и\s+что|и\s+где\s+ответ|чего|что|ч[её]|что\s+это)(?:[,\s]+(?:бл(?:ять|я|ин)|блядь))?|so|well|huh|what\s+the\s+hell)[\s?!.,…]*$/iu.test(String(prompt || "").trim())
+  const text = String(prompt || "").trim()
+  if (/^(?:и|а|(?:а|и)\s+дальше|әрі\s+қарай|ал\s+енді|and(?:\s+then)?)\s*\?[\s?!.,…]*$/iu.test(text)) return true
+  return /^(?:(?:ну|ну\s+и|и\s+что|и\s+где\s+ответ|чего|что|ч[её]|что\s+это)(?:[,\s]+(?:бл(?:ять|я|ин)|блядь))?|so|well|huh|what\s+the\s+hell)[\s?!.,…]*$/iu.test(text)
 }
 
 /** Whole casual turns, not prefixes of tasks or standalone subject names. */
-function casualTurnKind(prompt: string): "greeting" | "reaction" | undefined {
+function casualTurnKind(prompt: string): "greeting" | "reaction" | "acknowledgement" | undefined {
   const raw = String(prompt || "").trim()
   if (!raw || raw.length > 100 || /[\r\n]/u.test(raw)) return
   let text = raw.normalize("NFKC")
@@ -52,8 +63,9 @@ function casualTurnKind(prompt: string): "greeting" | "reaction" | undefined {
     text = text.replace(REACTION_DECORATION, "").trimEnd()
   }
   if (!text) return /^(?:(?:👍|👏|🙏|🔥|❤|✅|🙂|😄|😂|🎉)\uFE0F?\s*){1,5}$/u.test(raw) ? "reaction" : undefined
-  if (CASUAL_GREETING.test(text)) return "greeting"
-  if (isConversationNudge(text) || REACTION_RU.test(text) || REACTION_KK.test(text) || REACTION_EN.test(text)) return "reaction"
+  if (isTinyCasual(text) || CASUAL_GREETING.test(text) || SOCIAL_KK.test(text) || SOCIAL_EN.test(text)) return "greeting"
+  if (isConversationNudge(raw) || isConversationNudge(text) || REACTION_RU.test(text) || REACTION_KK.test(text) || REACTION_EN.test(text)) return "reaction"
+  if (isConversationAcknowledgement(text)) return "acknowledgement"
 }
 
 export const isCasualConversationTurn = (prompt: string) => casualTurnKind(prompt) !== undefined

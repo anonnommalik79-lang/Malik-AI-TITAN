@@ -183,12 +183,21 @@ export const CONTINUE_PROMPT: Record<"ru" | "kk" | "en", { label: string; text: 
   en: { label: "Continue", text: "Continue your previous answer exactly where it stopped. Do not repeat what is already written; finish every missing part." },
 }
 
+/** Use the same closed command for task routing and unfinished-answer recovery.
+ * A question mark stays significant: «и дальше?» is not a resume command. */
+export function normalizeShortCommand(prompt: string) {
+  return String(prompt || "").trim().replace(/[.!…]+$/u, "").replace(/\s+/gu, " ")
+    .replace(/^(?:(?:а|и|ну|давай|теперь|then|now|please|pls|plz|енді)[,\s]+)+/iu, "")
+    .replace(/[,\s]+(?:пожалуйста|пж|плиз|please|pls|plz|өтінемін)$/iu, "").trim()
+}
+
 /** «Продолжить» pressed, or the same said in a few words. */
 export function isContinueRequest(prompt: string) {
-  const text = String(prompt || "").trim()
-  if (!text || text.length > 400) return false
-  if (Object.values(CONTINUE_PROMPT).some((item) => item.text === text)) return true
-  if (/^(?:please\s+(?:continue|go\s+on)|жалғастыра\s+бер(?:іңіз)?|жалғастыр(?:ыңыз)?\s*,?\s*өтінемін)[\s.!…]*$/iu.test(text)) return true
+  const raw = String(prompt || "").trim()
+  if (!raw || raw.length > 400) return false
+  if (Object.values(CONTINUE_PROMPT).some((item) => item.text === raw)) return true
+  const text = normalizeShortCommand(raw)
+  if (/^(?:не ост[ао]н[ао]вливайся|продалжай|жалғастры|жалғастыра бер(?:іңіз)?|әрі қарай(?: жалғастыр(?:ыңыз)?)?|(?:don['’]t|do not) stop)$/iu.test(text)) return true
   return /^(?:продолжи(?:те)?|продолжай(?:те)?|продолжить|дальше|допиши(?:те)?|доделай|continue|go\s+on|keep\s+going|жалғастыр(?:ыңыз)?)(?:[\s,]+(?:пожалуйста|please|код|ответ|с\s+того\s+места|где\s+остановил\p{L}*))*[\s.!…]*$/iu.test(text)
 }
 

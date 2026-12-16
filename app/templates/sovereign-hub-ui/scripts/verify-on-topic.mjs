@@ -2,6 +2,8 @@ import assert from "node:assert/strict"
 import fs from "node:fs"
 import { malikIdentityAnswer } from "../lib/server/malik-owner-context.ts"
 import { instantReply } from "../lib/ai/instant-replies.ts"
+import { isContinueRequest, resumableAnswer, withIncompleteNote } from "../lib/ai/answer-completion.ts"
+import { shortFollowUp } from "../lib/ai/short-follow-up.ts"
 import { isCodeRequest, isFastChatRequest, isTinyCodeRequest, wantsFullShape } from "../lib/ai/request-kind.ts"
 import { conversationFocus, conversationFocusInstruction, isContextDependent } from "../lib/ai/conversation-focus.ts"
 import { userContextBlocks } from "../lib/ai/client-context.ts"
@@ -104,6 +106,90 @@ check("short reactions are read in context without web, photos or a repeated tas
     assert.equal(shouldUseWeb(prompt, { history: complimentHistory }), true, prompt)
   }
   assert.notEqual(planIntelligenceTurn({ prompt: "Молодец, теперь исправь код", messages: complimentHistory }).domain.goal, "converse")
+})
+
+check("greetings and acknowledgements are not public entities, even after an artifact", () => {
+  const earlier = history("Кто такой Димаш?", "Сохрани биографию в PDF")
+  for (const prompt of [
+    "Привт!", "Првиет!", "Здарова брат", "Спасибо тебе!", "спс бро", "угу", "Нет!", "Всё чётко",
+    "Сәлеметсіз бе?", "Салем калайсын?", "Қайырлы таң!", "Қалайсың?", "Жақсы", "Жоқ", "Түсіндім", "Рахмет саған!",
+    "Hey there!", "How’s it going?", "What's up?", "Good afternoon", "OK, thanks!", "thx", "Yes", "Nope",
+  ]) {
+    assert.equal(publicLookupRequest(prompt), undefined, prompt)
+    for (const messages of [[], earlier]) for (const flash of [true, false]) {
+      const { intent, domain } = planIntelligenceTurn({ prompt, messages, flash })
+      const { freshness, focus } = planIntelligenceEvidence({ prompt, messages, domain })
+      assert.equal(intent.action, "reply", prompt)
+      assert.equal(intent.target, "text", prompt)
+      assert.equal(intent.requiresTools, false, prompt)
+      assert.equal(domain.goal, "converse", prompt)
+      assert.deepEqual(domain.tools, [], prompt)
+      assert.equal(focus.searchText, prompt, prompt)
+      assert.equal(freshness.needsSearch, false, prompt)
+      assert.equal(shouldUseWeb(prompt, { history: messages, forceResearch: true }), false, prompt)
+    }
+  }
+})
+
+check("a nudge keeps the question, not its search or its output format", () => {
+  const earlier = history("Кто такой Димаш?", "спс бро")
+  for (const prompt of ["И?", "Ну и?", "И дальше?", "Ал енді?", "Әрі қарай?", "And?", "And then?"]) {
+    for (const flash of [true, false]) {
+      const { intent, domain } = planIntelligenceTurn({ prompt, messages: earlier, flash })
+      const { freshness, focus } = planIntelligenceEvidence({ prompt, messages: earlier, domain })
+      assert.equal(intent.action, "reply", prompt)
+      assert.equal(intent.followUpAction, undefined, prompt)
+      assert.equal(domain.evidence.web, "off", prompt)
+      assert.equal(focus.anchor, earlier[0].content, prompt)
+      assert.equal(focus.searchText, prompt, prompt)
+      assert.equal(freshness.needsSearch, false, prompt)
+      assert.match(conversationFocusInstruction(prompt, focus), /answer the pending question/, prompt)
+    }
+  }
+})
+
+check("short multilingual continuations and refinements do not become named searches", () => {
+  const earlier = history("Напиши скрипт на Python для обработки CSV", "Сделай его проще", "Thanks!")
+  for (const [prompt, action] of [
+    ["Не останавливайся!", "extend"], ["не остоновливайся", "extend"], ["И дальше", "extend"],
+    ["Давай продолжай", "extend"], ["Әрі қарай", "extend"], ["Әрі қарай жалғастыр", "extend"],
+    ["Енді жалғастыр", "extend"], ["Don't stop", "extend"], ["Please keep going", "extend"],
+    ["Улучшай", "refine"], ["улучшай ещё!", "refine"], ["Улучши ещё", "refine"], ["Улучшац", "refine"],
+  ]) {
+    assert.equal(shortFollowUp(prompt), action, prompt)
+    const answer = withIncompleteNote("import csv", { reason: "length" })
+    const resume = resumableAnswer([earlier[0], { role: "assistant", content: answer }, { role: "user", content: prompt }])
+    assert.deepEqual(resume, action === "extend" ? { answer, request: earlier[0].content } : null, prompt)
+    assert.equal(publicLookupRequest(prompt), undefined, prompt)
+    assert.equal(conversationFocus(prompt, []).followUp, false, prompt)
+    for (const flash of [true, false]) {
+      const { intent, domain } = planIntelligenceTurn({ prompt, messages: earlier, flash })
+      const { focus, freshness } = planIntelligenceEvidence({ prompt, messages: earlier, domain })
+      assert.equal(intent.followUpAction, action, prompt)
+      assert.equal(intent.target, "code", prompt)
+      assert.equal(focus.anchor, earlier[0].content, prompt)
+      assert.equal(focus.searchText, prompt, prompt)
+      assert.equal(freshness.needsSearch, false, prompt)
+      assert.equal(shouldUseWeb(prompt, { history: earlier, research: true }), false, prompt)
+    }
+  }
+})
+
+check("greeting prefixes and similarly named entities do not hide real questions", () => {
+  for (const prompt of [
+    "Что такое СПС?", "What does THX mean?", "Yes Bank", "Абай Құнанбайұлы",
+    "Спс, поищи в интернете курс евро", "Сәлем, бүгін Алматыда ауа райы қандай?",
+    "What's up with NASA today?", "Hi, search the latest NASA news",
+    "Не останавливайся, узнай свежие новости NASA", "And next week, what is the weather in Paris?",
+  ]) {
+    assert.equal(shouldUseWeb(prompt, { history: history("Напиши стих") }), true, prompt)
+    assert.equal(shortFollowUp(prompt), undefined, prompt)
+    assert.equal(isContinueRequest(prompt), false, prompt)
+  }
+  for (const prompt of ["не продолжай", "не улучшай", "улучши формулу", "Әрі қарай не болды?", "Don't stop the music"]) {
+    assert.equal(shortFollowUp(prompt), undefined, prompt)
+    assert.equal(isContinueRequest(prompt), false, prompt)
+  }
 })
 
 console.log("\nquestions about someone else are not about Malik AI")
