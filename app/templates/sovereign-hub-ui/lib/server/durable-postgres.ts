@@ -235,6 +235,15 @@ export async function incrementPostgresQuota(key: string, bucket: number, delta:
   return result.rowCount === 1
 }
 
+/** Reconcile an already-admitted quota reservation, using its original window.
+ * A failed/unknown generation keeps its reservation; actual usage can exceed it.
+ */
+export async function reconcilePostgresQuota(key: string, bucket: number, delta: number) {
+  if (!Number.isSafeInteger(delta) || !delta) return
+  const pool = await ready()
+  await quotaAwareQuery(pool, "UPDATE malik_quota_v1 SET count=GREATEST(0,count+$3::bigint) WHERE key_hash=$1 AND bucket=$2", [hash(key), bucket, delta])
+}
+
 let lastQuotaSweep = 0
 export function sweepPostgresQuotas(now = Date.now()) {
   if (now - lastQuotaSweep < 3_600_000) return

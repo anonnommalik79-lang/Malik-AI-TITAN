@@ -29,6 +29,8 @@ export function publicLookupRequest(prompt: string): PublicLookup | undefined {
   const ending = termEnding.exec(text)
   const word = termQuestion.exec(text)?.[1] || ending?.[1] || ending?.[2]
   const topic = topicQuestion.exec(text)?.[1]
+  // Greetings plus a request are conversational, never a bare public name.
+  if (!person && !word && !topic && /^(?:пр[ие]вет(?:ик)?|привт|првиет|здравствуй(?:те)?|салам|сәлем|hello|hi|hey)[,\s]+/iu.test(text)) return
   const term = (person || word || topic || text).replace(/^[«“"`]+|[»”"`]+$/gu, "").trim()
   const handle = handleOnly.test(term)
   if (term.length < 3 || term.length > 95 || !/\p{L}{2}/u.test(term) || !handle && !wordsOnly.test(term)) return

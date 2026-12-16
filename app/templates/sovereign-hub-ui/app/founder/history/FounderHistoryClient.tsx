@@ -1,5 +1,8 @@
 "use client"
 
+import { FounderInferenceDetails } from "@/components/sovereign/FounderInferenceDetails"
+import type { FounderInferenceReceipt } from "@/lib/ai/founder-inference-receipt"
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 
 type User = { id: string; email: string; name: string; createdAt?: string | null; lastSignInAt?: string | null }
@@ -8,7 +11,7 @@ type Entry = {
   userText: string; assistantText: string; createdAt: string;
   source: "chat" | "voice"; status?: "pending" | "success" | "failed" | "interrupted";
   errorCode?: string; errorMessage?: string; httpStatus?: number; durationMs?: number;
-  provider?: string; model?: string;
+  provider?: string; model?: string; inference?: FounderInferenceReceipt;
   textTruncated?: boolean;
 }
 type Overview = { ok: boolean; recentUsers?: User[]; warning?: string | null; error?: string }
@@ -85,7 +88,7 @@ export default function FounderHistoryClient() {
     if (selectedEmail && row.userEmail.toLowerCase() !== selectedEmail.toLowerCase() && row.userId !== selectedEmail) return false
     if (filter !== "all" && (row.status || "success") !== filter) return false
     const q = query.trim().toLowerCase()
-    return !q || [row.id, row.userName, row.userEmail, row.userText, row.assistantText, row.errorCode].some(value => String(value || "").toLowerCase().includes(q))
+    return !q || [row.id, row.userName, row.userEmail, row.userText, row.assistantText, row.errorCode, row.provider, row.model, row.inference?.selectedModelId, row.inference?.requestedModelId].some(value => String(value || "").toLowerCase().includes(q))
   }), [entries, selectedEmail, filter, query])
   const counts = useMemo(() => ({
     all: entries.length, success: entries.filter(e => (e.status || "success") === "success").length,
@@ -162,7 +165,7 @@ export default function FounderHistoryClient() {
                   <div className="mb-1.5 flex min-w-0 items-start gap-2 rounded-lg border border-white/25 bg-[#090909] p-2"><span aria-label="Запрос" className="shrink-0 font-semibold text-zinc-400">Q</span><p className={`min-w-0 flex-1 whitespace-pre-wrap break-words text-[13px] leading-snug [overflow-wrap:anywhere] ${open ? "" : "line-clamp-3"}`}>{row.userText || "(без текста)"}</p></div>
                   <div className="flex min-w-0 items-start gap-2 rounded-lg border border-white/25 bg-[#090909] p-2"><span aria-label="Ответ" className="shrink-0 font-semibold text-zinc-400">A</span><p className={`min-w-0 flex-1 whitespace-pre-wrap break-words text-[13px] leading-snug [overflow-wrap:anywhere] ${open ? "" : "line-clamp-5"}`}>{answer}</p></div>
                   <button type="button" aria-expanded={open} onClick={() => setExpanded(open ? null : row.id)} className="mt-1 min-h-9 w-full text-left text-xs text-zinc-400">{open ? "Свернуть" : "Полный текст и подробности"} {open ? "↑" : "↓"}</button>
-                  {open ? <div className="space-y-1 break-words text-xs text-zinc-400">{row.textTruncated ? <p>Текст сокращён в журнале.</p> : null}{row.errorCode || row.errorMessage ? <p className="text-red-300">{row.errorCode} {row.errorMessage}</p> : null}<p>{[row.provider, row.model, row.httpStatus ? "HTTP " + row.httpStatus : "", typeof row.durationMs === "number" ? (row.durationMs / 1000).toFixed(1) + " с" : ""].filter(Boolean).join(" · ")}</p></div> : null}
+                  {open ? <div className="space-y-1 break-words text-xs text-zinc-400">{row.textTruncated ? <p>Текст сокращён в журнале.</p> : null}{row.errorCode || row.errorMessage ? <p className="text-red-300">{row.errorCode} {row.errorMessage}</p> : null}<p>{[row.provider, row.model, row.httpStatus ? "HTTP " + row.httpStatus : "", typeof row.durationMs === "number" ? (row.durationMs / 1000).toFixed(1) + " с" : ""].filter(Boolean).join(" · ")}</p><FounderInferenceDetails receipt={row.inference} provider={row.provider} model={row.model} /></div> : null}
                 </article>
               })}
               {filtered.length > mobileLimit ? <button type="button" onClick={() => setMobileLimit(n => n + 30)} className="w-full rounded-xl border border-white/60 py-3 text-sm">Показать ещё</button> : null}
@@ -214,6 +217,7 @@ export default function FounderHistoryClient() {
                     {row.textTruncated ? <p className="text-xs text-amber-300">Длинный текст сокращён в журнале до 256 000 символов; это не полная копия сообщения.</p> : null}
                     {row.errorCode || row.errorMessage ? <div className="border border-red-900 p-3 text-red-300"><strong>{row.errorCode || "ERROR"}</strong><p className="mt-1 break-words">{row.errorMessage}</p></div> : null}
                     {row.provider || row.model ? <p className="text-xs text-zinc-500">{[row.provider, row.model].filter(Boolean).join(" · ")}</p> : null}
+                    <FounderInferenceDetails receipt={row.inference} provider={row.provider} model={row.model} />
                   </div> : null}
                 </article>
               })}

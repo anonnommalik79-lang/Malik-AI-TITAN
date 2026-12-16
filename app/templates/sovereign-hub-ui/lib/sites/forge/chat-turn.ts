@@ -30,7 +30,7 @@ export async function runSiteForgeTurn(input: {
   const modelId = MODEL_FOR_PLAN_EXCEPTIONS.has(input.modelId) ? input.defaultModelId : input.modelId
   const model: ForgeModel = async ({ system, prompt, signal }) => {
     const { runStrictMalikModel } = await import("@/lib/server/malik-model-router")
-    const answer = await runStrictMalikModel({ modelId: modelId as never, prompt, systemPrompt: system, maxTokens: 7000, temperature: 0.45, reasoningEffort: "low", allowCatalog: input.allowCatalog, signal })
+    const answer = await runStrictMalikModel({ modelId: modelId as never, prompt, taskPrompt: input.prompt, ...(modelId === "malik-turbo" ? { turboLane: "code" as const } : {}), systemPrompt: system, maxTokens: 7000, temperature: 0.45, reasoningEffort: "low", allowCatalog: input.allowCatalog, signal })
     return answer?.content || null
   }
   const finder: PhotoFinder = async (query, exclude) => {
