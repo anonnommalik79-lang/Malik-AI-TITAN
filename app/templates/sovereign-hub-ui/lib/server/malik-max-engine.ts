@@ -326,7 +326,7 @@ function catalogLanes(allowCatalog: boolean): MaxLane[] {
   for (const def of MALIK_MODELS) {
     // Specialized ensembles and explicit-only Ling must never drain quotas in automatic chat.
     if (def.id === "malik-max" || def.provider === "malik-orchestrator"
-      || def.provider === "malik-oil-ensemble" || def.provider === "ling-openrouter") continue
+      || def.provider === "malik-oil-ensemble" || def.provider === "malik-turbo-ensemble" || def.provider === "ling-openrouter") continue
     if (def.autoEligible === false && !allowCatalog) continue
     if (def.access === "catalog" && !allowCatalog) continue
     const signature = `${def.provider}:${def.providerModel}`
