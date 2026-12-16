@@ -45,19 +45,25 @@ export function recordMotionCompletion(owner: MotionOwner) {
   if (owner.plan !== "owner") state.cooldowns.set(owner.userId, Date.now() + 600_000)
 }
 
+// A detailed render can outlast the queue's wait budget. Enforce the cutoff
+// on reads and admissions too, without allocating a timer per queued job.
+function expireWaitingJobs(now = Date.now()) {
+  for (const job of state.jobs.values()) {
+    if (job.stage === "queued" && now - job.createdAt >= WAIT_MS) {
+      job.stage = "failed"
+      job.error = "Очередь рендера не освободилась вовремя. Повторите запрос позже."
+    }
+  }
+}
+
 function pump() {
   if (state.running || state.wake) return
+  expireWaitingJobs()
   const job = [...state.jobs.values()].find(entry => entry.stage === "queued")
   if (!job) return
   if (motionCooldown(job.owner)) {
     job.stage = "failed"
     job.error = "Бесплатный рендер доступен раз в 10 минут."
-    pump()
-    return
-  }
-  if (Date.now() - job.createdAt >= WAIT_MS) {
-    job.stage = "failed"
-    job.error = "Очередь рендера не освободилась вовремя."
     pump()
     return
   }
@@ -89,9 +95,10 @@ async function execute(job: Job, release: () => void) {
     if (signal.aborted) {
       job.stage = "cancelled"
     } else {
+      const failedAt = job.stage
       job.stage = "failed"
       job.error = motionErrorMessage(error)
-      console.error("[Malik Motion] job failed", job.id, job.stage)
+      console.error("[Malik Motion] job failed", job.id, failedAt)
     }
   } finally {
     release()
@@ -102,6 +109,7 @@ async function execute(job: Job, release: () => void) {
 
 export function submitMotionJob(input: MotionInput, owner: MotionOwner, id = randomUUID() as string) {
   const now = Date.now()
+  expireWaitingJobs(now)
   for (const [key, job] of state.jobs) if (terminal(job) && now - job.createdAt > KEEP_MS) state.jobs.delete(key)
   for (const [key, until] of state.cooldowns) if (until <= now) state.cooldowns.delete(key)
   const fingerprint = createHash("sha256").update(JSON.stringify(input)).digest("hex")
@@ -120,6 +128,7 @@ export function submitMotionJob(input: MotionInput, owner: MotionOwner, id = ran
 
 export function findMotionJob(id: string, userId: string) {
   const job = state.jobs.get(id)
+  if (job?.stage === "queued") expireWaitingJobs()
   if (job && terminal(job) && Date.now() - job.createdAt > KEEP_MS) {
     state.jobs.delete(id)
     return
@@ -136,6 +145,7 @@ export function cancelMotionJob(job: Job) {
 
 export function publicMotionJob(job: Job) {
   // Count only active entries in insertion order. Do not expose other jobs.
+  if (job.stage === "queued") expireWaitingJobs()
   const queuePosition = job.stage === "queued"
     ? [...state.jobs.values()].filter(entry => !terminal(entry)).indexOf(job) + 1
     : undefined
