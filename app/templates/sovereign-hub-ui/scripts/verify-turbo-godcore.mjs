@@ -138,3 +138,24 @@ test("Founder audit saves canonical reply and real selected/actual model even af
   assert.equal(rows[1].inference.usage.totalTokens,123)
   assert.equal(rows[1].inference.specialists[0].model,models.science)
 })
+
+test("zero or invalid caller budget never starts a provider call", async () => {
+  const { runMalikTurbo } = load()("lib/server/malik-turbo-engine.ts")
+  let calls=0
+  for (const maxTokens of [0,-1,NaN,Infinity]) {
+    await assert.rejects(runMalikTurbo({...base,maxTokens},build,async()=>{calls++;return ok(models.chat)}), e=>e.code==="TURBO_BUDGET")
+  }
+  assert.equal(calls,0)
+})
+for (const status of [502,504]) test("gateway "+status+" retries once on compatible JSON contract", async () => {
+  const { runMalikTurbo } = load()("lib/server/malik-turbo-engine.ts")
+  const calls=[]
+  const result=await runMalikTurbo(base,build,async(_,init)=>{
+    calls.push(body(init))
+    return calls.length===1 ? new Response(null,{status}) : ok(models.chat)
+  })
+  assert.equal(calls.length,2)
+  assert.equal(calls[1].stream,false)
+  assert.equal("reasoning_effort" in calls[1],false)
+  assert.equal(result.model,models.chat)
+})
