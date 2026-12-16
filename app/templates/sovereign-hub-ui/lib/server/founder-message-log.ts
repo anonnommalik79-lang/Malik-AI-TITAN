@@ -1,4 +1,5 @@
 import "server-only"
+import { normalizeFounderInference, type FounderInferenceReceipt } from "@/lib/ai/founder-inference-receipt"
 
 import { createCipheriv, createDecipheriv, createHash, randomBytes, randomUUID } from "node:crypto"
 import { mkdir, readFile, readdir, rename, stat, unlink, writeFile } from "node:fs/promises"
@@ -17,6 +18,7 @@ export type FounderMessageEntry = {
   createdAt: string
   provider?: string
   model?: string
+  inference?: FounderInferenceReceipt
   status?: FounderMessageStatus
   errorCode?: string
   errorMessage?: string
@@ -114,6 +116,7 @@ function cleanEntry(value: unknown): FounderMessageEntry | null {
     userText, assistantText,
     createdAt: Number.isFinite(Date.parse(String(e.createdAt || ""))) ? String(e.createdAt) : new Date().toISOString(),
     provider: cleanText(e.provider).slice(0, 100) || undefined, model: cleanText(e.model).slice(0, 160) || undefined,
+    inference: normalizeFounderInference(e.inference),
     status, errorCode: cleanText(e.errorCode).slice(0, 120) || undefined,
     errorMessage: cleanText(e.errorMessage).slice(0, 800) || undefined,
     httpStatus: Number.isFinite(e.httpStatus) ? Number(e.httpStatus) : undefined,
@@ -232,7 +235,7 @@ export async function readFounderMessageLog(userId: string, onPartial?: () => vo
 }
 export async function appendFounderMessage(input: {
   id?: string; userId: string; source: FounderMessageSource; userText: string; assistantText: string;
-  provider?: string; model?: string; createdAt?: string; status?: FounderMessageStatus;
+  provider?: string; model?: string; inference?: FounderInferenceReceipt; createdAt?: string; status?: FounderMessageStatus;
   errorCode?: string; errorMessage?: string; httpStatus?: number; durationMs?: number; textTruncated?: boolean
 }) {
   const userId = normalize(input.userId)
