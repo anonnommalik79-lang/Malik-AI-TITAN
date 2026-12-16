@@ -4,6 +4,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import ts from "typescript"
 import { workTestLoader } from "./work-test-loader.mjs"
 
 const load = workTestLoader()
@@ -102,10 +103,43 @@ test("Russian queries ask the photo libraries to search in Russian", async () =>
   assert.ok(urls.some((url) => url.startsWith("https://api.pexels.com/v1/search?") && url.includes("locale=ru-RU")), urls.join("\n"))
 })
 
-test("the chat route upgrades the sites it writes", () => {
-  const route = fs.readFileSync("app/api/stream/route-impl.ts", "utf8")
-  assert.match(route, /if\(authoredWebsite\|\|isContinueRequest\(originalPrompt\)\)answer=\{\.\.\.answer,content:withSiteCinemaInAnswer\(answer\.content\)\}/)
+test("the chat route upgrades the sites it writes but leaves unfinished MAX checkpoints intact", async () => {
+  const route = ts.createSourceFile("route-impl.ts", fs.readFileSync("app/api/stream/route-impl.ts", "utf8"), ts.ScriptTarget.Latest, true)
+  const answerRoute = route.statements.find(node => ts.isFunctionDeclaration(node) && node.name?.text === "runSelectedChatAnswer")
+  const gates = answerRoute?.body?.statements.filter(node => {
+    const source = node.getText(route)
+    return /^const (?:unfinished|keepMaxCheckpoint)\s*=/.test(source)
+      || ts.isIfStatement(node) && /(?:await upgradeChatSite|withSiteCinemaInAnswer)\(/.test(source)
+  })
+  assert.equal(gates?.length, 4, "execute both real guards and their route-local inputs")
+  // verify-rsa-continuation.mjs also exercises healthy and exhausted HTML
+  // through the public /api/stream POST with synthetic providers.
+  const input = "```html\n" + page("<h1 data-reveal>Hi</h1>") + "\n```"
+  for (const [authoredWebsite, resumed, reason, expected] of [
+    [true, false, undefined, ["upgrade", "cinema"]],
+    [false, true, undefined, ["cinema"]],
+    [true, false, "continuation-failed", []],
+    [true, false, "budget", []],
+    [false, true, "continuation-failed", []],
+    [false, false, undefined, []],
+  ]) {
+    const calls = []
+    const scope = {
+      answer: { content: input, selectedModelId: "malik-max", ...(reason ? { incomplete: { reason } } : {}) },
+      authoredWebsite, originalPrompt: resumed ? "Продолжить" : "Сделай сайт",
+      body: {}, selection: null, maxOutputTokens: 1000, startedAt: 0, activity: undefined, signal: undefined, onProgress: undefined,
+      isContinueRequest: prompt => prompt === "Продолжить",
+      upgradeChatSite: async ({ answer }) => { calls.push("upgrade"); return answer },
+      withSiteCinemaInAnswer: answer => { calls.push("cinema"); return withSiteCinemaInAnswer(answer) },
+    }
+    const run = new Function(...Object.keys(scope), `return (async () => {\n${gates.map(node => node.getText(route)).join("\n")}\nreturn answer\n})()`)
+    const result = await run(...Object.values(scope))
+    assert.deepEqual(calls, expected, JSON.stringify({ authoredWebsite, resumed, reason }))
+    if (expected.includes("cinema")) assert.match(result.content, /id="malik-cinema"/)
+    else assert.equal(result.content, input, "keep the original checkpoint byte-for-byte")
+  }
 })
+
 
 test("every brief gets its own recipe — never one template for all sites", () => {
   const prompts = ["Создай сайт автосалона BMW", "Создай сайт кофейни в Алматы", "Сделай лендинг фитнес клуба", "Создай сайт AI стартапа", "Создай сайт архитектурного бюро", "Создай сайт школы танцев", "Создай сайт винодельни", "Создай сайт ювелирного магазина"]
@@ -166,7 +200,6 @@ test("the upgraded page replaces exactly the old document in the answer", () => 
 
 test("the chat route audits each site and upgrades a weak draft once, within the deadline", () => {
   const route = fs.readFileSync("app/api/stream/route-impl.ts", "utf8")
-  assert.match(route, /if\(authoredWebsite&&!\("incomplete" in answer&&answer\.incomplete\?\.reason==="time"\)\)answer=\{\.\.\.answer,content:await upgradeChatSite\(/)
   assert.match(route, /const budget = chatAnswerDeadline\(\{ code: true, deep: briefNeedsDeep\(input\.prompt\), site: true \}\)\.hardMs - 40_000 - \(Date\.now\(\) - input\.startedAt\)/)
   assert.match(route, /site: Boolean\(chatArtDirection\(coderPrompt\(body\)\)\)/, "a site gets the longer deadline its upgrade pass needs")
   assert.match(route, /if \(!better\) return input\.answer/, "a worse upgrade never replaces the first draft")
