@@ -919,6 +919,18 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
   /** GitHub or Gmail: the next messages go to that connection until the chip is removed. */
   const [connector, setConnector] = useState<ConnectorId | null>(null)
   const [composerNotice, setComposerNotice] = useState("")
+  // Transient shortcut feedback must not resize the composer or replace a
+  // connector / attachment notice that still applies to the draft.
+  const [shortcutHint, setShortcutHint] = useState("")
+  useEffect(() => {
+    if (!shortcutHint) return
+    const timer = window.setTimeout(() => setShortcutHint(""), 5000)
+    return () => window.clearTimeout(timer)
+  }, [shortcutHint])
+  const editDraft = useCallback((text: string) => {
+    setShortcutHint("")
+    setPrompt(text)
+  }, [])
   const imageInputRef = useRef<HTMLInputElement>(null)
   const [webOn, setWebOn] = useWebSearchEnabled()
   const [memoryOn, setMemoryOn] = useContextEnabled()
@@ -1095,6 +1107,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
     setAttachments([])
     setAttachmentError("")
     setComposerNotice("")
+    setShortcutHint("")
     setDeepResearch(false)
     setCodeOn(false)
   }
@@ -1113,13 +1126,13 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
     const preset = !prompt.trim() || MOBILE_HOME_ACTIONS.some(action => action.prompt === prompt)
     const coding = value === MOBILE_HOME_ACTIONS.find(action => action.title === "FORGE IDE")?.prompt
     if (preset) {
-      setPrompt(value)
+      editDraft(value)
       setCodeOn(coding)
     } else if (coding) {
       setCodeOn(true)
-      setComposerNotice("Включён режим кода. Ваш текст сохранён.")
+      setShortcutHint("Включён режим кода. Ваш текст сохранён.")
     } else {
-      setComposerNotice("Чтобы вставить пример, сначала очистите поле ввода.")
+      setShortcutHint("Чтобы вставить пример, сначала очистите поле ввода.")
     }
     // iOS opens the keyboard when focus is set during the tap; the page stays still.
     const field = button.closest(".thome-welcome")?.querySelector<HTMLTextAreaElement>(".thome-composer textarea")
@@ -1356,6 +1369,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
 
             <section className="thome-mobile-hero" aria-labelledby="malik-mobile-home-heading">
               <h1 className="sr-only" id="malik-mobile-home-heading">Malik AI</h1>
+              <div className="thome-mobile-hint" role="status">{shortcutHint}</div>
               <div className="thome-mobile-poster">
                 <div className="thome-mobile-cards" role="group" aria-label="Возможности Malik AI">
                   {MOBILE_HOME_ACTIONS.map(({ title, description, prompt: example }, index) => (
@@ -1378,7 +1392,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
               memoryOn={memoryOn}
               attachments={attachments}
               attachmentError={attachmentError}
-              onPromptChange={setPrompt}
+              onPromptChange={editDraft}
               onSkillChange={setSelectedSkillId}
               onSubmit={submit}
               onToggleWeb={() => { setWebOn(!webOn); if (webOn) setDeepResearch(false) }}

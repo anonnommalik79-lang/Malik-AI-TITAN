@@ -111,11 +111,27 @@ try {
         assert.equal(await page.getByRole("button", { name: "Отправить запрос" }).isEnabled(), true)
         assert.ok(Math.abs((await composer.boundingBox()).y - bounds.composer.y) < 1, "a preset must not move the composer")
       }
-      await editor.fill("Пользователь может изменить готовый промпт")
-      await hero.getByRole("button", { name: /FORGE IDE/ }).tap()
+      const draft = "Пользователь может изменить готовый промпт"
+      await editor.fill(draft)
+      // A preset tapped with a custom draft shows feedback. Check this BEFORE
+      // simulating the keyboard: a notice in the flex flow can move the poster
+      // even on browsers where opening the keyboard doesn't resize the page.
+      for (const [name, message] of [[/Malik Motion/, /очистите поле/], [/FORGE IDE/, /режим кода/]]) {
+        await hero.getByRole("button", { name }).tap()
+        assert.equal(await editor.inputValue(), draft)
+        const hint = page.getByRole("status").filter({ hasText: message })
+        await hint.waitFor({ state: "visible" })
+        const poster = await hero.locator(".thome-mobile-poster").boundingBox()
+        const current = await composer.boundingBox()
+        for (const [box, initial] of [[poster, bounds.poster], [current, bounds.composer]]) {
+          assert.ok(["x", "y", "width", "height"].every(key => Math.abs(box[key] - initial[key]) < 1.5),
+            `a ${name} notice must not shift or resize the poster or composer`)
+        }
+        const status = await hint.boundingBox()
+        assert.ok(status.y >= bounds.header.bottom && status.y + status.height <= bounds.cards.y,
+          "the notice must not cover the header, shortcut targets or composer")
+      }
       assert.match(await editor.getAttribute("placeholder"), /вставьте код/)
-      assert.equal(await editor.inputValue(), "Пользователь может изменить готовый промпт")
-
 
       const measureKeyboard = () => {
         const viewport = window.visualViewport
