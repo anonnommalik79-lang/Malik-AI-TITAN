@@ -966,6 +966,17 @@ export async function runStrictMalikModel(input: {
         fastMode: lane === "chat",
       }))
     } catch (error) {
+      input.signal?.throwIfAborted()
+      // Only rescue before visible text. Never splice a second answer into an existing stream.
+      const recoverable = error instanceof TurboError &&
+        error.code !== "TURBO_PARTIAL" && (error.status === 429 || error.status >= 500 || [400, 422].includes(error.status))
+      if (recoverable && options.allowFallback !== false) {
+        console.warn("[TURBO] switching to MAX backup", error.code, error.status)
+        const engine = await import("./malik-max-engine")
+        const result = await engine.runMalikMax({ ...input, allowCatalog: false, publicLabel: "MalikLLM Turbo" })
+        return { ...result, selectedModelId: input.modelId,
+          modelFallback: { requestedModelId: input.modelId, actualProvider: result.provider, actualModel: result.model } }
+      }
       if (error instanceof TurboError) throw new MalikModelRouteError(error.code, error.message, error.status, input.modelId)
       throw error
     }
