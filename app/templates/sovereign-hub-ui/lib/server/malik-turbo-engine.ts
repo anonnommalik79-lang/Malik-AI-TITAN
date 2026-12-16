@@ -151,7 +151,7 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
     let response = await send(false)
     // Optional parameters/large budgets can fail even when the base API works.
     // Retry once only before any visible text, with the previously smoke-tested JSON contract.
-    if ([400, 422, 503].includes(response.status)) {
+    if ([400, 422, 502, 503, 504].includes(response.status)) {
       const waitHeader = response.headers.get("retry-after")
       const waitMs = waitHeader == null ? 0 : /^\d+(?:\.\d+)?$/.test(waitHeader) ? Number(waitHeader) * 1000 : Math.max(0, Date.parse(waitHeader) - Date.now())
       // Long retry windows must switch lanes instead of tying up the whole chat.
@@ -161,7 +161,7 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
         throw new TurboError("TURBO_UPSTREAM", "Движок временно занят.", response.status)
       }
       await response.body?.cancel().catch(() => {})
-      if (response.status === 503) await new Promise<void>((resolve, reject) => {
+      if (response.status >= 500) await new Promise<void>((resolve, reject) => {
         const stop = () => { clearTimeout(delay); controller.signal.removeEventListener("abort", stop); reject(controller.signal.reason) }
         const delay = setTimeout(() => { controller.signal.removeEventListener("abort", stop); resolve() }, Math.max(waitMs || 0, 250 + Math.random() * 250))
         controller.signal.addEventListener("abort", stop, { once: true })
@@ -169,7 +169,7 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
       })
       retries++
       console.warn("[TURBO] baseline retry", JSON.stringify({lane, provider:cfg.provider, model:cfg.model, status:response.status}))
-      signal?.throwIfAborted()
+      controller.signal.throwIfAborted()
       response = await send(true)
     }
     if (!response.ok) {
@@ -213,7 +213,7 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
     signal?.throwIfAborted()
     if (!content.trim()) throw new TurboError("TURBO_EMPTY", "Движок не вернул ответ.")
     console.info("[TURBO] lane completed", JSON.stringify({lane, provider:cfg.provider, model, finish, usage:actual ?? null}))
-    activity?.finish(step, { provider: cfg.provider, model, finish, retries, usage: actual ?? null })
+    activity?.finish(step, { provider: cfg.provider, model, finish, retries, usage: actual ?? null }, finish === "stop" ? "completed" : "interrupted")
     return { content, finish, model, usage: actual }
   } catch (error) {
     const code = error instanceof TurboError ? error.code : "TURBO_NETWORK_OR_TIMEOUT"
@@ -232,6 +232,7 @@ export async function runMalikTurbo(input: TurboInput, build: Build, fetcher: ty
   const started = Date.now()
   const primary = classifyTurbo(input)
   const requested = Number(input.maxTokens)
+  if (input.maxTokens !== undefined && (!Number.isFinite(requested) || requested <= 0)) throw new TurboError("TURBO_BUDGET", "Недостаточно токенов.", 429)
   const budget = Math.max(1, Math.min(60000, Number.isFinite(requested) && requested > 0 ? Math.floor(requested) : primary === "chat" ? 4000 : 12000))
   const evidence = primary === "science" ? turboScientificEvidence(input.taskPrompt || input.prompt) : undefined
   if (evidence) {
@@ -267,7 +268,7 @@ export async function runMalikTurbo(input: TurboInput, build: Build, fetcher: ty
           const review = await callLane(reviewLane, [...messages, {role:"assistant",content:answer.content}, {role:"user",content:"Independently verify the preceding draft against the original task. Return a corrected, complete final answer only. Do not invent tests or evidence."}], budget - draftBudget, turnSignal, undefined, fetcher, "medium", input.activity)
           usage = sumUsage(usage, review.usage)
           if (review.finish === "stop" && !assessAnswerCompletion(review.content, {interrupted:false, finishReason:review.finish}) && review.content.length >= answer.content.length * 0.65) { final = review; finalLane = reviewLane }
-        } catch { input.signal?.throwIfAborted() }
+        } catch { input.signal?.throwIfAborted(); usage = undefined }
       }
       if (deep) input.onToken?.(final.content)
       const incomplete = assessAnswerCompletion(final.content, { interrupted: final.finish !== "stop" && final.finish !== "length", finishReason: final.finish })
