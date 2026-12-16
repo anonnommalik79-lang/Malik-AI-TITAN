@@ -169,6 +169,159 @@ function pendingProviderStream(lines, recurringLine) {
   return { response, wasCancelled: () => cancelled }
 }
 
+await check("Stop on the first MAX token cancels the body and leaves no race timers", async () => {
+  // This is the first test in the serial runner: count timers before making
+  // the upstream so its own safety timer must be released as well.
+  const timers = () => process.getActiveResourcesInfo().filter(type => type === "Timeout").length
+  const before = timers()
+  const upstream = pendingProviderStream([openaiChunk("Hello."), openaiChunk("Later token.")])
+  const controller = new AbortController()
+  let visible = ""
+  await assert.rejects(engine.raceLanes({
+    lanes: [lane("cancel-on-first-token")], call, minFlush: 2, ...raceTiming, signal: controller.signal,
+    fetcher: async () => upstream.response,
+    onToken(chunk) { visible += chunk; controller.abort() },
+  }), { name: "AbortError" })
+  assert.equal(visible, "Hello.")
+  assert.equal(upstream.wasCancelled(), true)
+  assert.equal(timers(), before)
+})
+
+await check("a MAX lane timing out after JSON headers releases the stalled body and retries once", async () => {
+  let cancelled = false, visible = "", calls = 0
+  const stalled = new Response(new ReadableStream({
+    start(controller) { controller.enqueue(new TextEncoder().encode('{"choices":[')) },
+    cancel() { cancelled = true },
+  }), { headers: { "content-type": "application/json" } })
+  const result = await engine.raceLanes({
+    lanes: [lane("stalled-json"), lane("backup-json")], call, minFlush: 2,
+    ...raceTiming, firstTokenMs: 100, maxParallel: 1, onToken(chunk) { visible += chunk },
+    fetcher: async () => ++calls === 1 ? stalled : Response.json({ output_text: "Fresh result." }),
+  })
+  assert.equal(cancelled, true)
+  assert.equal(stalled.body.locked, false)
+  assert.equal(calls, 2)
+  assert.equal(visible, "Fresh result.")
+  assert.equal(result.content, visible)
+})
+
+await check("non-streaming MAX continuations preserve spaces and paragraphs at the saved prefix", async () => {
+  const previous = "Первый абзац заканчивается"
+  for (const tail of [" здесь.", "\n\nВторой абзац."]) {
+    let visible = ""
+    const result = await engine.runMalikMax({
+      prompt: "Напиши небольшой рассказ.", systemPrompt: "Finish.", maxTokens: 2000,
+      resumeFrom: previous, emitResumedPrefix: false, onToken(chunk) { visible += chunk },
+    }, { lanes: [lane("json-resume")], fetcher: async () =>
+      Response.json({ choices: [{ message: { content: tail }, finish_reason: "stop" }] }) })
+    assert.equal(visible, tail)
+    assert.equal(result.content, previous + tail)
+    assert.equal(result.incomplete, undefined)
+  }
+})
+
+await check("JSON answers keep only visible text parts, including after split UTF-8 bytes", async () => {
+  const parts = [{ type: "reasoning", text: "draft" }, { thought: true, text: "hidden" },
+    { type: "text", text: "Сәлем" }, { type: "output_text", text: " 🌍!" }]
+  const payload = JSON.stringify({ choices: [{ message: { content: parts }, finish_reason: "stop" }] }, null, 2)
+  const body = new ReadableStream({
+    start(controller) {
+      for (const byte of new TextEncoder().encode(payload)) controller.enqueue(Uint8Array.of(byte))
+      controller.close()
+    },
+  })
+  let visible = ""
+  const result = await engine.raceLanes({
+    lanes: [lane("json-private-parts")], call, minFlush: 2, ...raceTiming,
+    onToken(chunk) { visible += chunk },
+    fetcher: async () => new Response(body, { headers: { "content-type": "application/json; charset=utf-8" } }),
+  })
+  assert.equal(visible, "Сәлем 🌍!")
+  assert.equal(result.content, visible)
+  assert.equal(result.finishReason, "stop")
+})
+
+await check("a JSON error envelope or malformed UTF-8 cannot win MAX with stale draft text", async () => {
+  const draft = { choices: [{ message: { content: "Untrusted draft" }, finish_reason: "stop" }] }
+  const badBytes = new TextEncoder().encode(JSON.stringify(draft))
+  badBytes[badBytes.indexOf(85)] = 0xff
+  for (const bad of [Response.json({ ...draft, error: { message: "failed" } }),
+    new Response(badBytes, { headers: { "content-type": "application/json" } })]) {
+    let visible = "", calls = 0
+    const result = await engine.raceLanes({
+      lanes: [lane("broken-json"), lane("replacement-json")], call, minFlush: 2, ...raceTiming,
+      onToken(chunk) { visible += chunk },
+      fetcher: async () => ++calls === 1 ? bad : Response.json({ result: { response: "Valid answer." } }),
+    })
+    assert.equal(visible, "Valid answer.")
+    assert.equal(result.content, visible)
+    assert.equal(calls, 2)
+  }
+})
+
+await check("MAX stops oversized JSON before the document can supply a winning answer", async () => {
+  const { MAX_CHAT_SSE_FRAME_CHARS } = await import("../lib/ai/chat-stream-contract.ts")
+  const spaces = new Uint8Array(256 * 1024).fill(32)
+  let chunks = Math.ceil(MAX_CHAT_SSE_FRAME_CHARS / spaces.length) + 1
+  let cancelled = false, calls = 0
+  const oversized = new Response(new ReadableStream({
+    pull(controller) {
+      if (chunks-- > 0) return controller.enqueue(spaces)
+      controller.enqueue(new TextEncoder().encode('{"output_text":"Wrong answer."}'))
+      controller.close()
+    },
+    cancel() { cancelled = true },
+  }), { headers: { "content-type": "application/json" } })
+  const result = await engine.raceLanes({
+    lanes: [lane("oversized-json"), lane("small-json")], call, minFlush: 2, ...raceTiming,
+    onToken() {}, fetcher: async () => ++calls === 1 ? oversized : Response.json({ output_text: "Retry succeeded." }),
+  })
+  assert.equal(cancelled, true)
+  assert.equal(calls, 2)
+  assert.equal(result.content, "Retry succeeded.")
+})
+
+await check("newline-delimited JSON is a stream, not one malformed JSON document", async () => {
+  const lines = [openaiChunk("One "), openaiChunk("answer.", "stop")].map(line => line.slice(6))
+  let visible = ""
+  const result = await engine.raceLanes({
+    lanes: [lane("ndjson")], call, minFlush: 2, ...raceTiming, onToken(chunk) { visible += chunk },
+    fetcher: async () => new Response(lines.join("\n"), { headers: { "content-type": "application/x-ndjson" } }),
+  })
+  assert.equal(visible, "One answer.")
+  assert.equal(result.content, visible)
+  assert.equal(result.interrupted, false)
+})
+
+await check("MAX does not start a second draft for a literal Markdown marker in prose", async () => {
+  const answer = "The marker ``` starts a block when placed at the beginning of a line."
+  let calls = 0, visible = ""
+  const result = await engine.runMalikMax({
+    prompt: "Explain Markdown in a single sentence.", systemPrompt: "Be helpful.",
+    onToken(chunk) { visible += chunk },
+  }, { lanes: [lane("inline-fence")], fetcher: async () =>
+    Response.json({ output_text: ++calls === 1 ? answer : "Unrequested second answer." }) })
+  assert.equal(calls, 1)
+  assert.equal(visible, answer)
+  assert.equal(result.content, visible)
+  assert.equal(result.incomplete, undefined)
+})
+
+await check("a real tilde fence is completed in the same MAX message after an early STOP", async () => {
+  const first = "An example:\n~~~text\nFirst line."
+  const tail = "\nSecond line.\n~~~"
+  let calls = 0, visible = ""
+  const result = await engine.runMalikMax({
+    prompt: "Explain Markdown with an example.", systemPrompt: "Be helpful.",
+    onToken(chunk) { visible += chunk },
+  }, { lanes: [lane("tilde-fence")], fetcher: async () =>
+    Response.json({ choices: [{ message: { content: ++calls === 1 ? first : tail }, finish_reason: "stop" }] }) })
+  assert.equal(calls, 2)
+  assert.equal(visible, first + tail)
+  assert.equal(result.content, visible)
+  assert.equal(result.incomplete, undefined)
+})
+
 await check("a finished provider stream releases its reader even when the connection stays open", async () => {
   const answer = "The provider finished the complete answer."
   const usage = { prompt_tokens: 7, completion_tokens: 4, total_tokens: 11 }
