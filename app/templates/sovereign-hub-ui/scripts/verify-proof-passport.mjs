@@ -186,6 +186,33 @@ test("runtime rejections without a crash still fail the required run, including 
   }
 })
 
+// Simulate contention after the first real crash. The repeated repair and
+// compact answer are the same broken code; only the built-in game can run.
+function busyAfterCrash() {
+  let seen = false
+  return async (plan, logic) => {
+    if (logic.includes("S.nothing.go()")) {
+      if (seen) return { ok: false, notRun: true, stage: "busy" }
+      seen = true
+    }
+    return smokeRunGame(plan, logic)
+  }
+}
+
+test("a busy repair run cannot erase a proven crash in an edit", async () => {
+  const result = await buildGame({ prompt: "сделай быстрее", base, model: fakeModel(wrap(broken)), smoke: busyAfterCrash() })
+  assert.equal(result.ok, false)
+  assert.equal(result.passport.status, "FAIL")
+  assert.ok(result.passport.knownIssues.some((line) => /crashes in update/.test(line)))
+})
+
+test("an untested compact retry cannot reintroduce rejected code into a new game", async () => {
+  const result = await buildGame({ prompt: "создай игру", model: fakeModel(wrap(broken)), smoke: busyAfterCrash() })
+  assert.equal(result.delivery, "basic")
+  assert.equal(result.qa.run.status, "pass")
+  assert.doesNotMatch(result.logic, /S\.nothing\.go/)
+})
+
 test("a game whose run did not happen is never PASS", async () => {
   const result = await buildGame({ prompt: "сделай игру про космос", model: fakeModel(wrap(SHOOTER)), smoke: async () => ({ ok: false, notRun: true, stage: "disabled" }) })
   assert.notEqual(result.passport.status, "PASS")

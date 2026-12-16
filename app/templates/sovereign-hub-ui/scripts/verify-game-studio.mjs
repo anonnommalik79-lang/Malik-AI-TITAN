@@ -341,11 +341,20 @@ test("a game that runs but is flat gets one polish pass, kept only when it still
   assert.match(calls[2].prompt, /GAME RECIPE/)
   assert.match(result.logic, /api\.boss\('Матка роя', 1\)/, "the richer version is delivered")
 
+  const unverified = fakeModel((_input, n) => n === 1 ? "{}" : n === 2 ? wrap(SHOOTER) : wrap(richer))
+  const tested = await buildGame({
+    prompt: "сделай космическую игру", model: unverified.model,
+    smoke: async (plan, logic) => logic.trim() === richer.trim() ? { ok: false, notRun: true, stage: "busy" } : smokeRunGame(plan, logic),
+  })
+  assert.equal(tested.calls.polish, 1)
+  assert.equal(tested.qa.run.status, "pass", "polish with an unavailable runner must not replace a tested game")
+  assert.equal(tested.logic.trim(), SHOOTER.trim())
+
   const worse = "MalikGame.define({ update(dt, api) {}, draw(ctx, api) { api.draw.rect(0, 0, 10, 10) } })"
   const second = fakeModel((input, n) => n === 1 ? "{}" : n === 2 ? wrap(SHOOTER) : wrap(worse))
   const kept = await buildGame({ prompt: "сделай космическую игру", model: second.model, smoke: (plan, logic) => smokeRunGame(plan, logic) })
   assert.equal(kept.logic.trim(), SHOOTER.trim(), "a polish that is not better never replaces a working game")
-  const edit = fakeModel((input, n) => wrap(SHOOTER))
+  const edit = fakeModel(() => wrap(SHOOTER))
   const edited = await buildGame({ prompt: "сделай быстрее", model: edit.model, smoke: (plan, logic) => smokeRunGame(plan, logic), base: { plan: result.plan, logic: SHOOTER } })
   assert.equal(edited.calls.polish, 0, "a change the person asked for is not rewritten by a polish pass")
   const late = fakeModel((input, n) => n === 1 ? "{}" : wrap(SHOOTER))
