@@ -1,4 +1,5 @@
 import { openCodeFence } from "./answer-completion"
+import { codeFenceStart } from "./code-fences"
 import { createContinuationFilter, type ContinuationFilter } from "./continuation-overlap"
 
 /** Promote only real output syntax, not the topic word "game" in prose. */
@@ -53,9 +54,37 @@ export function codeContinuationCheckpoint(content: string) {
   return recent.trim() ? recent : tail
 }
 
+/** Match from the first byte. Permit only a different encoding of the same
+ * line breaks; never normalize code, indentation or the returned suffix. */
+function checkpointEnd(draft: string, checkpoint: string, offset = 0): number | null {
+  if (!checkpoint.endsWith("\r") && draft.startsWith(checkpoint, offset)) return offset + checkpoint.length
+  const eol = (ch: string) => ch === "\n" || ch === "\r"
+  for (let i = 0; i < checkpoint.length;) {
+    const expected = checkpoint[i++]
+    const actual = draft[offset++]
+    if (eol(expected) && eol(actual)) {
+      if (expected === "\r" && checkpoint[i] === "\n") i++
+      if (actual === "\r" && draft[offset] === "\n") offset++
+    } else if (expected !== actual) return null
+  }
+  return offset
+}
+
 export function checkedCodeContinuation(previous: string, draft: string): string | null {
   const checkpoint = codeContinuationCheckpoint(previous)
-  if (!checkpoint || !draft.startsWith(checkpoint)) return null
-  const suffix = draft.slice(checkpoint.length)
-  return suffix || null
+  if (!checkpoint.trim()) return null
+  let end = checkpointEnd(draft, checkpoint)
+  if (end === null) {
+    // Some providers fence even a fragment of an open code block. Accept
+    // exactly one matching wrapper, and only when the entire checkpoint
+    // immediately follows it. An unanchored rewrite or suffix remains invalid.
+    const existing = openCodeFence(previous)
+    if (!existing?.language) return null
+    const line = /^(?:[ \t]*(?:\r\n|\n|\r)){0,2}([^\r\n]+)(?:\r\n|\n|\r)/u.exec(draft.slice(0, 256))
+    const wrapper = line && codeFenceStart(line[1])
+    if (!line || wrapper?.marker !== existing.marker || wrapper.info.split(/\s/u, 1)[0].toLowerCase() !== existing.language) return null
+    end = checkpointEnd(draft, checkpoint, line[0].length)
+  }
+  const suffix = end === null ? "" : draft.slice(end)
+  return suffix.trim() ? suffix : null
 }
