@@ -37,7 +37,7 @@ if (MALIK_FLASH_PREVIEW_ENABLED) {
 }
 assert.equal(getMalikModel("malik-max").label, "MalikLLM MAX")
 assert.equal(getMalikModel("malik-max").provider, "malik-orchestrator")
-assert.equal(PUBLIC_MALIK_MODELS[MALIK_FLASH_PREVIEW_ENABLED ? 2 : 1]?.id, "malik-oil-1tb", "Oil BETA must follow MAX")
+assert.equal(PUBLIC_MALIK_MODELS[MALIK_FLASH_PREVIEW_ENABLED ? 3 : 2]?.id, "malik-oil-1tb", "Oil BETA must follow MAX")
 assert.deepEqual(
   PUBLIC_MALIK_MODELS.slice(MALIK_FLASH_PREVIEW_ENABLED ? 3 : 2, (MALIK_FLASH_PREVIEW_ENABLED ? 3 : 2) + GOOGLE_AI_POOL_MODELS.length).map((model) => model.id),
   GOOGLE_AI_POOL_MODELS.map((model) => model.id),
@@ -52,7 +52,7 @@ assert.ok(GOOGLE_AI_POOL_MODELS.every((model) => model.provider === "google-ai" 
 assert.equal(PUBLIC_MALIK_MODELS.length, MALIK_FLASH_PREVIEW_ENABLED ? 134 : 133)
 // Oil BETA is publicly selectable second, while remaining special provider
 // availability is reported by the real runtime rather than promising 3/3.
-assert.deepEqual(FREE_MALIK_MODELS.map((model) => model.id), MALIK_FLASH_PREVIEW_ENABLED ? ["malik-max", "malik-flash", "malik-oil-1tb"] : ["malik-max", "malik-oil-1tb"], "Only the intended models are free")
+assert.deepEqual(FREE_MALIK_MODELS.map((model) => model.id), MALIK_FLASH_PREVIEW_ENABLED ? ["malik-max", "malik-turbo", "malik-flash", "malik-oil-1tb"] : ["malik-max", "malik-turbo", "malik-oil-1tb"], "Only the intended models are free")
 assert.equal(PRO_MALIK_MODELS.length, 131, "Paid choices must remain gated")
 assert.equal(new Set(MALIK_MODELS.map((model) => model.id)).size, MALIK_MODELS.length, "Model IDs must be unique")
 
@@ -145,3 +145,8 @@ assert.equal(naraNemotron.tier, "pro", "Free provider routes are still MalikAI P
 assert.equal(canUseMalikModel("malik-max", "free"), true, "free users always have MAX")
 
 console.log(`Verified ${PUBLIC_MALIK_MODELS.length} public text choices, ${MAX_ROUTER_MODEL_IDS.length} MAX failover lanes and 138 router catalogue entries.`)
+
+assert.equal(PUBLIC_MALIK_MODELS[1]?.id, "malik-turbo")
+assert.equal(getMalikModel("malik-turbo").brand, getMalikModel("malik-max").brand)
+assert.equal(getMalikModel("malik-turbo").tier, "free")
+assert.equal(getMalikModel("malik-turbo").autoEligible, false)
