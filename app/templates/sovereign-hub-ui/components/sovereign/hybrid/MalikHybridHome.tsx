@@ -24,7 +24,6 @@ import {
   type LucideIcon,
 } from "lucide-react"
 import { prefetchChatShell } from "@/lib/studio-prefetch"
-import { focusWithoutPan, guardFieldFromPan } from "@/lib/focus-without-pan"
 import { PREFILL_EVENT, takePrefillPrompt, useContextEnabled } from "@/lib/malik-context"
 import { DEFAULT_MALIK_MODEL_ID, MALIK_MAX_MODEL, usesMalikFlashBrowser, type MalikModelId } from "@/lib/ai/malik-models"
 import { loadResponseDepth, type ChatSendOptions } from "@/lib/ai/response-depth"
@@ -542,15 +541,6 @@ function HomeComposer({
   useEffect(() => {
     folderInputRef.current?.setAttribute("webkitdirectory", "")
     folderInputRef.current?.setAttribute("directory", "")
-  }, [])
-
-  // On the phone home a tap on the field opens the keyboard over a still design:
-  // the page never pans, only the composer rises above the keyboard.
-  useEffect(() => {
-    const field = textareaRef.current
-    if (!field) return
-    return guardFieldFromPan(field, () =>
-      window.matchMedia("(max-width: 767px)").matches && Boolean(field.closest(".thome-welcome")?.querySelector(".thome-mobile-hero")))
   }, [])
 
   useEffect(() => {
@@ -1134,9 +1124,9 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
     } else {
       setShortcutHint("Чтобы вставить пример, сначала очистите поле ввода.")
     }
-    // iOS opens the keyboard when focus is set during the tap; the page stays still.
+    // Keep focus synchronous with the tap so iOS can open its keyboard.
     const field = button.closest(".thome-welcome")?.querySelector<HTMLTextAreaElement>(".thome-composer textarea")
-    if (field) focusWithoutPan(field, { rise: false })
+    field?.focus()
   }
 
   const openSourcePlugin = (pluginPrompt: string) => {
