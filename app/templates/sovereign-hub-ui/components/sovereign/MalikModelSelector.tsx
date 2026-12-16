@@ -59,7 +59,7 @@ function brandFor(model: MalikModelDefinition): BrandIcon {
 function ModelBrandIcon({ model, compact = false }: { model: MalikModelDefinition; compact?: boolean }) {
   const [sourceIndex, setSourceIndex] = useState(0)
   const brand = brandFor(model)
-  const iconLabel = model.id === "malik-flash" ? "MalikLLM Flash · official Malik AI icon" : brand.label
+  const iconLabel = model.id === "malik-turbo" ? "MalikLLM Turbo · official Malik AI icon" : model.id === "malik-flash" ? "MalikLLM Flash · official Malik AI icon" : brand.label
   useEffect(() => setSourceIndex(0), [model.id])
   const source = brand.urls[sourceIndex]
   return (
