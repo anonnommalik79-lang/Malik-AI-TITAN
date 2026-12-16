@@ -170,12 +170,13 @@ try {
   Object.assign(process.env, { IMAGE_DAILY_CREDITS: '10', IMAGE_COST_1K: '1', IMAGE_COST_4K: '5', IMAGE_MAX_4K_PER_DAY: '2' })
   let generated = 0, charged = 0, writeAttempts = 0, offline = '', holdRead
   const usage = { image: 0, image4k: 0 }
-  const account = { resolveMediaUser: async () => ({ userId: 'test', plan: 'free' }) }
+  let accountPlan = 'free'
+  const account = { resolveMediaUser: async () => ({ userId: 'test', plan: accountPlan }) }
   const limits = load('lib/media/limits.ts', {
     '@/lib/server/usage-persistence': {
       getPersistedUsage: async (id, kind) => {
         assert.equal(id, 'test')
-        if (offline === kind) throw new Error('private database detail')
+        if (offline === kind || offline === 'all') throw new Error('private database detail')
         const count = usage[kind]
         if (kind === 'image' && holdRead) await holdRead()
         return count
@@ -183,7 +184,7 @@ try {
       incrementPersistedUsage: async (id, kind, delta) => {
         assert.equal(id, 'test')
         writeAttempts++
-        if (offline === 'write') throw new Error('private database detail')
+        if (offline === 'write' || offline === 'all') throw new Error('private database detail')
         usage[kind] += delta
         charged += delta
       },
@@ -279,5 +280,31 @@ try {
   assert.equal(generated, 4)
   assert.equal(usage.image, 10)
   console.log('PASS: failed writes fail closed; one active credit check per account; no double use of the last credit.')
+
+  // An unlimited, server-authorized owner must not be blocked by the usage DB.
+  accountPlan = 'owner'
+  offline = 'all'
+  const ownerBadge = await credits.GET(new Request('https://malik.test/api/ai/image/credits'))
+  assert.equal(ownerBadge.status, 200)
+  const ownerBalance = await ownerBadge.json()
+  assert.equal(ownerBalance.remaining, Number.MAX_SAFE_INTEGER)
+  assert.equal(ownerBalance.used, null)
+  assert.equal(ownerBalance.used4k, null)
+  const writesBeforeOwner = writeAttempts
+  const generatedBeforeOwner = generated
+  for (const body of [editBody, flashBody, { ...editBody, chatModelId: 'malik-max' }, { ...editBody, chatModelId: 'malik-turbo' }]) {
+    const ownerResponse = await post(body)
+    assert.equal(ownerResponse.status, 200)
+    const ownerImage = await ownerResponse.json()
+    assert.equal(ownerImage.remainingImageCredits, Number.MAX_SAFE_INTEGER)
+    assert.ok(ownerImage.imageUrl)
+  }
+  assert.equal(generated, generatedBeforeOwner + 4)
+  assert.equal(writeAttempts, writesBeforeOwner + 4, 'never retry an ambiguous owner usage write')
+  accountPlan = 'free'
+  const spoofed = await post({ ...flashBody, plan: 'owner' })
+  assert.equal(spoofed.status, 503, 'request body cannot grant the owner bypass')
+  assert.equal(generated, generatedBeforeOwner + 4)
+  console.log('PASS: owner image delivery survives usage DB outage; regular users remain fail-closed.')
   console.log('PASS: edit intent, upload validation, original pixels in multipart, aspect ratio, exact lettering, no text-only fallback, API result and usage.')
 } finally { globalThis.fetch = savedFetch }
