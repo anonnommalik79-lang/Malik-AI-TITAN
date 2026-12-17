@@ -876,14 +876,24 @@ async function runSelectedChatAnswer(
   // An answer the engine had to stop is carried on in the same message by the
   // next strongest model: never «Нажмите «Продолжить»» while time is left.
   if(!fileFormat&&!validateText&&!holdForEvidence&&"incomplete" in answer&&answer.incomplete){
-    const carried=await continueUnfinished({content:answer.content,incomplete:answer.incomplete},{prompt:originalPrompt,allowCatalog:Boolean(selection&&hasMalikProAccess(selection.entitlement.plan)),maxOutputTokens,activity,signal,startedAt,onProgress})
-    const checked = isComputationalQuestion(originalPrompt) ? finalizeAccuracy(carried.content, originalPrompt, answer.sources) : undefined
-    answer={...answer,content:checked?.content ?? carried.content,incomplete:carried.incomplete,...(checked ? { accuracy: checked.report } : {})}
+    // MAX already tried fresh models for this checkpoint. An identical
+    // route-level retry reopens the same failed work with a fresh token budget.
+    const exhaustedMaxCode = answer.selectedModelId === "malik-max" && answer.incomplete.reason === "continuation-failed"
+      && (answer.incomplete.openFence || isCodeRequest(originalPrompt))
+    if (!exhaustedMaxCode) {
+      const carried=await continueUnfinished({content:answer.content,incomplete:answer.incomplete},{prompt:originalPrompt,allowCatalog:Boolean(selection&&hasMalikProAccess(selection.entitlement.plan)),maxOutputTokens,activity,signal,startedAt,onProgress})
+      const checked = isComputationalQuestion(originalPrompt) ? finalizeAccuracy(carried.content, originalPrompt, answer.sources) : undefined
+      answer={...answer,content:checked?.content ?? carried.content,incomplete:carried.incomplete,...(checked ? { accuracy: checked.report } : {})}
+    }
   }
-  // A chat site's first draft is audited; a broken or flat one gets one upgrade pass.
-  if(authoredWebsite&&!("incomplete" in answer&&answer.incomplete?.reason==="time"))answer={...answer,content:await upgradeChatSite({answer:answer.content,body,prompt:originalPrompt,allowCatalog:Boolean(selection&&hasMalikProAccess(selection.entitlement.plan)),maxTokens:maxOutputTokens,startedAt,activity,signal,onProgress})}
+  // A verified checkpoint is the only way to extend an unfinished MAX
+  // website. The independent quality upgrade is for complete drafts, not
+  // permission to append a second document or re-spend an exhausted budget.
+  const unfinished = "incomplete" in answer ? answer.incomplete : undefined
+  const keepMaxCheckpoint = answer.selectedModelId === "malik-max" && Boolean(unfinished)
+  if(authoredWebsite&&!keepMaxCheckpoint&&unfinished?.reason!=="time")answer={...answer,content:await upgradeChatSite({answer:answer.content,body,prompt:originalPrompt,allowCatalog:Boolean(selection&&hasMalikProAccess(selection.entitlement.plan)),maxTokens:maxOutputTokens,startedAt,activity,signal,onProgress})}
   // A site the model wrote (or finished after «Продолжить») gets the MALIK Cinema motion runtime.
-  if(authoredWebsite||isContinueRequest(originalPrompt))answer={...answer,content:withSiteCinemaInAnswer(answer.content)}
+  if(!keepMaxCheckpoint&&(authoredWebsite||isContinueRequest(originalPrompt)))answer={...answer,content:withSiteCinemaInAnswer(answer.content)}
   if (format === "json" && "incomplete" in answer && answer.incomplete) {
     return { ...answer, content: JSON.stringify({ status: "unverified", reason: "incomplete-answer" }), incomplete: undefined }
   }

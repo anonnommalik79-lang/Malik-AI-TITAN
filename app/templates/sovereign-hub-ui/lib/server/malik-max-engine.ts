@@ -110,6 +110,7 @@ const statsMap = () => (scope.__malikMaxStats ||= new Map())
 
 const MAX_PARALLEL = 3
 const MAX_CONTINUATIONS = 5
+const MAX_CODE_CHECKPOINT_REJECTIONS = 3
 const GOOGLE_DISCOVERY_MS = 60 * 60 * 1000
 const QUOTA_TEXT = /accounts that have not been recharged|increase the free quota|topup|payment required|prepayment credits? (?:are )?depleted|quota exceeded|insufficient (?:balance|credits?|quota)|exceeded your current quota|rate limit reached|you have reached|upgrade your plan/i
 
@@ -1687,7 +1688,7 @@ async function runMalikMaxPrimary(input: MaxInput, deps: { fetcher?: typeof fetc
   const responsiveLanes = quickPath()
     ? [...lanes].sort((a, b) => Number(FAST_PROVIDERS.has(b.provider)) - Number(FAST_PROVIDERS.has(a.provider)))
     : lanes
-  if (!lanes.length && !claudePremiumAllowed()) {
+  if (!lanes.length && (resumed || !claudePremiumAllowed())) {
     throw new MalikModelRouteError(
       "MAX_NOT_CONFIGURED",
       needsVision ? "MalikLLM MAX: нет модели с поддержкой изображений." : "MalikLLM MAX: не настроен ни один API-ключ модели.",
@@ -1798,10 +1799,12 @@ async function runMalikMaxPrimary(input: MaxInput, deps: { fetcher?: typeof fetc
   if (!codeMode && answerContainsCode(content)) { codeMode = true; fastMode = false }
   // Prior output is replayed, not generated again against this turn's quota.
   let consumed = resumed ? 0 : generatedOutputTokens(result.usage, result.content)
-  const used = [result.lane.id]
+  const used = resumed ? [] : [result.lane.id]
+  let acceptedLane = resumed ? undefined : result.lane
   let usage: unknown = result.usage
   let lowProgressRounds = 0
   let rejectedCodeRounds = 0
+  const rejectedCodeModels = new Set<string>()
   // Why the engine stopped continuing while the answer may still be open.
   let stopReason: AnswerIncompleteReason | undefined = "rounds"
 
@@ -1845,11 +1848,22 @@ async function runMalikMaxPrimary(input: MaxInput, deps: { fetcher?: typeof fetc
     // is not always the best model for the next continuation.
     const alternatives = lanes.filter((lane) => lane.id !== result.lane.id)
     const cramped = codeMode && truncatedFinish(result.finishReason) && (result.outputLimit || 16_000) < 1024
-    const order = (result.interrupted || rejectedCodeRounds) && alternatives.length
+    let order = (result.interrupted || rejectedCodeRounds) && alternatives.length
       ? [...alternatives, result.lane]
       : (cramped || round > 0 && result.finishReason?.toLowerCase() === "stop") && alternatives.length
         ? [...alternatives, result.lane]
         : [result.lane, ...alternatives]
+    if (codeMode && rejectedCodeModels.size) {
+      // Merely moving a failed lane to the end is not enough: the elite-first
+      // race would move it (or its other keys) ahead of a working reserve.
+      // Disqualify the model only for this exact, unchanged checkpoint.
+      order = order.filter(lane => !rejectedCodeModels.has(modelFamilyKey(lane)))
+      if (!order.some(lane => cooldownLeft(lane) === 0)) {
+        // One corrective attempt for an installation with no other ready model.
+        if (rejectedCodeRounds !== 1 || cooldownLeft(result.lane) > 0) { stopReason = "continuation-failed"; break }
+        order = [result.lane]
+      }
+    }
     const before = content
     const missingBefore = missingBriefItems(taskPrompt, before).length
     // Code is staged as a separate draft until its checkpoint is confirmed.
@@ -1863,7 +1877,9 @@ async function runMalikMaxPrimary(input: MaxInput, deps: { fetcher?: typeof fetc
           ...base,
           codeMode,
           fastMode,
-          prompt: codeMode ? continuationPrompt(input.prompt, content, taskPrompt) : longOutputContinuationPrompt(input.prompt, content, taskPrompt),
+          prompt: codeMode ? continuationPrompt(input.prompt, content, taskPrompt)
+            + (rejectedCodeRounds ? "\nThe previous draft could not be joined: begin with the decoded checkpoint above EXACTLY, then finish the unfinished line. Do not write a new file, change indentation, or omit the checkpoint." : "")
+            : longOutputContinuationPrompt(input.prompt, content, taskPrompt),
           history: [],
           attachments: [],
           maxTokens: perCall(spent),
@@ -1882,22 +1898,26 @@ async function runMalikMaxPrimary(input: MaxInput, deps: { fetcher?: typeof fetc
       repeats?.end()
       consumed += generatedOutputTokens(result.usage, result.content)
       used.push(result.lane.id)
-      usage = { previous: usage, continuation: result.usage }
+      usage = used.length > 1 ? { previous: usage, continuation: result.usage } : result.usage
       if (codeMode) {
         const suffix = checkedCodeContinuation(before, result.content)
         if (suffix === null) {
           input.activity?.finish(continuationCall, { addedCharacters: 0 }, "failed", "CODE_CONTINUATION_CHECKPOINT_MISMATCH")
           console.info("[MALIK_MAX] code checkpoint rejected", JSON.stringify({ round: round + 1, lane: result.lane.id }))
+          rejectedCodeModels.add(modelFamilyKey(result.lane))
+          rejectedCodeRounds++
           result = { ...result, interrupted: true }
-          stopReason = "continuation-failed"
-          if (++rejectedCodeRounds >= 2) break
+          stopReason = consumed >= budget ? "budget" : "continuation-failed"
+          if (stopReason === "budget" || rejectedCodeRounds >= MAX_CODE_CHECKPOINT_REJECTIONS) break
           continue
         }
         rejectedCodeRounds = 0
+        rejectedCodeModels.clear()
         emit(suffix)
       }
       if (!codeMode && answerContainsCode(content)) { codeMode = true; fastMode = false }
       const added = content.slice(before.length)
+      if (added.trim()) acceptedLane = result.lane
       const replayOnly = !added.trim() && (Boolean(repeats?.dropped) || !result.content.trim())
       // STOP after replaying old material is not a successful continuation.
       if (replayOnly) result = { ...result, interrupted: true }
@@ -1934,8 +1954,8 @@ async function runMalikMaxPrimary(input: MaxInput, deps: { fetcher?: typeof fetc
   console.info("[MALIK_MAX] done", JSON.stringify({ lanes: used, ms: Date.now() - started, tokens: estimateTokens(content), incomplete: incomplete?.reason || null }))
   return {
     content,
-    provider: result.lane.provider,
-    model: result.lane.providerModel,
+    provider: acceptedLane?.provider ?? "malik-max",
+    model: acceptedLane?.providerModel ?? "malik-max",
     selectedModelId: "malik-max",
     latencyMs: Date.now() - started,
     usage,
