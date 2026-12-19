@@ -1,9 +1,22 @@
 {
   "schemaVersion": 1,
-  "lastAttemptAt": "2026-12-19T08:30:27.198Z",
-  "lastSuccessAt": "2026-12-19T08:30:27.198Z",
-  "runId": "50465521280",
+  "lastAttemptAt": "2026-12-19T14:36:13.108Z",
+  "lastSuccessAt": "2026-12-19T14:36:13.108Z",
+  "runId": "50499732772",
   "items": [
+    {
+      "id": "026847ce92213023c85414fc",
+      "topic": "software",
+      "title": "v15.5.28",
+      "url": "https://github.com/vercel/next.js/releases/tag/v15.5.28",
+      "domain": "github.com",
+      "snippet": "This release contains security fixes for the following advisories:\r\n\r\nCritical:\r\n- [Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used](https://github.com/vercel/next.js/security/advisories/GHSA-2464-fhr4-w9xw)\r\n\r\nHigh:\r\n- [Denial of Service in App Router using Server Actions](https://github.com/vercel/next.js/security/advisories/GHSA-p3m5-59mp-jv5r)",
+      "publishedAt": "2026-10-14T17:47:49.000Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
     {
       "id": "034c2462b05d2238837f8c8b",
       "topic": "ai",
@@ -12,7 +25,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-07T04:42:31.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -25,7 +38,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Introducing Gemini 4 Live & Gemini 4 Live Translate",
       "publishedAt": "2026-11-18T21:35:43.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -38,7 +51,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-14T15:00:11.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -51,7 +64,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI outlines how it plans to keep AI research under human direction and why it will not pursue full recursive self-improvement.",
       "publishedAt": "2026-12-14T12:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -64,7 +77,7 @@
       "domain": "openai.com",
       "snippet": "Dean Ball explores how insurers could use independent assessments to price the risk of losing control of frontier AI agents inside research labs.",
       "publishedAt": "2026-12-14T18:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -77,10 +90,23 @@
       "domain": "deepmind.google",
       "snippet": "Mass Spec Skills empowers scientists using Google Antigravity to interpret tandem mass spectra.",
       "publishedAt": "2026-11-24T13:07:53.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
+    },
+    {
+      "id": "14bc7babfe26472c7d08aa3d",
+      "topic": "software",
+      "title": "v16.5.0",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.5.0",
+      "domain": "github.com",
+      "snippet": "### Core Changes\r\n\r\n- Add more metadata to agent upgrade telemetry: #99925\r\n- perf: reduce build tree view allocations: #99930\r\n- fix: classify collapsed generated paths from child routes: #99864\r\n- Upgrade React from `d75b0697-20261006` to `b618bbb4-20261007`: #99879\r\n- Reland experimental custom webpack support: #99234\r\n- Don't parse error message lines as stack frames in the server error inspector: #99888\r\n- Turbopack: Remove webp feature flag, always build with webp enabled: #99964\r\n- Gate upgrade reminder rules with agentUpgrade: #99990\r\n- Enable network access for Codex upgrades: #100074\r\n- Make it possible to disable `turbopackGc`: #100067\r\n- fix: use EntryKeySide in EntryKey side field: #100053\r\n- fix: use removePathPrefix instead of regex: #100063\r\n- Fix root params detection on Windows: #100065\r\n- Durable use cache: exclude context for path and code hashes: #99898\r\n- Ensure `workStore.page` is unnormalized for generateStaticParams: #99881\r\n- fix(codemod): find bundled docs via workspace packages in agents-md: #100017\r\n- fix(codemod): make agents-md docs root relative to the output file: #100016\r\n- docs: link ensureStatic TypeScript hints to its API reference: #100033\r\n- fix: scope managed agent-feedback wording so it limits feedback, not verification: #100020\r\n- Keep dev code frames sized to the terminal after a resize: #99916\r\n- docs: make agent feedback command work in npm workspaces: #100135\r\n- test: install local Next.js sibling packages in CNA tests: #100062\r\n- Don't blame the Pages Router for next/headers imported through a Client Component: #100087\r\n- Resolve relative imports in `next.config.ts` from the config directory: #99743\r\n- Upgrade React from `b618bbb4-20261007` to `07dde64d-20261013`: #100194\r\n- Remove staticInfo.rsc: #100172\r\n- fix(analyze): u",
+      "publishedAt": "2026-12-02T16:19:47.000Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
     },
     {
       "id": "184194bab790344634a5fca4",
@@ -90,7 +116,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: token-classification. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-04-22T16:50:17.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -103,7 +129,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-14T12:43:46.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -116,10 +142,23 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-07-04T03:15:12.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
+    },
+    {
+      "id": "2056cdcc51a54ec79c8b8124",
+      "topic": "software",
+      "title": "v16.4.1",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.1",
+      "domain": "github.com",
+      "snippet": "This release contains security fixes for the following advisories:\r\n\r\nCritical:\r\n- [Unauthenticated Remote Code Execution in `use cache` functions returning typed arrays](https://github.com/vercel/next.js/security/advisories/GHSA-673q-mjm6-r5xr)\r\n- [Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used](https://github.com/vercel/next.js/security/advisories/GHSA-2464-fhr4-w9xw)\r\n\r\nHigh:\r\n- [Denial of Service in App Router using Server Actions](https://github.com/vercel/next.js/security/advisories/GHSA-p3m5-59mp-jv5r)",
+      "publishedAt": "2026-10-14T17:47:59.000Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
     },
     {
       "id": "20c9f9de702fe722311fc904",
@@ -129,7 +168,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-09-01T09:22:10.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -142,10 +181,23 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-20T06:46:39.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
+    },
+    {
+      "id": "23e3bda13c4d1bba52f5b993",
+      "topic": "software",
+      "title": "v16.4.6",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.6",
+      "domain": "github.com",
+      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [lts-active] Pin Tailwind to 4.3.3 in create-next-app and tests (#101061, #101176) (#101307)\r\n- [lts-active] Automatically compress route handler responses if not already compressed (#101280)\r\n- [lts-active] Turbopack GC fixes for dev (#100279, #100370) (#101308)\r\n\r\n### Credits\r\n\r\nHuge thanks to @lukesandberg and @eps1lon for helping!",
+      "publishedAt": "2026-11-09T20:27:17.000Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
     },
     {
       "id": "27d324df069815e3a5e32956",
@@ -155,7 +207,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-06-28T12:38:12.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -168,7 +220,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-16T10:44:52.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -181,7 +233,7 @@
       "domain": "openai.com",
       "snippet": "Enterprise AI use more than doubled in 2026, and agents spread across industries. See how frontier firms work with AI and how to prepare for agentic enterprises in 2027.",
       "publishedAt": "2026-12-15T06:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -194,7 +246,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-07T04:46:47.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -207,7 +259,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-12-12T07:36:26.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -220,7 +272,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2024-02-29T10:57:50.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -233,7 +285,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI models sped up inference on Etched chips. In 28 hours, they built and optimized a Kimi-K3 kernel to reach 97% of its estimated performance ceiling.",
       "publishedAt": "2026-12-18T00:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -246,7 +298,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-20T06:45:50.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -259,7 +311,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: feature-extraction. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-17T16:52:04.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -272,7 +324,7 @@
       "domain": "deepmind.google",
       "snippet": "CANOS-PST and CANOS-Switch help grid operators relieve power grid congestion in milliseconds.",
       "publishedAt": "2026-12-11T14:59:34.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -285,10 +337,23 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2024-08-12T10:20:10.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
+    },
+    {
+      "id": "3c0fd78ab7cdd727f0337aab",
+      "topic": "software",
+      "title": "v16.4.4",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.4",
+      "domain": "github.com",
+      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary. The [announced security released for November](https://nextjs.org/blog/upcoming-nextjs-security-release-november-2026) will be published tomorrow. \r\n\r\n### Core Changes\r\n\r\n- [lts-active] test: disable the `reads fallback params after a client navigation` deployment test (#100668)\r\n- [lts-active] Reload on missed Turbopack startup CSS updates (#100619)\r\n- [lts-active] Revert \"Optimize strict module factory chunks (#98421)\" (#100866)\r\n- [lts-active] Emit the Turbopack shared-runtime bootstrap in the PPR resume so it gets the CSP nonce (#100907)\r\n- [lts-active] [ci] Pin deploy test deployments to Node.js 22.x (#100886)\r\n- [lts-active] fix(analyze): use route summaries as the analyzer route index (#100974)\r\n- [lts-active] Use fast-jwt instead of jsonwebtoken (#100885)\r\n\r\n### Credits\r\n\r\nHuge thanks to @icyJoseph, @mischnic, @wbinnssmith, @lukesandberg, and @eps1lon for helping!",
+      "publishedAt": "2026-11-02T16:41:08.000Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
     },
     {
       "id": "3ffa5c39e01e3431aafb68b8",
@@ -298,7 +363,7 @@
       "domain": "deepmind.google",
       "snippet": "Using agent teams and formal verification to improve quantum algorithms for fusion and chemistry.",
       "publishedAt": "2026-11-23T16:59:40.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -311,10 +376,23 @@
       "domain": "openai.com",
       "snippet": "OpenAI is committing up to $100 million in loans to the Housing Accelerator Fund. The goal is to help stalled housing projects in San Francisco break ground.",
       "publishedAt": "2026-12-10T15:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
+    },
+    {
+      "id": "42c7fc7c6ee3791d91c74465",
+      "topic": "software",
+      "title": "v16.4.3",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.3",
+      "domain": "github.com",
+      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [lts-active] Fix extensionless Google font URLs in both bundlers (#100277)\r\n- [lts-active] Don't load the app-page runtime in proxy.ts (#100423)\r\n- [lts-active] Revert \"Turbopack: loader change invalidation (#95732)\" (#100438)\r\n- [lts-active][cd] Gate release bot credentials behind GitHub environments (#100123)\r\n- [lts-active] test: Pin react-virtualized (#100545)\r\n- [lts-active][cd] Move release un-draft to a follow-up job in bot-autonomous (#100572)\r\n- [lts-active] Keep OpenTelemetry request traces together (#100349, #100294, #100324, #100350, #100552, #100583) (#100542)\r\n- [lts-active] Avoid loading standalone React in server bootstrap (#100610)\r\n\r\n### Credits\r\n\r\nHuge thanks to @mischnic, @lukesandberg, @acdlite, @eps1lon, and @sokra for helping!",
+      "publishedAt": "2026-10-23T13:32:31.000Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
     },
     {
       "id": "44bff40c9fe9a872e50ffd0a",
@@ -324,7 +402,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: CellGemma: Predicting cell responses to help accelerate cancer research",
       "publishedAt": "2026-12-01T17:01:46.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -337,7 +415,7 @@
       "domain": "deepmind.google",
       "snippet": "AlphaFold Kinome uses 3D protein structure to map how cells send signals across six species.",
       "publishedAt": "2026-12-10T13:59:25.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -350,7 +428,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-06-18T23:49:26.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -363,7 +441,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-08T06:25:25.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -376,7 +454,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: audio-to-audio. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-07T17:06:51.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -389,7 +467,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-04-29T18:14:44.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -402,7 +480,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:23:58.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -414,7 +492,7 @@
       "url": "https://www.anthropic.com/news/joint-statement-cryptography",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
@@ -427,7 +505,7 @@
       "domain": "openai.com",
       "snippet": "Hemanth Asirvatham and Elliott Mokski explore why the cost of taking advice leaves room for human judgement, even with superintelligent AI.",
       "publishedAt": "2026-12-15T18:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -440,7 +518,7 @@
       "domain": "openai.com",
       "snippet": "Built with GPT‑6.1 Sol and the Codex SDK, Meesho’s code review system checks for proven bugs and flags higher-risk changes for human review.",
       "publishedAt": "2026-12-15T08:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -453,7 +531,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-16T14:07:27.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -466,7 +544,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-08-26T17:25:47.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -478,7 +556,7 @@
       "url": "https://www.anthropic.com/news/announcements",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
@@ -491,7 +569,7 @@
       "domain": "openai.com",
       "snippet": "From her first pull request to an animation that customers love, Isabella Wang uses Codex to take her designs all the way to production.",
       "publishedAt": "2026-12-14T00:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -504,7 +582,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-06-18T23:49:51.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -517,7 +595,7 @@
       "domain": "openai.com",
       "snippet": "GPT-Live-1.2 brings full-duplex video to ChatGPT and the OpenAI API. It can see what you share while listening and responding to you in real time.",
       "publishedAt": "2026-12-18T08:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -530,7 +608,7 @@
       "domain": "openai.com",
       "snippet": "Abundance Wealth Counselors leverages AI to automate paperwork, build custom tools, and catch issues before they become problems.",
       "publishedAt": "2026-12-18T00:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -543,7 +621,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2024-02-29T10:57:42.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -556,7 +634,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-10-16T09:27:28.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -569,7 +647,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-05-22T23:46:03.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -582,7 +660,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Gemini Decision 2: A frontier decision model",
       "publishedAt": "2026-12-15T09:55:26.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -595,7 +673,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-07T04:42:53.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -608,7 +686,7 @@
       "domain": "openai.com",
       "snippet": "Brex is testing Daybreak in application security. Its Head of Trust shares what engineers learned about prioritizing alerts during early reviews.",
       "publishedAt": "2026-12-16T00:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -621,10 +699,23 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-03T17:49:43.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
+    },
+    {
+      "id": "64493b894a5ccf105dcd98ef",
+      "topic": "software",
+      "title": "v16.5.1",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.5.1",
+      "domain": "github.com",
+      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [16.5] docs: backport docs changes from canary (#102758)\r\n- [lts-active] Backport Go route diagnostics and proxy packaging fixes (#102831)\r\n- [lts-active] Backport docs fixes since v16.5.0 (#102833)\r\n- [lts-active] Fix node-file-trace dependency install on Ubuntu 26.04 (#102915)\r\n- [lts-active] Fix Go module verification for the bundled Next.js SDK (#102836)\r\n\r\n### Credits\r\n\r\nHuge thanks to @icyJoseph, @timneutkens, and @jamiboym for helping!",
+      "publishedAt": "2026-12-10T14:06:53.000Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
     },
     {
       "id": "65471a2c7ad581fbc78da58b",
@@ -634,7 +725,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-05-22T23:46:12.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -647,7 +738,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:22:43.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -660,7 +751,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Accurate, robust transcription for real-world audio",
       "publishedAt": "2026-12-10T17:06:40.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -673,7 +764,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Lyria 4: Evolving music generation into co-production",
       "publishedAt": "2026-12-15T18:01:30.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -686,7 +777,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Gemini 4 Carbon is now available",
       "publishedAt": "2026-11-10T16:03:47.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -699,7 +790,7 @@
       "domain": "github.com",
       "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [lts-active] Make @next/mcp public again and re-enable its deploy tests (#103456)\r\n\r\n### Documentation Changes\r\n\r\n- [lts-active] Docs: Turbopack migration guide for webpack config (#103422)\r\n\r\n### Misc Changes\r\n\r\n- [lts-active] Run repeated-query-matchers duplicate-value cases in deploy mode (#103415)\r\n\r\n### Credits\r\n\r\nHuge thanks to @sokra, @andrewimm, and @jamiboym for helping!",
       "publishedAt": "2026-12-17T14:03:24.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "nextjs"
@@ -711,10 +802,23 @@
       "url": "https://www.anthropic.com/news/features",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
+    },
+    {
+      "id": "7337077ad982798150a93735",
+      "topic": "software",
+      "title": "v15.5.29",
+      "url": "https://github.com/vercel/next.js/releases/tag/v15.5.29",
+      "domain": "github.com",
+      "snippet": "This release contains security fixes for the following advisories:\r\n\r\n## Moderate\r\n\r\n- [Cross-client response injection and disclosure in self-hosted Next.js applications forwarding fetched responses](https://github.com/vercel/next.js/security/advisories/GHSA-pc58-hwjq-p385)\r\n- [SVG rejection bypass in Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7qx7-33qx-rqx2)\r\n- [HttpOnly cookie exposure through internal response header on Next.js Edge runtime routes](https://github.com/vercel/next.js/security/advisories/GHSA-f3mh-rxg3-f5g2)",
+      "publishedAt": "2026-11-03T18:38:27.000Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
     },
     {
       "id": "76e97b66c81294a6357dbe2c",
@@ -724,7 +828,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-20T06:46:35.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -737,7 +841,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-08T06:26:25.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -750,7 +854,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-06-28T12:36:18.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -763,7 +867,7 @@
       "domain": "deepmind.google",
       "snippet": "Predicting how DNA sequences and their variations impact specific human cell types and disease.",
       "publishedAt": "2026-11-11T15:00:15.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -776,7 +880,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-18T17:04:41.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -789,7 +893,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI reviews how ChatGPT helped voters find reliable information in 2026. The report covers efforts to curb AI misuse and protect election systems.",
       "publishedAt": "2026-12-17T17:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -802,7 +906,7 @@
       "domain": "openai.com",
       "snippet": "Learn how OpenAI built Intelligent UI in ChatGPT using a new response format, server-side compiler, client runtime, and platform-native renderers.",
       "publishedAt": "2026-12-18T08:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -815,7 +919,7 @@
       "domain": "deepmind.google",
       "snippet": "Our most capable vision-language-action model enhances robot dexterity, reliability, and safety",
       "publishedAt": "2026-11-09T19:51:47.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -828,7 +932,7 @@
       "domain": "deepmind.google",
       "snippet": "New Scientific Literature customizations to turn papers into datasets and verified manuscripts.",
       "publishedAt": "2026-12-01T16:58:29.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -840,7 +944,7 @@
       "url": "https://www.anthropic.com/news/risk-report-updates",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
@@ -853,7 +957,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI measures human oversight in AI research, tracking the decisions Codex makes when designing experiments and how often researchers can identify them.",
       "publishedAt": "2026-12-18T11:30:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -866,7 +970,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-11T14:22:05.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -879,7 +983,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-01-14T18:38:05.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -892,7 +996,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-05-22T23:44:50.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -905,7 +1009,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-06-28T12:37:15.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -918,7 +1022,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:23:48.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -931,7 +1035,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2024-02-29T10:57:46.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -944,7 +1048,7 @@
       "domain": "github.com",
       "snippet": "This release contains security fixes for the following advisories:\n\n## High\n\n- [Platform credential disclosure via Server Action redirect chains in Next.js App Router](https://github.com/vercel/next.js/security/advisories/GHSA-4f2j-f7g9-g3gf)\n- [Unsafe distDir exposes private build artifacts and Server Action encryption keys](https://github.com/vercel/next.js/security/advisories/GHSA-rq6j-fh97-5944)\n- [Unauthenticated denial of service in Next.js automatic HEAD handling of streaming Route Handlers](https://github.com/vercel/next.js/security/advisories/GHSA-88fg-wmqf-r2vf)\n- [Denial of service in Next.js Image Optimization via crafted TIFF image](https://github.com/vercel/next.js/security/advisories/GHSA-8887-pcm3-cj28)\n- [Denial of service in self-hosted Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7v27-pfr2-q832)\n\n## Moderate\n\n- [Cross-site scripting via cross-origin link prefetch in Next.js App Router](https://github.com/vercel/next.js/security/advisories/GHSA-v7pf-f7p7-pj9g)\n- [Authorization bypass in Next.js middleware (proxy) via duplicate query parameters](https://github.com/vercel/next.js/security/advisories/GHSA-v3w4-h9c5-whmh)\n- [Turbopack font fetching trusts compromised certificate authorities](https://github.com/vercel/next.js/security/advisories/GHSA-ccxq-p9j9-rxm5)",
       "publishedAt": "2026-12-15T21:23:41.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "nextjs"
@@ -957,7 +1061,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Introducing Gemini 4 Neon",
       "publishedAt": "2026-11-18T21:35:43.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -970,7 +1074,7 @@
       "domain": "openai.com",
       "snippet": "Explore three holiday activities from OpenAI and NORAD in the Holiday Workshop. Dress up an elf, design your own toy, or put your own spin on a classic holiday story.",
       "publishedAt": "2026-12-14T20:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -983,7 +1087,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-classification. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-11-12T21:27:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -996,7 +1100,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-08-01T03:07:41.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -1009,7 +1113,7 @@
       "domain": "github.com",
       "snippet": "This release contains security fixes for the following advisories:\n\n## High\n\n- [Platform credential disclosure via Server Action redirect chains in Next.js App Router](https://github.com/vercel/next.js/security/advisories/GHSA-4f2j-f7g9-g3gf)\n- [Unsafe distDir exposes private build artifacts and Server Action encryption keys](https://github.com/vercel/next.js/security/advisories/GHSA-rq6j-fh97-5944)\n- [Unauthenticated denial of service in Next.js automatic HEAD handling of streaming Route Handlers](https://github.com/vercel/next.js/security/advisories/GHSA-88fg-wmqf-r2vf)\n- [Denial of service in Next.js Image Optimization via crafted TIFF image](https://github.com/vercel/next.js/security/advisories/GHSA-8887-pcm3-cj28)\n- [Denial of service in self-hosted Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7v27-pfr2-q832)\n\n## Moderate\n\n- [Cross-site scripting via cross-origin link prefetch in Next.js App Router](https://github.com/vercel/next.js/security/advisories/GHSA-v7pf-f7p7-pj9g)\n- [Authorization bypass in Next.js middleware (proxy) via duplicate query parameters](https://github.com/vercel/next.js/security/advisories/GHSA-v3w4-h9c5-whmh)\n- [Turbopack font fetching trusts compromised certificate authorities](https://github.com/vercel/next.js/security/advisories/GHSA-ccxq-p9j9-rxm5)",
       "publishedAt": "2026-12-15T21:23:41.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "nextjs"
@@ -1022,7 +1126,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:23:13.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1035,7 +1139,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-06-28T12:35:27.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -1048,7 +1152,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-01T09:33:07.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1061,7 +1165,7 @@
       "domain": "openai.com",
       "snippet": "Discover how PerfectTed uses ChatGPT, Codex and the OpenAI API to unlock creativity, automate workflows and empower its team to scale a global matcha brand.",
       "publishedAt": "2026-12-17T00:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1074,7 +1178,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:22:55.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1087,7 +1191,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2024-02-29T10:57:38.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -1100,7 +1204,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-05-10T15:08:32.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -1113,7 +1217,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-04-09T10:41:47.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -1126,10 +1230,23 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-11T14:22:07.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
+    },
+    {
+      "id": "b4f60b2c05d1c82e91a80da6",
+      "topic": "software",
+      "title": "v16.4.2",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.2",
+      "domain": "github.com",
+      "snippet": "## What's Changed\r\n* [lts-active] turbo-tasks snapshot consistency fixes (#99644, #99732, #99649) by @lukesandberg in https://github.com/vercel/next.js/pull/100002\r\n* [lts-active] Turbopack: backport Pages Router dev module graph chaining (#98823, #99910, #100091) by @sokra in https://github.com/vercel/next.js/pull/100008\r\n* [lts-active] fix(next-code-frame): snap visible window to char boundaries by @lukesandberg in https://github.com/vercel/next.js/pull/100212\r\n* [lts-active] [turbopack] Fix two GC paths that leave half-torn-down dependency edges by @lukesandberg in https://github.com/vercel/next.js/pull/100209\r\n* [lts-active] Turbopack: Ignore realpath errors during module resolution, matching node's behavior by @lukesandberg in https://github.com/vercel/next.js/pull/100217\r\n* [lts-active] Backport docs fixes since v16.4.0 by @icyJoseph in https://github.com/vercel/next.js/pull/100246\r\n* [lts-active] Fix Turbopack lazy dynamic-import chunk-list collisions by @lukesandberg in https://github.com/vercel/next.js/pull/100211\r\n* [lts-active] Backport additional documentation fixes since v16.4.0 by @aurorascharff in https://github.com/vercel/next.js/pull/100262\r\n\r\n\r\n**Full Changelog**: https://github.com/vercel/next.js/compare/v16.4.1...v16.4.2",
+      "publishedAt": "2026-10-15T20:44:37.000Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
     },
     {
       "id": "b96a45c2e08370dfb4cd3316",
@@ -1139,7 +1256,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-08-13T16:28:28.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -1152,7 +1269,7 @@
       "domain": "openai.com",
       "snippet": "Discover how Deutsche Telekom uses OpenAI models and Codex to build real-time AI translation into phone calls, breaking language barriers and accelerating innovation.",
       "publishedAt": "2026-12-16T00:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1165,7 +1282,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:23:04.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1178,7 +1295,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-16T14:32:07.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -1191,7 +1308,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Nano Banana 3 brings precise creative control to your images",
       "publishedAt": "2026-12-08T14:20:38.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1203,7 +1320,7 @@
       "url": "https://www.anthropic.com/news/safeguards",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
@@ -1216,7 +1333,7 @@
       "domain": "openai.com",
       "snippet": "MIXI uses Codex to test mobile games and build tools across teams. One employee who had never coded connected a robot to a sensor for a trial in about a week.",
       "publishedAt": "2026-12-14T00:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1229,7 +1346,7 @@
       "domain": "openai.com",
       "snippet": "We’re introducing GPT‑6.3 Astra, our new flagship model for your hardest work.",
       "publishedAt": "2026-12-11T19:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1242,7 +1359,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Introducing Gemini 4 Hydrogen",
       "publishedAt": "2026-11-12T18:00:50.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1255,7 +1372,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:24:20.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1268,7 +1385,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-04-09T10:41:20.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -1281,7 +1398,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-10T02:22:56.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -1294,7 +1411,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Genie 4 is now available",
       "publishedAt": "2026-11-18T18:13:42.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1307,7 +1424,7 @@
       "domain": "openai.com",
       "snippet": "GPT-5.6 speeds up reviews and cuts token use compared with GPT-5.5, while GPT-6 raises the share of bug findings users act on by 20%.",
       "publishedAt": "2026-12-18T00:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1320,7 +1437,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-07-04T03:14:46.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -1332,7 +1449,7 @@
       "url": "https://www.anthropic.com/news/model-hardware-standard-arm",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
@@ -1345,7 +1462,7 @@
       "domain": "openai.com",
       "snippet": "Ollive AI is building an insurance layer for AI liability using the Decisions API to flag potential violations and Codex to test fixes.",
       "publishedAt": "2026-12-14T00:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1358,7 +1475,7 @@
       "domain": "deepmind.google",
       "snippet": "Foundational precipitation and geostationary satellite datasets to observe the planet clearly.",
       "publishedAt": "2026-11-10T11:13:04.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1371,7 +1488,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-15T15:50:18.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -1383,7 +1500,7 @@
       "url": "https://www.anthropic.com/news/expanding-safeguards-ai-research",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
@@ -1396,7 +1513,7 @@
       "domain": "openai.com",
       "snippet": "Use ChatGPT for Marketing to turn customer research into campaign briefs, on-brand emails, ads, and videos with the new Marketing plugin.",
       "publishedAt": "2026-12-18T00:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1409,7 +1526,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-to-audio. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-07T16:31:55.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -1422,7 +1539,7 @@
       "domain": "deepmind.google",
       "snippet": "Learn how Google Antigravity and our Cheminformatics Skills accelerate drug discovery workflows, search compounds, and propose novel rigidified macrocycles.",
       "publishedAt": "2026-11-03T17:01:49.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1435,7 +1552,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: feature-extraction. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-01T16:42:58.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1448,7 +1565,7 @@
       "domain": "openai.com",
       "snippet": "Skydive lets ChatGPT see and operate your Mac in real time. Give it typed or voice instructions and guide it while it works.",
       "publishedAt": "2026-12-14T18:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1461,7 +1578,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-20T06:46:42.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -1474,7 +1591,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: any-to-any. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-03T17:29:36.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -1487,7 +1604,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Introducing Gemini Helium",
       "publishedAt": "2026-12-08T14:20:38.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1500,10 +1617,23 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-classification. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-04-29T15:47:24.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
+    },
+    {
+      "id": "e11543d2135a8a017cb541c4",
+      "topic": "software",
+      "title": "v16.4.5",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.5",
+      "domain": "github.com",
+      "snippet": "This release contains security fixes for the following advisories:\r\n\r\n## Moderate\r\n\r\n- [Cross-tenant sensitive information disclosure in Next.js 'use cache' when called through unstable_cache](https://github.com/vercel/next.js/security/advisories/GHSA-mfr8-8qww-v76h)\r\n- [Cache leak across root param values in nested 'use cache' functions (follow-up)](https://github.com/vercel/next.js/security/advisories/GHSA-vc7v-qv4w-wrv8)\r\n- [Cache poisoning of shared fallback shells in Cache Components via request-supplied placeholder route params](https://github.com/vercel/next.js/security/advisories/GHSA-vvgp-ww4w-46vf)\r\n- [Cross-user cache disclosure and poisoning in Next.js use cache with binary arguments](https://github.com/vercel/next.js/security/advisories/GHSA-rhh4-g77r-r9qj)\r\n- [Cross-client response injection and disclosure in self-hosted Next.js applications forwarding fetched responses](https://github.com/vercel/next.js/security/advisories/GHSA-pc58-hwjq-p385)\r\n- [SVG rejection bypass in Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7qx7-33qx-rqx2)\r\n- [HttpOnly cookie exposure through internal response header on Next.js Edge runtime routes](https://github.com/vercel/next.js/security/advisories/GHSA-f3mh-rxg3-f5g2)",
+      "publishedAt": "2026-11-03T18:38:39.000Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
     },
     {
       "id": "e1dfb292d55fb73a30e536d1",
@@ -1513,7 +1643,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-20T06:46:32.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -1526,7 +1656,7 @@
       "domain": "openai.com",
       "snippet": "Mozilla reported finding 146 Firefox bugs in about three weeks of testing with GPT-6 Cyber. Its browser engineers assess the findings and review fixes before they reach users.",
       "publishedAt": "2026-12-11T00:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1539,7 +1669,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI used GPT-6 Cyber and dynamic weird machine programming to assess an NGINX HTTP/2 vulnerability. Some flaws may be more reliably exploitable than previously thought.",
       "publishedAt": "2026-12-15T18:00:00.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1552,7 +1682,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-10-29T11:13:59.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -1565,7 +1695,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: How Gemini 4 is helping scientists accelerate their research",
       "publishedAt": "2026-12-15T17:53:30.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1578,7 +1708,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-07T04:42:40.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -1591,7 +1721,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Advancing frontier cyber defense with Gemini Titanium",
       "publishedAt": "2026-12-16T16:00:35.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1604,7 +1734,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-18T17:04:27.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1617,7 +1747,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-16T14:32:55.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -1630,7 +1760,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Gemini Omni 1.2 Flash: Fast and cost-effective with longer clips",
       "publishedAt": "2026-11-05T17:05:16.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1643,7 +1773,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2024-10-04T14:51:11.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -1656,7 +1786,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-07T04:46:52.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -1669,7 +1799,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Pushing the frontier of natural conversations with Gemini Live 1 and Gemini Live Duplex 1",
       "publishedAt": "2026-12-16T20:03:38.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1682,7 +1812,7 @@
       "domain": "deepmind.google",
       "snippet": "AlphaProof Code agents wrote three  million lines of proofs in Lean to verify Signal’s core encryption.",
       "publishedAt": "2026-11-10T12:02:28.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1695,7 +1825,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-classification. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-04-29T15:59:55.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -1708,10 +1838,23 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-08-26T17:25:03.000Z",
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
+    },
+    {
+      "id": "fb176bf94b4aaa8b7938f86f",
+      "topic": "software",
+      "title": "v16.4.0",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.0",
+      "domain": "github.com",
+      "snippet": "Check out the [16.4 announcement post](https://nextjs.org/blog/next-16-4) to get an overview of the changes.\r\n\r\n### Core Changes\r\n\r\n- Show compiler plugin warning in more situations: #75682\r\n- fix(scripts): correct typo in rm.mjs error message: #87015\r\n- docs: improve clarity and punctuation in README: #86096\r\n- Fix debug build paths Pages Router support entries: #93529\r\n- bundle-analyzer: record historical snapshots on each analyze run: #93520\r\n- fix: detect proxy.ts correctly with compound pageExtensions: #93246\r\n- feat(turbopack): support `false` values for `resolveAlias` config: #93331\r\n\r\n### Misc Changes\r\n\r\n- docs: correction to dynamicParams migration: #96624\r\n- docs: proxy event argument: #96435\r\n- docs: remove experimental note from runtime prefetching: #96615\r\n- Preserve per-segment prefetching after dynamic navigation: #96583\r\n- Rename static generation stream option to waitForAllReady: #96564\r\n- Remove obsolete static generation plumbing: #96563\r\n- [turbopack] Drop dead writes to `exports`: #96381\r\n- [turbopack] Ignore writes to `exports` after a `module.exports = {}` writes: #96380\r\n- [turbopack] Add test for sideEffects with optimizePackageImports: #96549\r\n- [turbopack] Strip leading BOM before parsing CSS: #96678\r\n- Upgrade React from `cbb046ab-20260731` to `7dfc7ccd-20260803`: #96550\r\n- docs: use relative doc links in instant-navigation error pages: #96672\r\n- Turbopack: terminate failed plugin worker threads: #96592\r\n- Fix HTML-limited bot matching in prerender bypass rules: #96584\r\n- [ci] Fix create_release_branch for new repo permissions: #96641\r\n- test: skip action module instance deploy test: #96629\r\n- docs: quote the dynamicParams build error in a blockquote: #96633\r\n- [react-sync] Open pull requests as the bot that authors the commits: #96682\r\n- [Be",
+      "publishedAt": "2026-10-07T10:03:29.000Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
     },
     {
       "id": "8613b98d30c20058ed6a42d1",
@@ -2100,19 +2243,6 @@
       "provider": "openai"
     },
     {
-      "id": "64493b894a5ccf105dcd98ef",
-      "topic": "software",
-      "title": "v16.5.1",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.5.1",
-      "domain": "github.com",
-      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [16.5] docs: backport docs changes from canary (#102758)\r\n- [lts-active] Backport Go route diagnostics and proxy packaging fixes (#102831)\r\n- [lts-active] Backport docs fixes since v16.5.0 (#102833)\r\n- [lts-active] Fix node-file-trace dependency install on Ubuntu 26.04 (#102915)\r\n- [lts-active] Fix Go module verification for the bundled Next.js SDK (#102836)\r\n\r\n### Credits\r\n\r\nHuge thanks to @icyJoseph, @timneutkens, and @jamiboym for helping!",
-      "publishedAt": "2026-12-10T14:06:53.000Z",
-      "checkedAt": "2026-12-15T05:37:43.404Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
       "id": "945434b71ed25cba06492454",
       "topic": "ai",
       "title": "How we measure alignment",
@@ -2254,136 +2384,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
-    },
-    {
-      "id": "026847ce92213023c85414fc",
-      "topic": "software",
-      "title": "v15.5.28",
-      "url": "https://github.com/vercel/next.js/releases/tag/v15.5.28",
-      "domain": "github.com",
-      "snippet": "This release contains security fixes for the following advisories:\r\n\r\nCritical:\r\n- [Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used](https://github.com/vercel/next.js/security/advisories/GHSA-2464-fhr4-w9xw)\r\n\r\nHigh:\r\n- [Denial of Service in App Router using Server Actions](https://github.com/vercel/next.js/security/advisories/GHSA-p3m5-59mp-jv5r)",
-      "publishedAt": "2026-10-14T17:47:49.000Z",
-      "checkedAt": "2026-12-12T17:17:48.674Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "14bc7babfe26472c7d08aa3d",
-      "topic": "software",
-      "title": "v16.5.0",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.5.0",
-      "domain": "github.com",
-      "snippet": "### Core Changes\r\n\r\n- Add more metadata to agent upgrade telemetry: #99925\r\n- perf: reduce build tree view allocations: #99930\r\n- fix: classify collapsed generated paths from child routes: #99864\r\n- Upgrade React from `d75b0697-20261006` to `b618bbb4-20261007`: #99879\r\n- Reland experimental custom webpack support: #99234\r\n- Don't parse error message lines as stack frames in the server error inspector: #99888\r\n- Turbopack: Remove webp feature flag, always build with webp enabled: #99964\r\n- Gate upgrade reminder rules with agentUpgrade: #99990\r\n- Enable network access for Codex upgrades: #100074\r\n- Make it possible to disable `turbopackGc`: #100067\r\n- fix: use EntryKeySide in EntryKey side field: #100053\r\n- fix: use removePathPrefix instead of regex: #100063\r\n- Fix root params detection on Windows: #100065\r\n- Durable use cache: exclude context for path and code hashes: #99898\r\n- Ensure `workStore.page` is unnormalized for generateStaticParams: #99881\r\n- fix(codemod): find bundled docs via workspace packages in agents-md: #100017\r\n- fix(codemod): make agents-md docs root relative to the output file: #100016\r\n- docs: link ensureStatic TypeScript hints to its API reference: #100033\r\n- fix: scope managed agent-feedback wording so it limits feedback, not verification: #100020\r\n- Keep dev code frames sized to the terminal after a resize: #99916\r\n- docs: make agent feedback command work in npm workspaces: #100135\r\n- test: install local Next.js sibling packages in CNA tests: #100062\r\n- Don't blame the Pages Router for next/headers imported through a Client Component: #100087\r\n- Resolve relative imports in `next.config.ts` from the config directory: #99743\r\n- Upgrade React from `b618bbb4-20261007` to `07dde64d-20261013`: #100194\r\n- Remove staticInfo.rsc: #100172\r\n- fix(analyze): u",
-      "publishedAt": "2026-12-02T16:19:47.000Z",
-      "checkedAt": "2026-12-12T17:17:48.674Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "2056cdcc51a54ec79c8b8124",
-      "topic": "software",
-      "title": "v16.4.1",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.1",
-      "domain": "github.com",
-      "snippet": "This release contains security fixes for the following advisories:\r\n\r\nCritical:\r\n- [Unauthenticated Remote Code Execution in `use cache` functions returning typed arrays](https://github.com/vercel/next.js/security/advisories/GHSA-673q-mjm6-r5xr)\r\n- [Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used](https://github.com/vercel/next.js/security/advisories/GHSA-2464-fhr4-w9xw)\r\n\r\nHigh:\r\n- [Denial of Service in App Router using Server Actions](https://github.com/vercel/next.js/security/advisories/GHSA-p3m5-59mp-jv5r)",
-      "publishedAt": "2026-10-14T17:47:59.000Z",
-      "checkedAt": "2026-12-12T17:17:48.674Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "23e3bda13c4d1bba52f5b993",
-      "topic": "software",
-      "title": "v16.4.6",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.6",
-      "domain": "github.com",
-      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [lts-active] Pin Tailwind to 4.3.3 in create-next-app and tests (#101061, #101176) (#101307)\r\n- [lts-active] Automatically compress route handler responses if not already compressed (#101280)\r\n- [lts-active] Turbopack GC fixes for dev (#100279, #100370) (#101308)\r\n\r\n### Credits\r\n\r\nHuge thanks to @lukesandberg and @eps1lon for helping!",
-      "publishedAt": "2026-11-09T20:27:17.000Z",
-      "checkedAt": "2026-12-12T17:17:48.674Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "3c0fd78ab7cdd727f0337aab",
-      "topic": "software",
-      "title": "v16.4.4",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.4",
-      "domain": "github.com",
-      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary. The [announced security released for November](https://nextjs.org/blog/upcoming-nextjs-security-release-november-2026) will be published tomorrow. \r\n\r\n### Core Changes\r\n\r\n- [lts-active] test: disable the `reads fallback params after a client navigation` deployment test (#100668)\r\n- [lts-active] Reload on missed Turbopack startup CSS updates (#100619)\r\n- [lts-active] Revert \"Optimize strict module factory chunks (#98421)\" (#100866)\r\n- [lts-active] Emit the Turbopack shared-runtime bootstrap in the PPR resume so it gets the CSP nonce (#100907)\r\n- [lts-active] [ci] Pin deploy test deployments to Node.js 22.x (#100886)\r\n- [lts-active] fix(analyze): use route summaries as the analyzer route index (#100974)\r\n- [lts-active] Use fast-jwt instead of jsonwebtoken (#100885)\r\n\r\n### Credits\r\n\r\nHuge thanks to @icyJoseph, @mischnic, @wbinnssmith, @lukesandberg, and @eps1lon for helping!",
-      "publishedAt": "2026-11-02T16:41:08.000Z",
-      "checkedAt": "2026-12-12T17:17:48.674Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "42c7fc7c6ee3791d91c74465",
-      "topic": "software",
-      "title": "v16.4.3",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.3",
-      "domain": "github.com",
-      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [lts-active] Fix extensionless Google font URLs in both bundlers (#100277)\r\n- [lts-active] Don't load the app-page runtime in proxy.ts (#100423)\r\n- [lts-active] Revert \"Turbopack: loader change invalidation (#95732)\" (#100438)\r\n- [lts-active][cd] Gate release bot credentials behind GitHub environments (#100123)\r\n- [lts-active] test: Pin react-virtualized (#100545)\r\n- [lts-active][cd] Move release un-draft to a follow-up job in bot-autonomous (#100572)\r\n- [lts-active] Keep OpenTelemetry request traces together (#100349, #100294, #100324, #100350, #100552, #100583) (#100542)\r\n- [lts-active] Avoid loading standalone React in server bootstrap (#100610)\r\n\r\n### Credits\r\n\r\nHuge thanks to @mischnic, @lukesandberg, @acdlite, @eps1lon, and @sokra for helping!",
-      "publishedAt": "2026-10-23T13:32:31.000Z",
-      "checkedAt": "2026-12-12T17:17:48.674Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "7337077ad982798150a93735",
-      "topic": "software",
-      "title": "v15.5.29",
-      "url": "https://github.com/vercel/next.js/releases/tag/v15.5.29",
-      "domain": "github.com",
-      "snippet": "This release contains security fixes for the following advisories:\r\n\r\n## Moderate\r\n\r\n- [Cross-client response injection and disclosure in self-hosted Next.js applications forwarding fetched responses](https://github.com/vercel/next.js/security/advisories/GHSA-pc58-hwjq-p385)\r\n- [SVG rejection bypass in Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7qx7-33qx-rqx2)\r\n- [HttpOnly cookie exposure through internal response header on Next.js Edge runtime routes](https://github.com/vercel/next.js/security/advisories/GHSA-f3mh-rxg3-f5g2)",
-      "publishedAt": "2026-11-03T18:38:27.000Z",
-      "checkedAt": "2026-12-12T17:17:48.674Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "b4f60b2c05d1c82e91a80da6",
-      "topic": "software",
-      "title": "v16.4.2",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.2",
-      "domain": "github.com",
-      "snippet": "## What's Changed\r\n* [lts-active] turbo-tasks snapshot consistency fixes (#99644, #99732, #99649) by @lukesandberg in https://github.com/vercel/next.js/pull/100002\r\n* [lts-active] Turbopack: backport Pages Router dev module graph chaining (#98823, #99910, #100091) by @sokra in https://github.com/vercel/next.js/pull/100008\r\n* [lts-active] fix(next-code-frame): snap visible window to char boundaries by @lukesandberg in https://github.com/vercel/next.js/pull/100212\r\n* [lts-active] [turbopack] Fix two GC paths that leave half-torn-down dependency edges by @lukesandberg in https://github.com/vercel/next.js/pull/100209\r\n* [lts-active] Turbopack: Ignore realpath errors during module resolution, matching node's behavior by @lukesandberg in https://github.com/vercel/next.js/pull/100217\r\n* [lts-active] Backport docs fixes since v16.4.0 by @icyJoseph in https://github.com/vercel/next.js/pull/100246\r\n* [lts-active] Fix Turbopack lazy dynamic-import chunk-list collisions by @lukesandberg in https://github.com/vercel/next.js/pull/100211\r\n* [lts-active] Backport additional documentation fixes since v16.4.0 by @aurorascharff in https://github.com/vercel/next.js/pull/100262\r\n\r\n\r\n**Full Changelog**: https://github.com/vercel/next.js/compare/v16.4.1...v16.4.2",
-      "publishedAt": "2026-10-15T20:44:37.000Z",
-      "checkedAt": "2026-12-12T17:17:48.674Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "e11543d2135a8a017cb541c4",
-      "topic": "software",
-      "title": "v16.4.5",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.5",
-      "domain": "github.com",
-      "snippet": "This release contains security fixes for the following advisories:\r\n\r\n## Moderate\r\n\r\n- [Cross-tenant sensitive information disclosure in Next.js 'use cache' when called through unstable_cache](https://github.com/vercel/next.js/security/advisories/GHSA-mfr8-8qww-v76h)\r\n- [Cache leak across root param values in nested 'use cache' functions (follow-up)](https://github.com/vercel/next.js/security/advisories/GHSA-vc7v-qv4w-wrv8)\r\n- [Cache poisoning of shared fallback shells in Cache Components via request-supplied placeholder route params](https://github.com/vercel/next.js/security/advisories/GHSA-vvgp-ww4w-46vf)\r\n- [Cross-user cache disclosure and poisoning in Next.js use cache with binary arguments](https://github.com/vercel/next.js/security/advisories/GHSA-rhh4-g77r-r9qj)\r\n- [Cross-client response injection and disclosure in self-hosted Next.js applications forwarding fetched responses](https://github.com/vercel/next.js/security/advisories/GHSA-pc58-hwjq-p385)\r\n- [SVG rejection bypass in Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7qx7-33qx-rqx2)\r\n- [HttpOnly cookie exposure through internal response header on Next.js Edge runtime routes](https://github.com/vercel/next.js/security/advisories/GHSA-f3mh-rxg3-f5g2)",
-      "publishedAt": "2026-11-03T18:38:39.000Z",
-      "checkedAt": "2026-12-12T17:17:48.674Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "fb176bf94b4aaa8b7938f86f",
-      "topic": "software",
-      "title": "v16.4.0",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.0",
-      "domain": "github.com",
-      "snippet": "Check out the [16.4 announcement post](https://nextjs.org/blog/next-16-4) to get an overview of the changes.\r\n\r\n### Core Changes\r\n\r\n- Show compiler plugin warning in more situations: #75682\r\n- fix(scripts): correct typo in rm.mjs error message: #87015\r\n- docs: improve clarity and punctuation in README: #86096\r\n- Fix debug build paths Pages Router support entries: #93529\r\n- bundle-analyzer: record historical snapshots on each analyze run: #93520\r\n- fix: detect proxy.ts correctly with compound pageExtensions: #93246\r\n- feat(turbopack): support `false` values for `resolveAlias` config: #93331\r\n\r\n### Misc Changes\r\n\r\n- docs: correction to dynamicParams migration: #96624\r\n- docs: proxy event argument: #96435\r\n- docs: remove experimental note from runtime prefetching: #96615\r\n- Preserve per-segment prefetching after dynamic navigation: #96583\r\n- Rename static generation stream option to waitForAllReady: #96564\r\n- Remove obsolete static generation plumbing: #96563\r\n- [turbopack] Drop dead writes to `exports`: #96381\r\n- [turbopack] Ignore writes to `exports` after a `module.exports = {}` writes: #96380\r\n- [turbopack] Add test for sideEffects with optimizePackageImports: #96549\r\n- [turbopack] Strip leading BOM before parsing CSS: #96678\r\n- Upgrade React from `cbb046ab-20260731` to `7dfc7ccd-20260803`: #96550\r\n- docs: use relative doc links in instant-navigation error pages: #96672\r\n- Turbopack: terminate failed plugin worker threads: #96592\r\n- Fix HTML-limited bot matching in prerender bypass rules: #96584\r\n- [ci] Fix create_release_branch for new repo permissions: #96641\r\n- test: skip action module instance deploy test: #96629\r\n- docs: quote the dynamicParams build error in a blockquote: #96633\r\n- [react-sync] Open pull requests as the bot that authors the commits: #96682\r\n- [Be",
-      "publishedAt": "2026-10-07T10:03:29.000Z",
-      "checkedAt": "2026-12-12T17:17:48.674Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
     },
     {
       "id": "0578a492dd719d53474689d4",
@@ -5780,7 +5780,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.8-27B-FP8"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -5804,7 +5804,7 @@
         "https://deepmind.google/blog/developing-gemini-4-argon-responsibly-and-safely/",
         "https://deepmind.google/blog/introducing-gemini-4-argon/"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "release-announcement"
     },
     {
@@ -5821,7 +5821,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -5838,7 +5838,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/privacy-filter"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -5855,7 +5855,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/gnm-v3"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -5872,7 +5872,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash-DSpark"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -5889,7 +5889,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash-Vision-Exp"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -5906,7 +5906,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.6-27B"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -5923,7 +5923,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/eagle3_gemma4_12b_ttt7"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -5947,7 +5947,7 @@
         "https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-Arabic",
         "https://huggingface.co/mistralai/Ministral-3-14B-Instruct-2512-BF16"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -5964,7 +5964,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.8-2.4T-A95B"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -5981,7 +5981,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/circuit-sparsity"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -5998,7 +5998,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/whisper-large-v2"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6015,7 +6015,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen2-1.5B-Instruct"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6032,7 +6032,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/embeddinggemma-biomed"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6049,7 +6049,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/whisper-large-v3"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6066,7 +6066,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Meta-Llama-3-70B-Instruct"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6083,7 +6083,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen4-35B-A3B"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6100,7 +6100,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/magenta-realtime-3"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6117,7 +6117,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-Guard-4-12B"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6134,7 +6134,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/gnm-expression-mapper-v4"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6151,7 +6151,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/gpt-oss-20b"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6168,7 +6168,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Meta-Llama-3-8B-Instruct"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6185,7 +6185,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/whisper-medium"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6202,7 +6202,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6219,7 +6219,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6236,7 +6236,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.8-Flash-Next-FP8"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6253,7 +6253,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/medgemma-2-26B-A4B-it"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6270,7 +6270,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-4-Maverick-17B-128E-Instruct"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6287,7 +6287,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.5-27B"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6304,7 +6304,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6321,7 +6321,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/eagle3_qwen3_8b_ttt7"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6338,7 +6338,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/datagemma-rag-27b-it"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6355,7 +6355,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/gpt-oss-safeguard-20b"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6372,7 +6372,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-4-Scout-17B-16E-Instruct"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6389,7 +6389,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/eagle3_qwen3_14b_ttt7"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6406,7 +6406,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/whisper-large"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6423,7 +6423,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Prompt-Guard-86M"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6440,7 +6440,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash-0731"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6457,7 +6457,7 @@
       "sourceUrls": [
         "https://huggingface.co/mistralai/Mistral-Large-3-675B-Instruct-2512-NVFP4"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6474,7 +6474,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/eagle3_qwen3_4b_ttt7"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6491,7 +6491,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/whisper-small"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6508,7 +6508,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-4-Maverick-17B-128E-Instruct-Original"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6525,7 +6525,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-4-Maverick-17B-128E"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6542,7 +6542,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/datagemma-rig-27b-it"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6559,7 +6559,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro-0813"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6576,7 +6576,7 @@
       "sourceUrls": [
         "https://huggingface.co/mistralai/Mistral-Large-3-675B-Instruct-2512-Eagle"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6593,7 +6593,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/gmr-v4"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6610,7 +6610,7 @@
       "sourceUrls": [
         "https://huggingface.co/mistralai/Mistral-Small-4-119B-2603-eagle"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6627,7 +6627,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-4-Scout-17B-16E"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6644,7 +6644,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6661,7 +6661,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro-DSpark"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6678,7 +6678,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/gnm-v4"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6695,7 +6695,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/magenta-realtime-2"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6712,7 +6712,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen2-VL-2B-Instruct"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6729,7 +6729,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/medgemma-2-E4B-it"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6746,7 +6746,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-22M"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6763,7 +6763,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.5-35B-A3B"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6786,7 +6786,7 @@
         "https://openai.com/index/gpt-6-for-everyone",
         "https://openai.com/index/practical-guide-building-gpt-6"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "release-announcement"
     },
     {
@@ -6803,7 +6803,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/gpt-oss-safeguard-120b"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6820,7 +6820,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.8-Flash-Next"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6837,7 +6837,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/glr-v4"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6854,7 +6854,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/whisper-large-v3-turbo"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6871,7 +6871,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.8-2.4T-A95B-FP8"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6888,7 +6888,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -6905,7 +6905,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/gpt-oss-120b"
       ],
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "status": "primary-mention"
     },
     {
@@ -7702,197 +7702,137 @@
   ],
   "feeds": {
     "openai": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
-      "lastSuccessAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "lastSuccessAt": "2026-12-19T14:36:13.108Z",
       "count": 25
     },
     "anthropic": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
-      "lastSuccessAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "lastSuccessAt": "2026-12-19T14:36:13.108Z",
       "count": 7
     },
     "deepmind": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
-      "lastSuccessAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "lastSuccessAt": "2026-12-19T14:36:13.108Z",
       "count": 25,
-      "etag": "\"3it2CQ\""
+      "etag": "\"WUNdBQ\""
     },
     "mistral": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "xai": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "HTTP_403"
     },
     "hf-google": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
-      "lastSuccessAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "lastSuccessAt": "2026-12-19T14:36:13.108Z",
       "count": 12,
-      "etag": "W/\"3507-DrpdZMKzhMf4IcPntym3c6FpWag\""
+      "etag": "W/\"350b-j/0jBkNLPaVRMZF4hVoszwyyON4\""
     },
     "hf-openai": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
-      "lastSuccessAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "lastSuccessAt": "2026-12-19T14:36:13.108Z",
       "count": 12,
-      "etag": "W/\"4bb4-2P3S3uZidVu6vugz1WcAhmmk0Pg\""
+      "etag": "W/\"4bb4-Jan3SjyeFjNGqMVUKcBfhWPgfwA\""
     },
     "hf-deepseek-ai": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
-      "lastSuccessAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "lastSuccessAt": "2026-12-19T14:36:13.108Z",
       "count": 12,
-      "etag": "W/\"9373-KWSQvzBPbu6xmyzINNF2FoG2FH0\""
+      "etag": "W/\"9374-7ter+qdIyjzmZIRHAdmvDc1htGA\""
     },
     "hf-meta-llama": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
-      "lastSuccessAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "lastSuccessAt": "2026-12-19T14:36:13.108Z",
       "count": 12,
-      "etag": "W/\"77b6-qflLhu8h4nWPLOhm6DA4Wje5aGI\""
+      "etag": "W/\"77b6-SSqDpZikAMl64zezbcJHQ0IvXiQ\""
     },
     "hf-Qwen": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
-      "lastSuccessAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "lastSuccessAt": "2026-12-19T14:36:13.108Z",
       "count": 12,
-      "etag": "W/\"d60d-wRkqhS3JcA5/XeNDbVgzQVG4L3U\""
+      "etag": "W/\"d60d-vH6QCH81O/Kr3ZMX71k+1Qdf20E\""
     },
     "hf-mistralai": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
-      "lastSuccessAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "lastSuccessAt": "2026-12-19T14:36:13.108Z",
       "count": 12,
-      "etag": "W/\"746f-NZjGGVcvih9OTWRXQHqB/nGfrmI\""
+      "etag": "W/\"7470-kRTpENdaNLnV5XwbKTtJKpljeDU\""
     },
     "react": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "kazakhstan": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "nextjs": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
-      "lastSuccessAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
+      "lastSuccessAt": "2026-12-19T14:36:13.108Z",
       "count": 3,
       "etag": "W/\"f453c615b83128f880839189434b37a0e2ea434646bdaac4f0560ae767c84af1\""
     },
     "science": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "world": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "space": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "lastSuccessAt": null,
       "count": 0,
-      "error": "FETCH_OR_PARSE_FAILED"
+      "error": "HTTP_429"
     },
     "business": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "products": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "international": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "apis": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "technology": {
-      "checkedAt": "2026-12-19T08:30:27.198Z",
+      "checkedAt": "2026-12-19T14:36:13.108Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     }
   },
   "errors": [
-    {
-      "feed": "technology",
-      "at": "2026-12-17T23:51:29.156Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "xai",
-      "at": "2026-12-18T08:44:35.499Z",
-      "reason": "HTTP_403"
-    },
-    {
-      "feed": "mistral",
-      "at": "2026-12-18T08:44:35.499Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "react",
-      "at": "2026-12-18T08:44:35.499Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "world",
-      "at": "2026-12-18T08:44:35.499Z",
-      "reason": "HTTP_503"
-    },
-    {
-      "feed": "kazakhstan",
-      "at": "2026-12-18T08:44:35.499Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "space",
-      "at": "2026-12-18T08:44:35.499Z",
-      "reason": "HTTP_503"
-    },
-    {
-      "feed": "science",
-      "at": "2026-12-18T08:44:35.499Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "business",
-      "at": "2026-12-18T08:44:35.499Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "products",
-      "at": "2026-12-18T08:44:35.499Z",
-      "reason": "HTTP_429"
-    },
-    {
-      "feed": "international",
-      "at": "2026-12-18T08:44:35.499Z",
-      "reason": "HTTP_503"
-    },
-    {
-      "feed": "apis",
-      "at": "2026-12-18T08:44:35.499Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
     {
       "feed": "technology",
       "at": "2026-12-18T08:44:35.499Z",
@@ -8082,6 +8022,66 @@
       "feed": "technology",
       "at": "2026-12-19T08:30:27.198Z",
       "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "xai",
+      "at": "2026-12-19T14:36:13.108Z",
+      "reason": "HTTP_403"
+    },
+    {
+      "feed": "mistral",
+      "at": "2026-12-19T14:36:13.108Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "react",
+      "at": "2026-12-19T14:36:13.108Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "kazakhstan",
+      "at": "2026-12-19T14:36:13.108Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "world",
+      "at": "2026-12-19T14:36:13.108Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "science",
+      "at": "2026-12-19T14:36:13.108Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "business",
+      "at": "2026-12-19T14:36:13.108Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "international",
+      "at": "2026-12-19T14:36:13.108Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "products",
+      "at": "2026-12-19T14:36:13.108Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "apis",
+      "at": "2026-12-19T14:36:13.108Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "technology",
+      "at": "2026-12-19T14:36:13.108Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "space",
+      "at": "2026-12-19T14:36:13.108Z",
+      "reason": "HTTP_429"
     }
   ]
 }
