@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "lastAttemptAt": "2026-12-21T22:12:33.812Z",
-  "lastSuccessAt": "2026-12-21T22:12:33.812Z",
-  "runId": "50911603259",
+  "lastAttemptAt": "2026-12-22T09:30:10.625Z",
+  "lastSuccessAt": "2026-12-22T09:30:10.625Z",
+  "runId": "51022650650",
   "items": [
     {
       "id": "026847ce92213023c85414fc",
@@ -12,7 +12,898 @@
       "domain": "github.com",
       "snippet": "This release contains security fixes for the following advisories:\r\n\r\nCritical:\r\n- [Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used](https://github.com/vercel/next.js/security/advisories/GHSA-2464-fhr4-w9xw)\r\n\r\nHigh:\r\n- [Denial of Service in App Router using Server Actions](https://github.com/vercel/next.js/security/advisories/GHSA-p3m5-59mp-jv5r)",
       "publishedAt": "2026-10-14T17:47:49.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "038b605491b0a4a8e08226c1",
+      "topic": "ai",
+      "title": "Introducing Gemini 4 Live & Gemini 4 Live Translate",
+      "url": "https://deepmind.google/blog/introducing-gemini-4-live-and-gemini-4-live-translate/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Introducing Gemini 4 Live & Gemini 4 Live Translate",
+      "publishedAt": "2026-11-18T21:35:43.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "062ab09e0119b326dbd6b47a",
+      "topic": "ai",
+      "title": "Preserving human understanding in the age of superintelligence",
+      "url": "https://openai.com/index/preserving-human-understanding",
+      "domain": "openai.com",
+      "snippet": "OpenAI outlines how it plans to keep AI research under human direction and why it will not pursue full recursive self-improvement.",
+      "publishedAt": "2026-12-14T12:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "07658956d3a447949aaa42a8",
+      "topic": "ai",
+      "title": "Is insurance the answer?",
+      "url": "https://openai.com/index/is-insurance-the-answer",
+      "domain": "openai.com",
+      "snippet": "Dean Ball explores how insurers could use independent assessments to price the risk of losing control of frontier AI agents inside research labs.",
+      "publishedAt": "2026-12-14T18:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "10ef75306f1db512480f0ddb",
+      "topic": "ai",
+      "title": "From spectrum to structure: Identifying molecules with Mass Spec Skills for Google Antigravity",
+      "url": "https://deepmind.google/blog/interpreting-mass-spectra-with-google-antigravity/",
+      "domain": "deepmind.google",
+      "snippet": "Mass Spec Skills empowers scientists using Google Antigravity to interpret tandem mass spectra.",
+      "publishedAt": "2026-11-24T13:07:53.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "14bc7babfe26472c7d08aa3d",
+      "topic": "software",
+      "title": "v16.5.0",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.5.0",
+      "domain": "github.com",
+      "snippet": "### Core Changes\r\n\r\n- Add more metadata to agent upgrade telemetry: #99925\r\n- perf: reduce build tree view allocations: #99930\r\n- fix: classify collapsed generated paths from child routes: #99864\r\n- Upgrade React from `d75b0697-20261006` to `b618bbb4-20261007`: #99879\r\n- Reland experimental custom webpack support: #99234\r\n- Don't parse error message lines as stack frames in the server error inspector: #99888\r\n- Turbopack: Remove webp feature flag, always build with webp enabled: #99964\r\n- Gate upgrade reminder rules with agentUpgrade: #99990\r\n- Enable network access for Codex upgrades: #100074\r\n- Make it possible to disable `turbopackGc`: #100067\r\n- fix: use EntryKeySide in EntryKey side field: #100053\r\n- fix: use removePathPrefix instead of regex: #100063\r\n- Fix root params detection on Windows: #100065\r\n- Durable use cache: exclude context for path and code hashes: #99898\r\n- Ensure `workStore.page` is unnormalized for generateStaticParams: #99881\r\n- fix(codemod): find bundled docs via workspace packages in agents-md: #100017\r\n- fix(codemod): make agents-md docs root relative to the output file: #100016\r\n- docs: link ensureStatic TypeScript hints to its API reference: #100033\r\n- fix: scope managed agent-feedback wording so it limits feedback, not verification: #100020\r\n- Keep dev code frames sized to the terminal after a resize: #99916\r\n- docs: make agent feedback command work in npm workspaces: #100135\r\n- test: install local Next.js sibling packages in CNA tests: #100062\r\n- Don't blame the Pages Router for next/headers imported through a Client Component: #100087\r\n- Resolve relative imports in `next.config.ts` from the config directory: #99743\r\n- Upgrade React from `b618bbb4-20261007` to `07dde64d-20261013`: #100194\r\n- Remove staticInfo.rsc: #100172\r\n- fix(analyze): u",
+      "publishedAt": "2026-12-02T16:19:47.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "2056cdcc51a54ec79c8b8124",
+      "topic": "software",
+      "title": "v16.4.1",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.1",
+      "domain": "github.com",
+      "snippet": "This release contains security fixes for the following advisories:\r\n\r\nCritical:\r\n- [Unauthenticated Remote Code Execution in `use cache` functions returning typed arrays](https://github.com/vercel/next.js/security/advisories/GHSA-673q-mjm6-r5xr)\r\n- [Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used](https://github.com/vercel/next.js/security/advisories/GHSA-2464-fhr4-w9xw)\r\n\r\nHigh:\r\n- [Denial of Service in App Router using Server Actions](https://github.com/vercel/next.js/security/advisories/GHSA-p3m5-59mp-jv5r)",
+      "publishedAt": "2026-10-14T17:47:59.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "23e3bda13c4d1bba52f5b993",
+      "topic": "software",
+      "title": "v16.4.6",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.6",
+      "domain": "github.com",
+      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [lts-active] Pin Tailwind to 4.3.3 in create-next-app and tests (#101061, #101176) (#101307)\r\n- [lts-active] Automatically compress route handler responses if not already compressed (#101280)\r\n- [lts-active] Turbopack GC fixes for dev (#100279, #100370) (#101308)\r\n\r\n### Credits\r\n\r\nHuge thanks to @lukesandberg and @eps1lon for helping!",
+      "publishedAt": "2026-11-09T20:27:17.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "297804c941d40c1c012f72d7",
+      "topic": "ai",
+      "title": "AI use is accelerating. So is the gap between companies.",
+      "url": "https://openai.com/index/enterprise-ai-in-2027",
+      "domain": "openai.com",
+      "snippet": "Enterprise AI use more than doubled in 2026, and agents spread across industries. See how frontier firms work with AI and how to prepare for agentic enterprises in 2027.",
+      "publishedAt": "2026-12-15T06:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "30bc467cf00aa22895aa281c",
+      "topic": "ai",
+      "title": "From better models to faster inference with Etched",
+      "url": "https://openai.com/index/faster-inference-with-etched",
+      "domain": "openai.com",
+      "snippet": "OpenAI models sped up inference on Etched chips. In 28 hours, they built and optimized a Kimi-K3 kernel to reach 97% of its estimated performance ceiling.",
+      "publishedAt": "2026-12-18T00:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "324818f1b837d9e5ce3cb6a5",
+      "topic": "ai",
+      "title": "We’ve updated Claude’s constitution, which describes the character and behavior we’re aiming for in training Claude.",
+      "url": "https://www.anthropic.com/news/updating-claudes-constitution",
+      "domain": "www.anthropic.com",
+      "snippet": "Official news listing; publication date not established",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "unknown",
+      "authority": "primary",
+      "provider": "anthropic"
+    },
+    {
+      "id": "34c9d7b5e73b0d86ce3013ff",
+      "topic": "ai",
+      "title": "Easing power grid congestion",
+      "url": "https://deepmind.google/blog/canos-pst-and-canos-switch-easing-power-grid-congestion/",
+      "domain": "deepmind.google",
+      "snippet": "CANOS-PST and CANOS-Switch help grid operators relieve power grid congestion in milliseconds.",
+      "publishedAt": "2026-12-11T14:59:34.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "3c0fd78ab7cdd727f0337aab",
+      "topic": "software",
+      "title": "v16.4.4",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.4",
+      "domain": "github.com",
+      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary. The [announced security released for November](https://nextjs.org/blog/upcoming-nextjs-security-release-november-2026) will be published tomorrow. \r\n\r\n### Core Changes\r\n\r\n- [lts-active] test: disable the `reads fallback params after a client navigation` deployment test (#100668)\r\n- [lts-active] Reload on missed Turbopack startup CSS updates (#100619)\r\n- [lts-active] Revert \"Optimize strict module factory chunks (#98421)\" (#100866)\r\n- [lts-active] Emit the Turbopack shared-runtime bootstrap in the PPR resume so it gets the CSP nonce (#100907)\r\n- [lts-active] [ci] Pin deploy test deployments to Node.js 22.x (#100886)\r\n- [lts-active] fix(analyze): use route summaries as the analyzer route index (#100974)\r\n- [lts-active] Use fast-jwt instead of jsonwebtoken (#100885)\r\n\r\n### Credits\r\n\r\nHuge thanks to @icyJoseph, @mischnic, @wbinnssmith, @lukesandberg, and @eps1lon for helping!",
+      "publishedAt": "2026-11-02T16:41:08.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "3ffa5c39e01e3431aafb68b8",
+      "topic": "ai",
+      "title": "Finding faster quantum algorithms with agents and formal verification",
+      "url": "https://deepmind.google/blog/finding-faster-quantum-algorithms-with-agents-and-formal-verification/",
+      "domain": "deepmind.google",
+      "snippet": "Using agent teams and formal verification to improve quantum algorithms for fusion and chemistry.",
+      "publishedAt": "2026-11-23T16:59:40.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "42c7fc7c6ee3791d91c74465",
+      "topic": "software",
+      "title": "v16.4.3",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.3",
+      "domain": "github.com",
+      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [lts-active] Fix extensionless Google font URLs in both bundlers (#100277)\r\n- [lts-active] Don't load the app-page runtime in proxy.ts (#100423)\r\n- [lts-active] Revert \"Turbopack: loader change invalidation (#95732)\" (#100438)\r\n- [lts-active][cd] Gate release bot credentials behind GitHub environments (#100123)\r\n- [lts-active] test: Pin react-virtualized (#100545)\r\n- [lts-active][cd] Move release un-draft to a follow-up job in bot-autonomous (#100572)\r\n- [lts-active] Keep OpenTelemetry request traces together (#100349, #100294, #100324, #100350, #100552, #100583) (#100542)\r\n- [lts-active] Avoid loading standalone React in server bootstrap (#100610)\r\n\r\n### Credits\r\n\r\nHuge thanks to @mischnic, @lukesandberg, @acdlite, @eps1lon, and @sokra for helping!",
+      "publishedAt": "2026-10-23T13:32:31.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "446ffdd3202a17c57ae8693b",
+      "topic": "ai",
+      "title": "GPT-Ada helps physicists make progress on decades-old problems",
+      "url": "https://openai.com/index/gpt-ada-physics",
+      "domain": "openai.com",
+      "snippet": "In two preprints, physicists describe how GPT-Ada helped them model an accelerating universe and move closer to simulating the Standard Model in real time.",
+      "publishedAt": "2026-12-21T06:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "44bff40c9fe9a872e50ffd0a",
+      "topic": "ai",
+      "title": "CellGemma: Predicting cell responses to help accelerate cancer research",
+      "url": "https://deepmind.google/blog/cellgemma-predicting-cell-responses-to-help-accelerate-cancer-research/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: CellGemma: Predicting cell responses to help accelerate cancer research",
+      "publishedAt": "2026-12-01T17:01:46.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "454c1a6080b4d980ec7bd0ea",
+      "topic": "ai",
+      "title": "AlphaFold Kinome: Mapping the internal wiring of the cell",
+      "url": "https://deepmind.google/blog/alphafold-kinome-mapping-the-internal-wiring-of-the-cell/",
+      "domain": "deepmind.google",
+      "snippet": "AlphaFold Kinome uses 3D protein structure to map how cells send signals across six species.",
+      "publishedAt": "2026-12-10T13:59:25.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "47324c7aa82a31984b9411ff",
+      "topic": "ai",
+      "title": "Policy",
+      "url": "https://www.anthropic.com/news/policy",
+      "domain": "www.anthropic.com",
+      "snippet": "Official news listing; publication date not established",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "unknown",
+      "authority": "primary",
+      "provider": "anthropic"
+    },
+    {
+      "id": "4dc1b7a8c0508de0bbdad860",
+      "topic": "ai",
+      "title": "Joint statement from Anthropic and OpenAI on recent advances in cryptography  We&#x27;re publishing a joint statement with OpenAI on recent advances in cryptography, including weak",
+      "url": "https://www.anthropic.com/news/joint-statement-cryptography",
+      "domain": "www.anthropic.com",
+      "snippet": "Official news listing; publication date not established",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "unknown",
+      "authority": "primary",
+      "provider": "anthropic"
+    },
+    {
+      "id": "4e15380ee7ce05b52ce0f9e5",
+      "topic": "ai",
+      "title": "The judgement bubble",
+      "url": "https://openai.com/index/the-judgement-bubble",
+      "domain": "openai.com",
+      "snippet": "Hemanth Asirvatham and Elliott Mokski explore why the cost of taking advice leaves room for human judgement, even with superintelligent AI.",
+      "publishedAt": "2026-12-15T18:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "4e8d7ac29fe69b03c9dcc68b",
+      "topic": "ai",
+      "title": "How Meesho lets AI clear low-risk pull requests",
+      "url": "https://openai.com/business/customer-stories/meesho-code-review-codex",
+      "domain": "openai.com",
+      "snippet": "Built with GPT‑6.1 Sol and the Codex SDK, Meesho’s code review system checks for proven bugs and flags higher-risk changes for human review.",
+      "publishedAt": "2026-12-15T08:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "5232879038119e5daf1cea5d",
+      "topic": "ai",
+      "title": "Announcements",
+      "url": "https://www.anthropic.com/news/announcements",
+      "domain": "www.anthropic.com",
+      "snippet": "Official news listing; publication date not established",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "unknown",
+      "authority": "primary",
+      "provider": "anthropic"
+    },
+    {
+      "id": "59a3bc9939b05d6be576fd5b",
+      "topic": "ai",
+      "title": "Introducing GPT-Live-1.2 with full-duplex video",
+      "url": "https://openai.com/index/introducing-gpt-live-1-2",
+      "domain": "openai.com",
+      "snippet": "GPT-Live-1.2 brings full-duplex video to ChatGPT and the OpenAI API. It can see what you share while listening and responding to you in real time.",
+      "publishedAt": "2026-12-18T08:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "5bd559d3620895a8d14f1b8d",
+      "topic": "ai",
+      "title": "How a small wealth firm puts ChatGPT, Codex, and dots to work",
+      "url": "https://openai.com/business/customer-stories/abundance-wealth-counselors",
+      "domain": "openai.com",
+      "snippet": "Abundance Wealth Counselors leverages AI to automate paperwork, build custom tools, and catch issues before they become problems.",
+      "publishedAt": "2026-12-18T00:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "5efddc4eda891ef0d9d48ba7",
+      "topic": "ai",
+      "title": "Gemini Decision 2: A frontier decision model",
+      "url": "https://deepmind.google/blog/gemini-decision-2-a-frontier-decision-model/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Gemini Decision 2: A frontier decision model",
+      "publishedAt": "2026-12-15T09:55:26.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "620dd4cd8a62a45fc0100628",
+      "topic": "ai",
+      "title": "How Brex is testing Daybreak to speed up security reviews",
+      "url": "https://openai.com/business/customer-stories/brex-daybreak-security-reviews",
+      "domain": "openai.com",
+      "snippet": "Brex is testing Daybreak in application security. Its Head of Trust shares what engineers learned about prioritizing alerts during early reviews.",
+      "publishedAt": "2026-12-16T00:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "64493b894a5ccf105dcd98ef",
+      "topic": "software",
+      "title": "v16.5.1",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.5.1",
+      "domain": "github.com",
+      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [16.5] docs: backport docs changes from canary (#102758)\r\n- [lts-active] Backport Go route diagnostics and proxy packaging fixes (#102831)\r\n- [lts-active] Backport docs fixes since v16.5.0 (#102833)\r\n- [lts-active] Fix node-file-trace dependency install on Ubuntu 26.04 (#102915)\r\n- [lts-active] Fix Go module verification for the bundled Next.js SDK (#102836)\r\n\r\n### Credits\r\n\r\nHuge thanks to @icyJoseph, @timneutkens, and @jamiboym for helping!",
+      "publishedAt": "2026-12-10T14:06:53.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "6aa30f785d4a7dc835918b75",
+      "topic": "ai",
+      "title": "Accurate, robust transcription for real-world audio",
+      "url": "https://deepmind.google/blog/accurate-robust-transcription-for-real-world-audio/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Accurate, robust transcription for real-world audio",
+      "publishedAt": "2026-12-10T17:06:40.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "6b2e7b3a5c370fec9ac52ac4",
+      "topic": "ai",
+      "title": "Lyria 4: Evolving music generation into co-production",
+      "url": "https://deepmind.google/blog/lyria-4-evolving-music-generation-into-co-production/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Lyria 4: Evolving music generation into co-production",
+      "publishedAt": "2026-12-15T18:01:30.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "6d8eb3bcd497222db1584f1a",
+      "topic": "ai",
+      "title": "Gemini 4 Carbon is now available",
+      "url": "https://deepmind.google/blog/gemini-4-carbon-is-now-available/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Gemini 4 Carbon is now available",
+      "publishedAt": "2026-11-10T16:03:47.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "6d9927df02c46a239f118501",
+      "topic": "software",
+      "title": "v16.5.3",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.5.3",
+      "domain": "github.com",
+      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [lts-active] Make @next/mcp public again and re-enable its deploy tests (#103456)\r\n\r\n### Documentation Changes\r\n\r\n- [lts-active] Docs: Turbopack migration guide for webpack config (#103422)\r\n\r\n### Misc Changes\r\n\r\n- [lts-active] Run repeated-query-matchers duplicate-value cases in deploy mode (#103415)\r\n\r\n### Credits\r\n\r\nHuge thanks to @sokra, @andrewimm, and @jamiboym for helping!",
+      "publishedAt": "2026-12-17T14:03:24.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "71c778fc837a506c9836bf32",
+      "topic": "ai",
+      "title": "Features",
+      "url": "https://www.anthropic.com/news/features",
+      "domain": "www.anthropic.com",
+      "snippet": "Official news listing; publication date not established",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "unknown",
+      "authority": "primary",
+      "provider": "anthropic"
+    },
+    {
+      "id": "7337077ad982798150a93735",
+      "topic": "software",
+      "title": "v15.5.29",
+      "url": "https://github.com/vercel/next.js/releases/tag/v15.5.29",
+      "domain": "github.com",
+      "snippet": "This release contains security fixes for the following advisories:\r\n\r\n## Moderate\r\n\r\n- [Cross-client response injection and disclosure in self-hosted Next.js applications forwarding fetched responses](https://github.com/vercel/next.js/security/advisories/GHSA-pc58-hwjq-p385)\r\n- [SVG rejection bypass in Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7qx7-33qx-rqx2)\r\n- [HttpOnly cookie exposure through internal response header on Next.js Edge runtime routes](https://github.com/vercel/next.js/security/advisories/GHSA-f3mh-rxg3-f5g2)",
+      "publishedAt": "2026-11-03T18:38:27.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "7686e777aa8296aa1571d7e9",
+      "topic": "ai",
+      "title": "The next generation of game development",
+      "url": "https://openai.com/index/next-generation-game-development",
+      "domain": "openai.com",
+      "snippet": "OpenAI used GPT-Ada to build two games in two weeks. We adapted CRITTERZ with the filmmakers and built Bite Size Town from scratch.",
+      "publishedAt": "2026-12-21T05:44:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "7bcfd617ed679f324479c874",
+      "topic": "ai",
+      "title": "Introducing GPT‑6.2 Cyber and cyber-critical models in Daybreak",
+      "url": "https://openai.com/index/introducing-gpt-6-2-cyber",
+      "domain": "openai.com",
+      "snippet": "Meet GPT-6.2 Cyber, OpenAI’s newest cybersecurity model for vulnerability research and binary reverse engineering, with early access through Daybreak Red.",
+      "publishedAt": "2026-12-21T00:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "833534b672b8daa32acea1a5",
+      "topic": "ai",
+      "title": "AlphaGenome 2: Deciphering how cells read DNA to better understand disease",
+      "url": "https://deepmind.google/blog/alphagenome-2-deciphering-how-cells-read-dna-to-better-understand-disease/",
+      "domain": "deepmind.google",
+      "snippet": "Predicting how DNA sequences and their variations impact specific human cell types and disease.",
+      "publishedAt": "2026-11-11T15:00:15.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "87588e29dd0215bb95082882",
+      "topic": "ai",
+      "title": "Global post-election report",
+      "url": "https://openai.com/index/global-post-election-report",
+      "domain": "openai.com",
+      "snippet": "OpenAI reviews how ChatGPT helped voters find reliable information in 2026. The report covers efforts to curb AI misuse and protect election systems.",
+      "publishedAt": "2026-12-17T17:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "88243b2551bd3a7bd598ae39",
+      "topic": "ai",
+      "title": "How we built Intelligent UI in ChatGPT",
+      "url": "https://openai.com/index/how-we-built-intelligent-ui",
+      "domain": "openai.com",
+      "snippet": "Learn how OpenAI built Intelligent UI in ChatGPT using a new response format, server-side compiler, client runtime, and platform-native renderers.",
+      "publishedAt": "2026-12-18T08:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "8827aad4505e69ef98eb5a35",
+      "topic": "ai",
+      "title": "Gemini Robotics 2.5 accelerates real-world general dexterity",
+      "url": "https://deepmind.google/blog/gemini-robotics-2-5-accelerates-real-world-physical-intelligence/",
+      "domain": "deepmind.google",
+      "snippet": "Our most capable vision-language-action model enhances robot dexterity, reliability, and safety",
+      "publishedAt": "2026-11-09T19:51:47.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "8865f1872d6a4d13141ec0cb",
+      "topic": "ai",
+      "title": "Accurate scientific data curation and citation verification with Google Antigravity",
+      "url": "https://deepmind.google/blog/scientific-data-curation-citation-verification-with-google-antigravity/",
+      "domain": "deepmind.google",
+      "snippet": "New Scientific Literature customizations to turn papers into datasets and verified manuscripts.",
+      "publishedAt": "2026-12-01T16:58:29.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "88f5bfc0a828ea1a25fbd3da",
+      "topic": "ai",
+      "title": "Staying in the loop: Measuring human oversight of agent-mediated AI research",
+      "url": "https://openai.com/index/human-oversight-of-ai-research",
+      "domain": "openai.com",
+      "snippet": "OpenAI measures human oversight in AI research, tracking the decisions Codex makes when designing experiments and how often researchers can identify them.",
+      "publishedAt": "2026-12-18T11:30:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "8d12fe1fc95325c9ac779a82",
+      "topic": "ai",
+      "title": "Hebbia gets the right answer in 40% fewer steps with GPT-6.3",
+      "url": "https://openai.com/business/customer-stories/hebbia-gpt-6-3-astra",
+      "domain": "openai.com",
+      "snippet": "With GPT-6.3 Astra, Hebbia helps deal teams spend less time piecing together numbers and more time weighing what they mean.",
+      "publishedAt": "2026-12-21T00:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "94e02f66248cc0f73574862d",
+      "topic": "software",
+      "title": "v15.5.31",
+      "url": "https://github.com/vercel/next.js/releases/tag/v15.5.31",
+      "domain": "github.com",
+      "snippet": "This release contains security fixes for the following advisories:\n\n## High\n\n- [Platform credential disclosure via Server Action redirect chains in Next.js App Router](https://github.com/vercel/next.js/security/advisories/GHSA-4f2j-f7g9-g3gf)\n- [Unsafe distDir exposes private build artifacts and Server Action encryption keys](https://github.com/vercel/next.js/security/advisories/GHSA-rq6j-fh97-5944)\n- [Unauthenticated denial of service in Next.js automatic HEAD handling of streaming Route Handlers](https://github.com/vercel/next.js/security/advisories/GHSA-88fg-wmqf-r2vf)\n- [Denial of service in Next.js Image Optimization via crafted TIFF image](https://github.com/vercel/next.js/security/advisories/GHSA-8887-pcm3-cj28)\n- [Denial of service in self-hosted Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7v27-pfr2-q832)\n\n## Moderate\n\n- [Cross-site scripting via cross-origin link prefetch in Next.js App Router](https://github.com/vercel/next.js/security/advisories/GHSA-v7pf-f7p7-pj9g)\n- [Authorization bypass in Next.js middleware (proxy) via duplicate query parameters](https://github.com/vercel/next.js/security/advisories/GHSA-v3w4-h9c5-whmh)\n- [Turbopack font fetching trusts compromised certificate authorities](https://github.com/vercel/next.js/security/advisories/GHSA-ccxq-p9j9-rxm5)",
+      "publishedAt": "2026-12-15T21:23:41.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "95da0fde7d56c751139e0cc7",
+      "topic": "ai",
+      "title": "Introducing Gemini 4 Neon",
+      "url": "https://deepmind.google/blog/introducing-gemini-4-neon/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Introducing Gemini 4 Neon",
+      "publishedAt": "2026-11-18T21:35:43.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "974ad9b2839a5e5f6e747d1b",
+      "topic": "ai",
+      "title": "OpenAI and NORAD bring more holiday magic to “NORAD Tracks Santa”",
+      "url": "https://openai.com/index/norad-tracks-santa-2026",
+      "domain": "openai.com",
+      "snippet": "Explore three holiday activities from OpenAI and NORAD in the Holiday Workshop. Dress up an elf, design your own toy, or put your own spin on a classic holiday story.",
+      "publishedAt": "2026-12-14T20:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "9935b53850acd7226995d226",
+      "topic": "ai",
+      "title": "Introducing OpenAI Voyager",
+      "url": "https://openai.com/index/voyager",
+      "domain": "openai.com",
+      "snippet": "OpenAI Voyager is a new program giving companies and researchers access to the next major leaps in AI capabilities to solve longstanding problems and achieve previously impossible results.",
+      "publishedAt": "2026-12-21T14:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "a4036b8b2304a0be38d9dc68",
+      "topic": "software",
+      "title": "v16.5.2",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.5.2",
+      "domain": "github.com",
+      "snippet": "This release contains security fixes for the following advisories:\n\n## High\n\n- [Platform credential disclosure via Server Action redirect chains in Next.js App Router](https://github.com/vercel/next.js/security/advisories/GHSA-4f2j-f7g9-g3gf)\n- [Unsafe distDir exposes private build artifacts and Server Action encryption keys](https://github.com/vercel/next.js/security/advisories/GHSA-rq6j-fh97-5944)\n- [Unauthenticated denial of service in Next.js automatic HEAD handling of streaming Route Handlers](https://github.com/vercel/next.js/security/advisories/GHSA-88fg-wmqf-r2vf)\n- [Denial of service in Next.js Image Optimization via crafted TIFF image](https://github.com/vercel/next.js/security/advisories/GHSA-8887-pcm3-cj28)\n- [Denial of service in self-hosted Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7v27-pfr2-q832)\n\n## Moderate\n\n- [Cross-site scripting via cross-origin link prefetch in Next.js App Router](https://github.com/vercel/next.js/security/advisories/GHSA-v7pf-f7p7-pj9g)\n- [Authorization bypass in Next.js middleware (proxy) via duplicate query parameters](https://github.com/vercel/next.js/security/advisories/GHSA-v3w4-h9c5-whmh)\n- [Turbopack font fetching trusts compromised certificate authorities](https://github.com/vercel/next.js/security/advisories/GHSA-ccxq-p9j9-rxm5)",
+      "publishedAt": "2026-12-15T21:23:41.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "a9e79e8ade0e86345d99eb78",
+      "topic": "ai",
+      "title": "PerfectTed is making AI everyone’s advantage",
+      "url": "https://openai.com/business/customer-stories/perfectted",
+      "domain": "openai.com",
+      "snippet": "Discover how PerfectTed uses ChatGPT, Codex and the OpenAI API to unlock creativity, automate workflows and empower its team to scale a global matcha brand.",
+      "publishedAt": "2026-12-17T00:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "b4f60b2c05d1c82e91a80da6",
+      "topic": "software",
+      "title": "v16.4.2",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.2",
+      "domain": "github.com",
+      "snippet": "## What's Changed\r\n* [lts-active] turbo-tasks snapshot consistency fixes (#99644, #99732, #99649) by @lukesandberg in https://github.com/vercel/next.js/pull/100002\r\n* [lts-active] Turbopack: backport Pages Router dev module graph chaining (#98823, #99910, #100091) by @sokra in https://github.com/vercel/next.js/pull/100008\r\n* [lts-active] fix(next-code-frame): snap visible window to char boundaries by @lukesandberg in https://github.com/vercel/next.js/pull/100212\r\n* [lts-active] [turbopack] Fix two GC paths that leave half-torn-down dependency edges by @lukesandberg in https://github.com/vercel/next.js/pull/100209\r\n* [lts-active] Turbopack: Ignore realpath errors during module resolution, matching node's behavior by @lukesandberg in https://github.com/vercel/next.js/pull/100217\r\n* [lts-active] Backport docs fixes since v16.4.0 by @icyJoseph in https://github.com/vercel/next.js/pull/100246\r\n* [lts-active] Fix Turbopack lazy dynamic-import chunk-list collisions by @lukesandberg in https://github.com/vercel/next.js/pull/100211\r\n* [lts-active] Backport additional documentation fixes since v16.4.0 by @aurorascharff in https://github.com/vercel/next.js/pull/100262\r\n\r\n\r\n**Full Changelog**: https://github.com/vercel/next.js/compare/v16.4.1...v16.4.2",
+      "publishedAt": "2026-10-15T20:44:37.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "b9e09e746230010f2793a560",
+      "topic": "ai",
+      "title": "How Deutsche Telekom turns conversation into connection",
+      "url": "https://openai.com/business/customer-stories/deutsche-telekom-iaw",
+      "domain": "openai.com",
+      "snippet": "Discover how Deutsche Telekom uses OpenAI models and Codex to build real-time AI translation into phone calls, breaking language barriers and accelerating innovation.",
+      "publishedAt": "2026-12-16T00:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "bc6025967d0f52e622b20798",
+      "topic": "ai",
+      "title": "Nano Banana 3 brings precise creative control to your images",
+      "url": "https://deepmind.google/blog/nano-banana-3-brings-precise-creative-control-to-your-images/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Nano Banana 3 brings precise creative control to your images",
+      "publishedAt": "2026-12-08T14:20:38.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "be7dd943d58146611d41c5ec",
+      "topic": "ai",
+      "title": "How teams across MIXI build software with Codex",
+      "url": "https://openai.com/business/customer-stories/mixi-codex",
+      "domain": "openai.com",
+      "snippet": "MIXI uses Codex to test mobile games and build tools across teams. One employee who had never coded connected a robot to a sensor for a trial in about a week.",
+      "publishedAt": "2026-12-14T00:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "c7a410ad3b8628097c727867",
+      "topic": "ai",
+      "title": "Introducing Gemini 4 Hydrogen",
+      "url": "https://deepmind.google/blog/introducing-gemini-4-hydrogen/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Introducing Gemini 4 Hydrogen",
+      "publishedAt": "2026-11-12T18:00:50.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "cac57b5217ba2caa29c847df",
+      "topic": "ai",
+      "title": "Genie 4 is now available",
+      "url": "https://deepmind.google/blog/genie-4-is-now-available/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Genie 4 is now available",
+      "publishedAt": "2026-11-18T18:13:42.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "cafa28babd98a68fd2cb6f83",
+      "topic": "ai",
+      "title": "Qodo reviews code 1.5x as fast with 50% fewer tokens",
+      "url": "https://openai.com/business/customer-stories/qodo",
+      "domain": "openai.com",
+      "snippet": "GPT-5.6 speeds up reviews and cuts token use compared with GPT-5.5, while GPT-6 raises the share of bug findings users act on by 20%.",
+      "publishedAt": "2026-12-18T00:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "d0f9bf46fa9dba7cc8efaedf",
+      "topic": "ai",
+      "title": "Opening the datasets behind our AI weather models",
+      "url": "https://deepmind.google/blog/opening-the-datasets-behind-our-ai-weather-models/",
+      "domain": "deepmind.google",
+      "snippet": "Foundational precipitation and geostationary satellite datasets to observe the planet clearly.",
+      "publishedAt": "2026-11-10T11:13:04.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "d83a856607b58afde171dc27",
+      "topic": "ai",
+      "title": "Market beyond your means",
+      "url": "https://openai.com/index/market-beyond-your-means",
+      "domain": "openai.com",
+      "snippet": "Use ChatGPT for Marketing to turn customer research into campaign briefs, on-brand emails, ads, and videos with the new Marketing plugin.",
+      "publishedAt": "2026-12-18T00:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "da38bc697163569b34347a26",
+      "topic": "ai",
+      "title": "Agentic cheminformatics with Google Antigravity",
+      "url": "https://deepmind.google/blog/agentic-cheminformatics-with-google-antigravity/",
+      "domain": "deepmind.google",
+      "snippet": "Learn how Google Antigravity and our Cheminformatics Skills accelerate drug discovery workflows, search compounds, and propose novel rigidified macrocycles.",
+      "publishedAt": "2026-11-03T17:01:49.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "db0dc8bb8f48915592025c28",
+      "topic": "ai",
+      "title": "Meet Skydive",
+      "url": "https://openai.com/index/meet-skydive",
+      "domain": "openai.com",
+      "snippet": "Skydive lets ChatGPT see and operate your Mac in real time. Give it typed or voice instructions and guide it while it works.",
+      "publishedAt": "2026-12-14T18:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "dc8607cd040230b3eae8da4c",
+      "topic": "ai",
+      "title": "Introducing Gemini Helium",
+      "url": "https://deepmind.google/blog/introducing-gemini-helium/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Introducing Gemini Helium",
+      "publishedAt": "2026-12-08T14:20:38.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "dddb47cfb9befdde06702ce4",
+      "topic": "ai",
+      "title": "What we learned from holding a new frontier model back from capabilities research for 14 days.",
+      "url": "https://www.anthropic.com/news/piloting-a-speed-limit",
+      "domain": "www.anthropic.com",
+      "snippet": "Official news listing; publication date not established",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "unknown",
+      "authority": "primary",
+      "provider": "anthropic"
+    },
+    {
+      "id": "e11543d2135a8a017cb541c4",
+      "topic": "software",
+      "title": "v16.4.5",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.5",
+      "domain": "github.com",
+      "snippet": "This release contains security fixes for the following advisories:\r\n\r\n## Moderate\r\n\r\n- [Cross-tenant sensitive information disclosure in Next.js 'use cache' when called through unstable_cache](https://github.com/vercel/next.js/security/advisories/GHSA-mfr8-8qww-v76h)\r\n- [Cache leak across root param values in nested 'use cache' functions (follow-up)](https://github.com/vercel/next.js/security/advisories/GHSA-vc7v-qv4w-wrv8)\r\n- [Cache poisoning of shared fallback shells in Cache Components via request-supplied placeholder route params](https://github.com/vercel/next.js/security/advisories/GHSA-vvgp-ww4w-46vf)\r\n- [Cross-user cache disclosure and poisoning in Next.js use cache with binary arguments](https://github.com/vercel/next.js/security/advisories/GHSA-rhh4-g77r-r9qj)\r\n- [Cross-client response injection and disclosure in self-hosted Next.js applications forwarding fetched responses](https://github.com/vercel/next.js/security/advisories/GHSA-pc58-hwjq-p385)\r\n- [SVG rejection bypass in Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7qx7-33qx-rqx2)\r\n- [HttpOnly cookie exposure through internal response header on Next.js Edge runtime routes](https://github.com/vercel/next.js/security/advisories/GHSA-f3mh-rxg3-f5g2)",
+      "publishedAt": "2026-11-03T18:38:39.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "nextjs"
+    },
+    {
+      "id": "e86aae62215a24bc76a7862c",
+      "topic": "ai",
+      "title": "Dynamic Weird Machine Programming",
+      "url": "https://openai.com/index/dynamic-weird-machine-programming",
+      "domain": "openai.com",
+      "snippet": "OpenAI used GPT-6 Cyber and dynamic weird machine programming to assess an NGINX HTTP/2 vulnerability. Some flaws may be more reliably exploitable than previously thought.",
+      "publishedAt": "2026-12-15T18:00:00.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "openai"
+    },
+    {
+      "id": "eae2e5f8a61966bbe6cb3756",
+      "topic": "ai",
+      "title": "How Gemini 4 is helping scientists accelerate their research",
+      "url": "https://deepmind.google/blog/how-gemini-4-is-helping-scientists-accelerate-their-research/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: How Gemini 4 is helping scientists accelerate their research",
+      "publishedAt": "2026-12-15T17:53:30.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "ec20092f3711ddfada3f3af4",
+      "topic": "ai",
+      "title": "Advancing frontier cyber defense with Gemini Titanium",
+      "url": "https://deepmind.google/blog/advancing-frontier-cyber-defense-with-gemini-titanium/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Advancing frontier cyber defense with Gemini Titanium",
+      "publishedAt": "2026-12-16T16:00:35.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "f09d7876c1e95fcaa2b60c32",
+      "topic": "ai",
+      "title": "Gemini Omni 1.2 Flash: Fast and cost-effective with longer clips",
+      "url": "https://deepmind.google/blog/gemini-omni-12-flash-fast-and-cost-effective-with-longer-clips/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Gemini Omni 1.2 Flash: Fast and cost-effective with longer clips",
+      "publishedAt": "2026-11-05T17:05:16.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "f2fa605e58ec3ccf4577111f",
+      "topic": "ai",
+      "title": "Pushing the frontier of natural conversations with Gemini Live 1 and Gemini Live Duplex 1",
+      "url": "https://deepmind.google/blog/introducing-gemini-live-duplex-1-and-gemini-live-1/",
+      "domain": "deepmind.google",
+      "snippet": "Feed headline only; article text not fetched: Pushing the frontier of natural conversations with Gemini Live 1 and Gemini Live Duplex 1",
+      "publishedAt": "2026-12-16T20:03:38.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "f321c904268bcef29356d2d1",
+      "topic": "ai",
+      "title": "Introducing AlphaProof Code: a breakthrough in verifying complex software at depth",
+      "url": "https://deepmind.google/blog/introducing-alphaproof-code/",
+      "domain": "deepmind.google",
+      "snippet": "AlphaProof Code agents wrote three  million lines of proofs in Lean to verify Signal’s core encryption.",
+      "publishedAt": "2026-11-10T12:02:28.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "dateKind": "publication",
+      "authority": "primary",
+      "provider": "deepmind"
+    },
+    {
+      "id": "fb176bf94b4aaa8b7938f86f",
+      "topic": "software",
+      "title": "v16.4.0",
+      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.0",
+      "domain": "github.com",
+      "snippet": "Check out the [16.4 announcement post](https://nextjs.org/blog/next-16-4) to get an overview of the changes.\r\n\r\n### Core Changes\r\n\r\n- Show compiler plugin warning in more situations: #75682\r\n- fix(scripts): correct typo in rm.mjs error message: #87015\r\n- docs: improve clarity and punctuation in README: #86096\r\n- Fix debug build paths Pages Router support entries: #93529\r\n- bundle-analyzer: record historical snapshots on each analyze run: #93520\r\n- fix: detect proxy.ts correctly with compound pageExtensions: #93246\r\n- feat(turbopack): support `false` values for `resolveAlias` config: #93331\r\n\r\n### Misc Changes\r\n\r\n- docs: correction to dynamicParams migration: #96624\r\n- docs: proxy event argument: #96435\r\n- docs: remove experimental note from runtime prefetching: #96615\r\n- Preserve per-segment prefetching after dynamic navigation: #96583\r\n- Rename static generation stream option to waitForAllReady: #96564\r\n- Remove obsolete static generation plumbing: #96563\r\n- [turbopack] Drop dead writes to `exports`: #96381\r\n- [turbopack] Ignore writes to `exports` after a `module.exports = {}` writes: #96380\r\n- [turbopack] Add test for sideEffects with optimizePackageImports: #96549\r\n- [turbopack] Strip leading BOM before parsing CSS: #96678\r\n- Upgrade React from `cbb046ab-20260731` to `7dfc7ccd-20260803`: #96550\r\n- docs: use relative doc links in instant-navigation error pages: #96672\r\n- Turbopack: terminate failed plugin worker threads: #96592\r\n- Fix HTML-limited bot matching in prerender bypass rules: #96584\r\n- [ci] Fix create_release_branch for new repo permissions: #96641\r\n- test: skip action module instance deploy test: #96629\r\n- docs: quote the dynamicParams build error in a blockquote: #96633\r\n- [react-sync] Open pull requests as the bot that authors the commits: #96682\r\n- [Be",
+      "publishedAt": "2026-10-07T10:03:29.000Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "nextjs"
@@ -31,19 +922,6 @@
       "provider": "hf-Qwen"
     },
     {
-      "id": "038b605491b0a4a8e08226c1",
-      "topic": "ai",
-      "title": "Introducing Gemini 4 Live & Gemini 4 Live Translate",
-      "url": "https://deepmind.google/blog/introducing-gemini-4-live-and-gemini-4-live-translate/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Introducing Gemini 4 Live & Gemini 4 Live Translate",
-      "publishedAt": "2026-11-18T21:35:43.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
       "id": "050531955e6e3c091bb9e209",
       "topic": "ai",
       "title": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
@@ -55,58 +933,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
-    },
-    {
-      "id": "062ab09e0119b326dbd6b47a",
-      "topic": "ai",
-      "title": "Preserving human understanding in the age of superintelligence",
-      "url": "https://openai.com/index/preserving-human-understanding",
-      "domain": "openai.com",
-      "snippet": "OpenAI outlines how it plans to keep AI research under human direction and why it will not pursue full recursive self-improvement.",
-      "publishedAt": "2026-12-14T12:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
-      "id": "07658956d3a447949aaa42a8",
-      "topic": "ai",
-      "title": "Is insurance the answer?",
-      "url": "https://openai.com/index/is-insurance-the-answer",
-      "domain": "openai.com",
-      "snippet": "Dean Ball explores how insurers could use independent assessments to price the risk of losing control of frontier AI agents inside research labs.",
-      "publishedAt": "2026-12-14T18:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
-      "id": "10ef75306f1db512480f0ddb",
-      "topic": "ai",
-      "title": "From spectrum to structure: Identifying molecules with Mass Spec Skills for Google Antigravity",
-      "url": "https://deepmind.google/blog/interpreting-mass-spectra-with-google-antigravity/",
-      "domain": "deepmind.google",
-      "snippet": "Mass Spec Skills empowers scientists using Google Antigravity to interpret tandem mass spectra.",
-      "publishedAt": "2026-11-24T13:07:53.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
-      "id": "14bc7babfe26472c7d08aa3d",
-      "topic": "software",
-      "title": "v16.5.0",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.5.0",
-      "domain": "github.com",
-      "snippet": "### Core Changes\r\n\r\n- Add more metadata to agent upgrade telemetry: #99925\r\n- perf: reduce build tree view allocations: #99930\r\n- fix: classify collapsed generated paths from child routes: #99864\r\n- Upgrade React from `d75b0697-20261006` to `b618bbb4-20261007`: #99879\r\n- Reland experimental custom webpack support: #99234\r\n- Don't parse error message lines as stack frames in the server error inspector: #99888\r\n- Turbopack: Remove webp feature flag, always build with webp enabled: #99964\r\n- Gate upgrade reminder rules with agentUpgrade: #99990\r\n- Enable network access for Codex upgrades: #100074\r\n- Make it possible to disable `turbopackGc`: #100067\r\n- fix: use EntryKeySide in EntryKey side field: #100053\r\n- fix: use removePathPrefix instead of regex: #100063\r\n- Fix root params detection on Windows: #100065\r\n- Durable use cache: exclude context for path and code hashes: #99898\r\n- Ensure `workStore.page` is unnormalized for generateStaticParams: #99881\r\n- fix(codemod): find bundled docs via workspace packages in agents-md: #100017\r\n- fix(codemod): make agents-md docs root relative to the output file: #100016\r\n- docs: link ensureStatic TypeScript hints to its API reference: #100033\r\n- fix: scope managed agent-feedback wording so it limits feedback, not verification: #100020\r\n- Keep dev code frames sized to the terminal after a resize: #99916\r\n- docs: make agent feedback command work in npm workspaces: #100135\r\n- test: install local Next.js sibling packages in CNA tests: #100062\r\n- Don't blame the Pages Router for next/headers imported through a Client Component: #100087\r\n- Resolve relative imports in `next.config.ts` from the config directory: #99743\r\n- Upgrade React from `b618bbb4-20261007` to `07dde64d-20261013`: #100194\r\n- Remove staticInfo.rsc: #100172\r\n- fix(analyze): u",
-      "publishedAt": "2026-12-02T16:19:47.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
     },
     {
       "id": "184194bab790344634a5fca4",
@@ -148,19 +974,6 @@
       "provider": "hf-deepseek-ai"
     },
     {
-      "id": "2056cdcc51a54ec79c8b8124",
-      "topic": "software",
-      "title": "v16.4.1",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.1",
-      "domain": "github.com",
-      "snippet": "This release contains security fixes for the following advisories:\r\n\r\nCritical:\r\n- [Unauthenticated Remote Code Execution in `use cache` functions returning typed arrays](https://github.com/vercel/next.js/security/advisories/GHSA-673q-mjm6-r5xr)\r\n- [Unauthenticated Remote Code Execution in Image Optimization API when SVG files are used](https://github.com/vercel/next.js/security/advisories/GHSA-2464-fhr4-w9xw)\r\n\r\nHigh:\r\n- [Denial of Service in App Router using Server Actions](https://github.com/vercel/next.js/security/advisories/GHSA-p3m5-59mp-jv5r)",
-      "publishedAt": "2026-10-14T17:47:59.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
       "id": "20c9f9de702fe722311fc904",
       "topic": "ai",
       "title": "deepseek-ai/DeepSeek-V4-Flash-Vision-Exp",
@@ -187,19 +1000,6 @@
       "provider": "hf-Qwen"
     },
     {
-      "id": "23e3bda13c4d1bba52f5b993",
-      "topic": "software",
-      "title": "v16.4.6",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.6",
-      "domain": "github.com",
-      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [lts-active] Pin Tailwind to 4.3.3 in create-next-app and tests (#101061, #101176) (#101307)\r\n- [lts-active] Automatically compress route handler responses if not already compressed (#101280)\r\n- [lts-active] Turbopack GC fixes for dev (#100279, #100370) (#101308)\r\n\r\n### Credits\r\n\r\nHuge thanks to @lukesandberg and @eps1lon for helping!",
-      "publishedAt": "2026-11-09T20:27:17.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
       "id": "27d324df069815e3a5e32956",
       "topic": "ai",
       "title": "deepseek-ai/eagle3_gemma4_12b_ttt7",
@@ -224,19 +1024,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
-    },
-    {
-      "id": "297804c941d40c1c012f72d7",
-      "topic": "ai",
-      "title": "AI use is accelerating. So is the gap between companies.",
-      "url": "https://openai.com/index/enterprise-ai-in-2027",
-      "domain": "openai.com",
-      "snippet": "Enterprise AI use more than doubled in 2026, and agents spread across industries. See how frontier firms work with AI and how to prepare for agentic enterprises in 2027.",
-      "publishedAt": "2026-12-15T06:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
     },
     {
       "id": "2bc2cf30ffd56fe14edda0a8",
@@ -278,19 +1065,6 @@
       "provider": "hf-openai"
     },
     {
-      "id": "30bc467cf00aa22895aa281c",
-      "topic": "ai",
-      "title": "From better models to faster inference with Etched",
-      "url": "https://openai.com/index/faster-inference-with-etched",
-      "domain": "openai.com",
-      "snippet": "OpenAI models sped up inference on Etched chips. In 28 hours, they built and optimized a Kimi-K3 kernel to reach 97% of its estimated performance ceiling.",
-      "publishedAt": "2026-12-18T00:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
       "id": "316b5a658dad9b14e5932c29",
       "topic": "ai",
       "title": "Qwen/Qwen2-1.5B-Instruct",
@@ -302,18 +1076,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
-    },
-    {
-      "id": "324818f1b837d9e5ce3cb6a5",
-      "topic": "ai",
-      "title": "We’ve updated Claude’s constitution, which describes the character and behavior we’re aiming for in training Claude.",
-      "url": "https://www.anthropic.com/news/updating-claudes-constitution",
-      "domain": "www.anthropic.com",
-      "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "unknown",
-      "authority": "primary",
-      "provider": "anthropic"
     },
     {
       "id": "325628269776853cac342153",
@@ -329,19 +1091,6 @@
       "provider": "hf-google"
     },
     {
-      "id": "34c9d7b5e73b0d86ce3013ff",
-      "topic": "ai",
-      "title": "Easing power grid congestion",
-      "url": "https://deepmind.google/blog/canos-pst-and-canos-switch-easing-power-grid-congestion/",
-      "domain": "deepmind.google",
-      "snippet": "CANOS-PST and CANOS-Switch help grid operators relieve power grid congestion in milliseconds.",
-      "publishedAt": "2026-12-11T14:59:34.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
       "id": "3630fc138d59fae622043ea2",
       "topic": "ai",
       "title": "openai/whisper-large-v3",
@@ -355,84 +1104,6 @@
       "provider": "hf-openai"
     },
     {
-      "id": "3c0fd78ab7cdd727f0337aab",
-      "topic": "software",
-      "title": "v16.4.4",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.4",
-      "domain": "github.com",
-      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary. The [announced security released for November](https://nextjs.org/blog/upcoming-nextjs-security-release-november-2026) will be published tomorrow. \r\n\r\n### Core Changes\r\n\r\n- [lts-active] test: disable the `reads fallback params after a client navigation` deployment test (#100668)\r\n- [lts-active] Reload on missed Turbopack startup CSS updates (#100619)\r\n- [lts-active] Revert \"Optimize strict module factory chunks (#98421)\" (#100866)\r\n- [lts-active] Emit the Turbopack shared-runtime bootstrap in the PPR resume so it gets the CSP nonce (#100907)\r\n- [lts-active] [ci] Pin deploy test deployments to Node.js 22.x (#100886)\r\n- [lts-active] fix(analyze): use route summaries as the analyzer route index (#100974)\r\n- [lts-active] Use fast-jwt instead of jsonwebtoken (#100885)\r\n\r\n### Credits\r\n\r\nHuge thanks to @icyJoseph, @mischnic, @wbinnssmith, @lukesandberg, and @eps1lon for helping!",
-      "publishedAt": "2026-11-02T16:41:08.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "3ffa5c39e01e3431aafb68b8",
-      "topic": "ai",
-      "title": "Finding faster quantum algorithms with agents and formal verification",
-      "url": "https://deepmind.google/blog/finding-faster-quantum-algorithms-with-agents-and-formal-verification/",
-      "domain": "deepmind.google",
-      "snippet": "Using agent teams and formal verification to improve quantum algorithms for fusion and chemistry.",
-      "publishedAt": "2026-11-23T16:59:40.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
-      "id": "42c7fc7c6ee3791d91c74465",
-      "topic": "software",
-      "title": "v16.4.3",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.3",
-      "domain": "github.com",
-      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [lts-active] Fix extensionless Google font URLs in both bundlers (#100277)\r\n- [lts-active] Don't load the app-page runtime in proxy.ts (#100423)\r\n- [lts-active] Revert \"Turbopack: loader change invalidation (#95732)\" (#100438)\r\n- [lts-active][cd] Gate release bot credentials behind GitHub environments (#100123)\r\n- [lts-active] test: Pin react-virtualized (#100545)\r\n- [lts-active][cd] Move release un-draft to a follow-up job in bot-autonomous (#100572)\r\n- [lts-active] Keep OpenTelemetry request traces together (#100349, #100294, #100324, #100350, #100552, #100583) (#100542)\r\n- [lts-active] Avoid loading standalone React in server bootstrap (#100610)\r\n\r\n### Credits\r\n\r\nHuge thanks to @mischnic, @lukesandberg, @acdlite, @eps1lon, and @sokra for helping!",
-      "publishedAt": "2026-10-23T13:32:31.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "446ffdd3202a17c57ae8693b",
-      "topic": "ai",
-      "title": "GPT-Ada helps physicists make progress on decades-old problems",
-      "url": "https://openai.com/index/gpt-ada-physics",
-      "domain": "openai.com",
-      "snippet": "In two preprints, physicists describe how GPT-Ada helped them model an accelerating universe and move closer to simulating the Standard Model in real time.",
-      "publishedAt": "2026-12-21T06:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
-      "id": "44bff40c9fe9a872e50ffd0a",
-      "topic": "ai",
-      "title": "CellGemma: Predicting cell responses to help accelerate cancer research",
-      "url": "https://deepmind.google/blog/cellgemma-predicting-cell-responses-to-help-accelerate-cancer-research/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: CellGemma: Predicting cell responses to help accelerate cancer research",
-      "publishedAt": "2026-12-01T17:01:46.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
-      "id": "454c1a6080b4d980ec7bd0ea",
-      "topic": "ai",
-      "title": "AlphaFold Kinome: Mapping the internal wiring of the cell",
-      "url": "https://deepmind.google/blog/alphafold-kinome-mapping-the-internal-wiring-of-the-cell/",
-      "domain": "deepmind.google",
-      "snippet": "AlphaFold Kinome uses 3D protein structure to map how cells send signals across six species.",
-      "publishedAt": "2026-12-10T13:59:25.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
       "id": "46b11599473cc272b6345444",
       "topic": "ai",
       "title": "meta-llama/Meta-Llama-3-70B-Instruct",
@@ -444,18 +1115,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
-    },
-    {
-      "id": "47324c7aa82a31984b9411ff",
-      "topic": "ai",
-      "title": "Policy",
-      "url": "https://www.anthropic.com/news/policy",
-      "domain": "www.anthropic.com",
-      "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "unknown",
-      "authority": "primary",
-      "provider": "anthropic"
     },
     {
       "id": "479aad624a0c93775df34496",
@@ -510,44 +1169,6 @@
       "provider": "hf-mistralai"
     },
     {
-      "id": "4dc1b7a8c0508de0bbdad860",
-      "topic": "ai",
-      "title": "Joint statement from Anthropic and OpenAI on recent advances in cryptography  We&#x27;re publishing a joint statement with OpenAI on recent advances in cryptography, including weak",
-      "url": "https://www.anthropic.com/news/joint-statement-cryptography",
-      "domain": "www.anthropic.com",
-      "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "unknown",
-      "authority": "primary",
-      "provider": "anthropic"
-    },
-    {
-      "id": "4e15380ee7ce05b52ce0f9e5",
-      "topic": "ai",
-      "title": "The judgement bubble",
-      "url": "https://openai.com/index/the-judgement-bubble",
-      "domain": "openai.com",
-      "snippet": "Hemanth Asirvatham and Elliott Mokski explore why the cost of taking advice leaves room for human judgement, even with superintelligent AI.",
-      "publishedAt": "2026-12-15T18:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
-      "id": "4e8d7ac29fe69b03c9dcc68b",
-      "topic": "ai",
-      "title": "How Meesho lets AI clear low-risk pull requests",
-      "url": "https://openai.com/business/customer-stories/meesho-code-review-codex",
-      "domain": "openai.com",
-      "snippet": "Built with GPT‑6.1 Sol and the Codex SDK, Meesho’s code review system checks for proven bugs and flags higher-risk changes for human review.",
-      "publishedAt": "2026-12-15T08:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
       "id": "4eb52722b71ef470c123e99a",
       "topic": "ai",
       "title": "google/gnm-expression-mapper-v4",
@@ -574,18 +1195,6 @@
       "provider": "hf-openai"
     },
     {
-      "id": "5232879038119e5daf1cea5d",
-      "topic": "ai",
-      "title": "Announcements",
-      "url": "https://www.anthropic.com/news/announcements",
-      "domain": "www.anthropic.com",
-      "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "unknown",
-      "authority": "primary",
-      "provider": "anthropic"
-    },
-    {
       "id": "5410625b4f9dcddccce55f13",
       "topic": "ai",
       "title": "At CodeRabbit, a designer turns ideas into software with Codex",
@@ -610,32 +1219,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
-    },
-    {
-      "id": "59a3bc9939b05d6be576fd5b",
-      "topic": "ai",
-      "title": "Introducing GPT-Live-1.2 with full-duplex video",
-      "url": "https://openai.com/index/introducing-gpt-live-1-2",
-      "domain": "openai.com",
-      "snippet": "GPT-Live-1.2 brings full-duplex video to ChatGPT and the OpenAI API. It can see what you share while listening and responding to you in real time.",
-      "publishedAt": "2026-12-18T08:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
-      "id": "5bd559d3620895a8d14f1b8d",
-      "topic": "ai",
-      "title": "How a small wealth firm puts ChatGPT, Codex, and dots to work",
-      "url": "https://openai.com/business/customer-stories/abundance-wealth-counselors",
-      "domain": "openai.com",
-      "snippet": "Abundance Wealth Counselors leverages AI to automate paperwork, build custom tools, and catch issues before they become problems.",
-      "publishedAt": "2026-12-18T00:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
     },
     {
       "id": "5c21b20becc0717adc83737a",
@@ -677,19 +1260,6 @@
       "provider": "hf-meta-llama"
     },
     {
-      "id": "5efddc4eda891ef0d9d48ba7",
-      "topic": "ai",
-      "title": "Gemini Decision 2: A frontier decision model",
-      "url": "https://deepmind.google/blog/gemini-decision-2-a-frontier-decision-model/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Gemini Decision 2: A frontier decision model",
-      "publishedAt": "2026-12-15T09:55:26.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
       "id": "611ad27beb84f4519a3ed4af",
       "topic": "ai",
       "title": "Qwen/Qwen3.8-Flash-Next-FP8",
@@ -703,19 +1273,6 @@
       "provider": "hf-Qwen"
     },
     {
-      "id": "620dd4cd8a62a45fc0100628",
-      "topic": "ai",
-      "title": "How Brex is testing Daybreak to speed up security reviews",
-      "url": "https://openai.com/business/customer-stories/brex-daybreak-security-reviews",
-      "domain": "openai.com",
-      "snippet": "Brex is testing Daybreak in application security. Its Head of Trust shares what engineers learned about prioritizing alerts during early reviews.",
-      "publishedAt": "2026-12-16T00:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
       "id": "638e4d02c75fdd85d39ce1fc",
       "topic": "ai",
       "title": "google/medgemma-2-26B-A4B-it",
@@ -727,19 +1284,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
-    },
-    {
-      "id": "64493b894a5ccf105dcd98ef",
-      "topic": "software",
-      "title": "v16.5.1",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.5.1",
-      "domain": "github.com",
-      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [16.5] docs: backport docs changes from canary (#102758)\r\n- [lts-active] Backport Go route diagnostics and proxy packaging fixes (#102831)\r\n- [lts-active] Backport docs fixes since v16.5.0 (#102833)\r\n- [lts-active] Fix node-file-trace dependency install on Ubuntu 26.04 (#102915)\r\n- [lts-active] Fix Go module verification for the bundled Next.js SDK (#102836)\r\n\r\n### Credits\r\n\r\nHuge thanks to @icyJoseph, @timneutkens, and @jamiboym for helping!",
-      "publishedAt": "2026-12-10T14:06:53.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
     },
     {
       "id": "65471a2c7ad581fbc78da58b",
@@ -768,96 +1312,6 @@
       "provider": "hf-mistralai"
     },
     {
-      "id": "6aa30f785d4a7dc835918b75",
-      "topic": "ai",
-      "title": "Accurate, robust transcription for real-world audio",
-      "url": "https://deepmind.google/blog/accurate-robust-transcription-for-real-world-audio/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Accurate, robust transcription for real-world audio",
-      "publishedAt": "2026-12-10T17:06:40.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
-      "id": "6b2e7b3a5c370fec9ac52ac4",
-      "topic": "ai",
-      "title": "Lyria 4: Evolving music generation into co-production",
-      "url": "https://deepmind.google/blog/lyria-4-evolving-music-generation-into-co-production/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Lyria 4: Evolving music generation into co-production",
-      "publishedAt": "2026-12-15T18:01:30.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
-      "id": "6d8eb3bcd497222db1584f1a",
-      "topic": "ai",
-      "title": "Gemini 4 Carbon is now available",
-      "url": "https://deepmind.google/blog/gemini-4-carbon-is-now-available/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Gemini 4 Carbon is now available",
-      "publishedAt": "2026-11-10T16:03:47.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
-      "id": "6d9927df02c46a239f118501",
-      "topic": "software",
-      "title": "v16.5.3",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.5.3",
-      "domain": "github.com",
-      "snippet": "> [!NOTE]\r\n> This release is backporting bug fixes. It does **not** include all pending features/changes on canary.\r\n\r\n### Core Changes\r\n\r\n- [lts-active] Make @next/mcp public again and re-enable its deploy tests (#103456)\r\n\r\n### Documentation Changes\r\n\r\n- [lts-active] Docs: Turbopack migration guide for webpack config (#103422)\r\n\r\n### Misc Changes\r\n\r\n- [lts-active] Run repeated-query-matchers duplicate-value cases in deploy mode (#103415)\r\n\r\n### Credits\r\n\r\nHuge thanks to @sokra, @andrewimm, and @jamiboym for helping!",
-      "publishedAt": "2026-12-17T14:03:24.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "71c778fc837a506c9836bf32",
-      "topic": "ai",
-      "title": "Features",
-      "url": "https://www.anthropic.com/news/features",
-      "domain": "www.anthropic.com",
-      "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "unknown",
-      "authority": "primary",
-      "provider": "anthropic"
-    },
-    {
-      "id": "7337077ad982798150a93735",
-      "topic": "software",
-      "title": "v15.5.29",
-      "url": "https://github.com/vercel/next.js/releases/tag/v15.5.29",
-      "domain": "github.com",
-      "snippet": "This release contains security fixes for the following advisories:\r\n\r\n## Moderate\r\n\r\n- [Cross-client response injection and disclosure in self-hosted Next.js applications forwarding fetched responses](https://github.com/vercel/next.js/security/advisories/GHSA-pc58-hwjq-p385)\r\n- [SVG rejection bypass in Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7qx7-33qx-rqx2)\r\n- [HttpOnly cookie exposure through internal response header on Next.js Edge runtime routes](https://github.com/vercel/next.js/security/advisories/GHSA-f3mh-rxg3-f5g2)",
-      "publishedAt": "2026-11-03T18:38:27.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "7686e777aa8296aa1571d7e9",
-      "topic": "ai",
-      "title": "The next generation of game development",
-      "url": "https://openai.com/index/next-generation-game-development",
-      "domain": "openai.com",
-      "snippet": "OpenAI used GPT-Ada to build two games in two weeks. We adapted CRITTERZ with the filmmakers and built Bite Size Town from scratch.",
-      "publishedAt": "2026-12-21T05:44:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
       "id": "76e97b66c81294a6357dbe2c",
       "topic": "ai",
       "title": "Qwen/Qwen3.5-27B",
@@ -884,19 +1338,6 @@
       "provider": "hf-Qwen"
     },
     {
-      "id": "7bcfd617ed679f324479c874",
-      "topic": "ai",
-      "title": "Introducing GPT‑6.2 Cyber and cyber-critical models in Daybreak",
-      "url": "https://openai.com/index/introducing-gpt-6-2-cyber",
-      "domain": "openai.com",
-      "snippet": "Meet GPT-6.2 Cyber, OpenAI’s newest cybersecurity model for vulnerability research and binary reverse engineering, with early access through Daybreak Red.",
-      "publishedAt": "2026-12-21T00:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
       "id": "7f8567ec77fa4abf249f3bf4",
       "topic": "ai",
       "title": "deepseek-ai/eagle3_qwen3_8b_ttt7",
@@ -910,19 +1351,6 @@
       "provider": "hf-deepseek-ai"
     },
     {
-      "id": "833534b672b8daa32acea1a5",
-      "topic": "ai",
-      "title": "AlphaGenome 2: Deciphering how cells read DNA to better understand disease",
-      "url": "https://deepmind.google/blog/alphagenome-2-deciphering-how-cells-read-dna-to-better-understand-disease/",
-      "domain": "deepmind.google",
-      "snippet": "Predicting how DNA sequences and their variations impact specific human cell types and disease.",
-      "publishedAt": "2026-11-11T15:00:15.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
       "id": "85d0a198e9daa68c6c4fb5cf",
       "topic": "ai",
       "title": "mistralai/NemoChonk-Flash-422B-A24B-Preview",
@@ -934,71 +1362,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
-    },
-    {
-      "id": "87588e29dd0215bb95082882",
-      "topic": "ai",
-      "title": "Global post-election report",
-      "url": "https://openai.com/index/global-post-election-report",
-      "domain": "openai.com",
-      "snippet": "OpenAI reviews how ChatGPT helped voters find reliable information in 2026. The report covers efforts to curb AI misuse and protect election systems.",
-      "publishedAt": "2026-12-17T17:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
-      "id": "88243b2551bd3a7bd598ae39",
-      "topic": "ai",
-      "title": "How we built Intelligent UI in ChatGPT",
-      "url": "https://openai.com/index/how-we-built-intelligent-ui",
-      "domain": "openai.com",
-      "snippet": "Learn how OpenAI built Intelligent UI in ChatGPT using a new response format, server-side compiler, client runtime, and platform-native renderers.",
-      "publishedAt": "2026-12-18T08:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
-      "id": "8827aad4505e69ef98eb5a35",
-      "topic": "ai",
-      "title": "Gemini Robotics 2.5 accelerates real-world general dexterity",
-      "url": "https://deepmind.google/blog/gemini-robotics-2-5-accelerates-real-world-physical-intelligence/",
-      "domain": "deepmind.google",
-      "snippet": "Our most capable vision-language-action model enhances robot dexterity, reliability, and safety",
-      "publishedAt": "2026-11-09T19:51:47.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
-      "id": "8865f1872d6a4d13141ec0cb",
-      "topic": "ai",
-      "title": "Accurate scientific data curation and citation verification with Google Antigravity",
-      "url": "https://deepmind.google/blog/scientific-data-curation-citation-verification-with-google-antigravity/",
-      "domain": "deepmind.google",
-      "snippet": "New Scientific Literature customizations to turn papers into datasets and verified manuscripts.",
-      "publishedAt": "2026-12-01T16:58:29.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
-      "id": "88f5bfc0a828ea1a25fbd3da",
-      "topic": "ai",
-      "title": "Staying in the loop: Measuring human oversight of agent-mediated AI research",
-      "url": "https://openai.com/index/human-oversight-of-ai-research",
-      "domain": "openai.com",
-      "snippet": "OpenAI measures human oversight in AI research, tracking the decisions Codex makes when designing experiments and how often researchers can identify them.",
-      "publishedAt": "2026-12-18T11:30:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
     },
     {
       "id": "896f53c4cb05121870482a1d",
@@ -1079,58 +1442,6 @@
       "provider": "hf-openai"
     },
     {
-      "id": "94e02f66248cc0f73574862d",
-      "topic": "software",
-      "title": "v15.5.31",
-      "url": "https://github.com/vercel/next.js/releases/tag/v15.5.31",
-      "domain": "github.com",
-      "snippet": "This release contains security fixes for the following advisories:\n\n## High\n\n- [Platform credential disclosure via Server Action redirect chains in Next.js App Router](https://github.com/vercel/next.js/security/advisories/GHSA-4f2j-f7g9-g3gf)\n- [Unsafe distDir exposes private build artifacts and Server Action encryption keys](https://github.com/vercel/next.js/security/advisories/GHSA-rq6j-fh97-5944)\n- [Unauthenticated denial of service in Next.js automatic HEAD handling of streaming Route Handlers](https://github.com/vercel/next.js/security/advisories/GHSA-88fg-wmqf-r2vf)\n- [Denial of service in Next.js Image Optimization via crafted TIFF image](https://github.com/vercel/next.js/security/advisories/GHSA-8887-pcm3-cj28)\n- [Denial of service in self-hosted Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7v27-pfr2-q832)\n\n## Moderate\n\n- [Cross-site scripting via cross-origin link prefetch in Next.js App Router](https://github.com/vercel/next.js/security/advisories/GHSA-v7pf-f7p7-pj9g)\n- [Authorization bypass in Next.js middleware (proxy) via duplicate query parameters](https://github.com/vercel/next.js/security/advisories/GHSA-v3w4-h9c5-whmh)\n- [Turbopack font fetching trusts compromised certificate authorities](https://github.com/vercel/next.js/security/advisories/GHSA-ccxq-p9j9-rxm5)",
-      "publishedAt": "2026-12-15T21:23:41.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
-      "id": "95da0fde7d56c751139e0cc7",
-      "topic": "ai",
-      "title": "Introducing Gemini 4 Neon",
-      "url": "https://deepmind.google/blog/introducing-gemini-4-neon/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Introducing Gemini 4 Neon",
-      "publishedAt": "2026-11-18T21:35:43.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
-      "id": "974ad9b2839a5e5f6e747d1b",
-      "topic": "ai",
-      "title": "OpenAI and NORAD bring more holiday magic to “NORAD Tracks Santa”",
-      "url": "https://openai.com/index/norad-tracks-santa-2026",
-      "domain": "openai.com",
-      "snippet": "Explore three holiday activities from OpenAI and NORAD in the Holiday Workshop. Dress up an elf, design your own toy, or put your own spin on a classic holiday story.",
-      "publishedAt": "2026-12-14T20:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
-      "id": "9935b53850acd7226995d226",
-      "topic": "ai",
-      "title": "Introducing OpenAI Voyager",
-      "url": "https://openai.com/index/voyager",
-      "domain": "openai.com",
-      "snippet": "OpenAI Voyager is a new program giving companies and researchers access to the next major leaps in AI capabilities to solve longstanding problems and achieve previously impossible results.",
-      "publishedAt": "2026-12-21T14:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
       "id": "a01d82997254f35bd591216d",
       "topic": "ai",
       "title": "meta-llama/Prompt-Guard-86M",
@@ -1155,19 +1466,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
-    },
-    {
-      "id": "a4036b8b2304a0be38d9dc68",
-      "topic": "software",
-      "title": "v16.5.2",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.5.2",
-      "domain": "github.com",
-      "snippet": "This release contains security fixes for the following advisories:\n\n## High\n\n- [Platform credential disclosure via Server Action redirect chains in Next.js App Router](https://github.com/vercel/next.js/security/advisories/GHSA-4f2j-f7g9-g3gf)\n- [Unsafe distDir exposes private build artifacts and Server Action encryption keys](https://github.com/vercel/next.js/security/advisories/GHSA-rq6j-fh97-5944)\n- [Unauthenticated denial of service in Next.js automatic HEAD handling of streaming Route Handlers](https://github.com/vercel/next.js/security/advisories/GHSA-88fg-wmqf-r2vf)\n- [Denial of service in Next.js Image Optimization via crafted TIFF image](https://github.com/vercel/next.js/security/advisories/GHSA-8887-pcm3-cj28)\n- [Denial of service in self-hosted Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7v27-pfr2-q832)\n\n## Moderate\n\n- [Cross-site scripting via cross-origin link prefetch in Next.js App Router](https://github.com/vercel/next.js/security/advisories/GHSA-v7pf-f7p7-pj9g)\n- [Authorization bypass in Next.js middleware (proxy) via duplicate query parameters](https://github.com/vercel/next.js/security/advisories/GHSA-v3w4-h9c5-whmh)\n- [Turbopack font fetching trusts compromised certificate authorities](https://github.com/vercel/next.js/security/advisories/GHSA-ccxq-p9j9-rxm5)",
-      "publishedAt": "2026-12-15T21:23:41.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
     },
     {
       "id": "a6daae6bd9228b3598b2310e",
@@ -1207,19 +1505,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
-    },
-    {
-      "id": "a9e79e8ade0e86345d99eb78",
-      "topic": "ai",
-      "title": "PerfectTed is making AI everyone’s advantage",
-      "url": "https://openai.com/business/customer-stories/perfectted",
-      "domain": "openai.com",
-      "snippet": "Discover how PerfectTed uses ChatGPT, Codex and the OpenAI API to unlock creativity, automate workflows and empower its team to scale a global matcha brand.",
-      "publishedAt": "2026-12-17T00:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
     },
     {
       "id": "aaee83c2ed56a1cffaac99a7",
@@ -1287,19 +1572,6 @@
       "provider": "hf-google"
     },
     {
-      "id": "b4f60b2c05d1c82e91a80da6",
-      "topic": "software",
-      "title": "v16.4.2",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.2",
-      "domain": "github.com",
-      "snippet": "## What's Changed\r\n* [lts-active] turbo-tasks snapshot consistency fixes (#99644, #99732, #99649) by @lukesandberg in https://github.com/vercel/next.js/pull/100002\r\n* [lts-active] Turbopack: backport Pages Router dev module graph chaining (#98823, #99910, #100091) by @sokra in https://github.com/vercel/next.js/pull/100008\r\n* [lts-active] fix(next-code-frame): snap visible window to char boundaries by @lukesandberg in https://github.com/vercel/next.js/pull/100212\r\n* [lts-active] [turbopack] Fix two GC paths that leave half-torn-down dependency edges by @lukesandberg in https://github.com/vercel/next.js/pull/100209\r\n* [lts-active] Turbopack: Ignore realpath errors during module resolution, matching node's behavior by @lukesandberg in https://github.com/vercel/next.js/pull/100217\r\n* [lts-active] Backport docs fixes since v16.4.0 by @icyJoseph in https://github.com/vercel/next.js/pull/100246\r\n* [lts-active] Fix Turbopack lazy dynamic-import chunk-list collisions by @lukesandberg in https://github.com/vercel/next.js/pull/100211\r\n* [lts-active] Backport additional documentation fixes since v16.4.0 by @aurorascharff in https://github.com/vercel/next.js/pull/100262\r\n\r\n\r\n**Full Changelog**: https://github.com/vercel/next.js/compare/v16.4.1...v16.4.2",
-      "publishedAt": "2026-10-15T20:44:37.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
-    },
-    {
       "id": "b96a45c2e08370dfb4cd3316",
       "topic": "ai",
       "title": "deepseek-ai/DeepSeek-V4-Pro-0813",
@@ -1311,19 +1583,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
-    },
-    {
-      "id": "b9e09e746230010f2793a560",
-      "topic": "ai",
-      "title": "How Deutsche Telekom turns conversation into connection",
-      "url": "https://openai.com/business/customer-stories/deutsche-telekom-iaw",
-      "domain": "openai.com",
-      "snippet": "Discover how Deutsche Telekom uses OpenAI models and Codex to build real-time AI translation into phone calls, breaking language barriers and accelerating innovation.",
-      "publishedAt": "2026-12-16T00:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
     },
     {
       "id": "bb917e2858abf79a4e3fe915",
@@ -1352,19 +1611,6 @@
       "provider": "hf-google"
     },
     {
-      "id": "bc6025967d0f52e622b20798",
-      "topic": "ai",
-      "title": "Nano Banana 3 brings precise creative control to your images",
-      "url": "https://deepmind.google/blog/nano-banana-3-brings-precise-creative-control-to-your-images/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Nano Banana 3 brings precise creative control to your images",
-      "publishedAt": "2026-12-08T14:20:38.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
       "id": "be40439c76fcc0e0f6cbe1f6",
       "topic": "ai",
       "title": "Safeguards",
@@ -1375,32 +1621,6 @@
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
-    },
-    {
-      "id": "be7dd943d58146611d41c5ec",
-      "topic": "ai",
-      "title": "How teams across MIXI build software with Codex",
-      "url": "https://openai.com/business/customer-stories/mixi-codex",
-      "domain": "openai.com",
-      "snippet": "MIXI uses Codex to test mobile games and build tools across teams. One employee who had never coded connected a robot to a sensor for a trial in about a week.",
-      "publishedAt": "2026-12-14T00:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
-      "id": "c7a410ad3b8628097c727867",
-      "topic": "ai",
-      "title": "Introducing Gemini 4 Hydrogen",
-      "url": "https://deepmind.google/blog/introducing-gemini-4-hydrogen/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Introducing Gemini 4 Hydrogen",
-      "publishedAt": "2026-11-12T18:00:50.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
     },
     {
       "id": "c802ea18564f8c9395b34887",
@@ -1442,32 +1662,6 @@
       "provider": "hf-deepseek-ai"
     },
     {
-      "id": "cac57b5217ba2caa29c847df",
-      "topic": "ai",
-      "title": "Genie 4 is now available",
-      "url": "https://deepmind.google/blog/genie-4-is-now-available/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Genie 4 is now available",
-      "publishedAt": "2026-11-18T18:13:42.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
-      "id": "cafa28babd98a68fd2cb6f83",
-      "topic": "ai",
-      "title": "Qodo reviews code 1.5x as fast with 50% fewer tokens",
-      "url": "https://openai.com/business/customer-stories/qodo",
-      "domain": "openai.com",
-      "snippet": "GPT-5.6 speeds up reviews and cuts token use compared with GPT-5.5, while GPT-6 raises the share of bug findings users act on by 20%.",
-      "publishedAt": "2026-12-18T00:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
       "id": "cb56155b61078c3166224bcf",
       "topic": "ai",
       "title": "deepseek-ai/DeepSeek-V4-Pro-DSpark",
@@ -1479,19 +1673,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
-    },
-    {
-      "id": "d0f9bf46fa9dba7cc8efaedf",
-      "topic": "ai",
-      "title": "Opening the datasets behind our AI weather models",
-      "url": "https://deepmind.google/blog/opening-the-datasets-behind-our-ai-weather-models/",
-      "domain": "deepmind.google",
-      "snippet": "Foundational precipitation and geostationary satellite datasets to observe the planet clearly.",
-      "publishedAt": "2026-11-10T11:13:04.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
     },
     {
       "id": "d48483a7d8d627577244ddf7",
@@ -1509,7 +1690,7 @@
     {
       "id": "d6aa18c5f02ff355fee80d7c",
       "topic": "ai",
-      "title": "Our Responsible Scaling Officer, Sam McCandlish, explains why Anthropic will block pretraining research on our next Opus model and slow how quickly Claude improves at LLM research ",
+      "title": "Our Responsible Scaling Officer, Sam McCandlish, explains why Anthropic will block pretraining research on our next Opus model and slow how quickly Claude improves at LLM research",
       "url": "https://www.anthropic.com/news/expanding-safeguards-ai-research",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
@@ -1517,19 +1698,6 @@
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
-    },
-    {
-      "id": "d83a856607b58afde171dc27",
-      "topic": "ai",
-      "title": "Market beyond your means",
-      "url": "https://openai.com/index/market-beyond-your-means",
-      "domain": "openai.com",
-      "snippet": "Use ChatGPT for Marketing to turn customer research into campaign briefs, on-brand emails, ads, and videos with the new Marketing plugin.",
-      "publishedAt": "2026-12-18T00:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
     },
     {
       "id": "d93c44a9821dc70eacf92e55",
@@ -1545,19 +1713,6 @@
       "provider": "hf-google"
     },
     {
-      "id": "da38bc697163569b34347a26",
-      "topic": "ai",
-      "title": "Agentic cheminformatics with Google Antigravity",
-      "url": "https://deepmind.google/blog/agentic-cheminformatics-with-google-antigravity/",
-      "domain": "deepmind.google",
-      "snippet": "Learn how Google Antigravity and our Cheminformatics Skills accelerate drug discovery workflows, search compounds, and propose novel rigidified macrocycles.",
-      "publishedAt": "2026-11-03T17:01:49.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
       "id": "daa05ce902c1b304dadc0aba",
       "topic": "ai",
       "title": "mistralai/Mistral-Multimodal-Embed-1B",
@@ -1569,19 +1724,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
-    },
-    {
-      "id": "db0dc8bb8f48915592025c28",
-      "topic": "ai",
-      "title": "Meet Skydive",
-      "url": "https://openai.com/index/meet-skydive",
-      "domain": "openai.com",
-      "snippet": "Skydive lets ChatGPT see and operate your Mac in real time. Give it typed or voice instructions and guide it while it works.",
-      "publishedAt": "2026-12-14T18:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
     },
     {
       "id": "db97f9727111dc76662c81ee",
@@ -1610,19 +1752,6 @@
       "provider": "hf-google"
     },
     {
-      "id": "dc8607cd040230b3eae8da4c",
-      "topic": "ai",
-      "title": "Introducing Gemini Helium",
-      "url": "https://deepmind.google/blog/introducing-gemini-helium/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Introducing Gemini Helium",
-      "publishedAt": "2026-12-08T14:20:38.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
       "id": "ddede063a233dba1173def52",
       "topic": "ai",
       "title": "meta-llama/Llama-Prompt-Guard-2-22M",
@@ -1634,19 +1763,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
-    },
-    {
-      "id": "e11543d2135a8a017cb541c4",
-      "topic": "software",
-      "title": "v16.4.5",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.5",
-      "domain": "github.com",
-      "snippet": "This release contains security fixes for the following advisories:\r\n\r\n## Moderate\r\n\r\n- [Cross-tenant sensitive information disclosure in Next.js 'use cache' when called through unstable_cache](https://github.com/vercel/next.js/security/advisories/GHSA-mfr8-8qww-v76h)\r\n- [Cache leak across root param values in nested 'use cache' functions (follow-up)](https://github.com/vercel/next.js/security/advisories/GHSA-vc7v-qv4w-wrv8)\r\n- [Cache poisoning of shared fallback shells in Cache Components via request-supplied placeholder route params](https://github.com/vercel/next.js/security/advisories/GHSA-vvgp-ww4w-46vf)\r\n- [Cross-user cache disclosure and poisoning in Next.js use cache with binary arguments](https://github.com/vercel/next.js/security/advisories/GHSA-rhh4-g77r-r9qj)\r\n- [Cross-client response injection and disclosure in self-hosted Next.js applications forwarding fetched responses](https://github.com/vercel/next.js/security/advisories/GHSA-pc58-hwjq-p385)\r\n- [SVG rejection bypass in Next.js image optimization](https://github.com/vercel/next.js/security/advisories/GHSA-7qx7-33qx-rqx2)\r\n- [HttpOnly cookie exposure through internal response header on Next.js Edge runtime routes](https://github.com/vercel/next.js/security/advisories/GHSA-f3mh-rxg3-f5g2)",
-      "publishedAt": "2026-11-03T18:38:39.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
     },
     {
       "id": "e1dfb292d55fb73a30e536d1",
@@ -1662,19 +1778,6 @@
       "provider": "hf-Qwen"
     },
     {
-      "id": "e86aae62215a24bc76a7862c",
-      "topic": "ai",
-      "title": "Dynamic Weird Machine Programming",
-      "url": "https://openai.com/index/dynamic-weird-machine-programming",
-      "domain": "openai.com",
-      "snippet": "OpenAI used GPT-6 Cyber and dynamic weird machine programming to assess an NGINX HTTP/2 vulnerability. Some flaws may be more reliably exploitable than previously thought.",
-      "publishedAt": "2026-12-15T18:00:00.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "openai"
-    },
-    {
       "id": "e99c1ded8705dab80b0e6b20",
       "topic": "ai",
       "title": "openai/gpt-oss-safeguard-120b",
@@ -1688,19 +1791,6 @@
       "provider": "hf-openai"
     },
     {
-      "id": "eae2e5f8a61966bbe6cb3756",
-      "topic": "ai",
-      "title": "How Gemini 4 is helping scientists accelerate their research",
-      "url": "https://deepmind.google/blog/how-gemini-4-is-helping-scientists-accelerate-their-research/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: How Gemini 4 is helping scientists accelerate their research",
-      "publishedAt": "2026-12-15T17:53:30.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
       "id": "eb79656c925ccbff0eee1147",
       "topic": "ai",
       "title": "Qwen/Qwen3.8-Flash-Next",
@@ -1712,19 +1802,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
-    },
-    {
-      "id": "ec20092f3711ddfada3f3af4",
-      "topic": "ai",
-      "title": "Advancing frontier cyber defense with Gemini Titanium",
-      "url": "https://deepmind.google/blog/advancing-frontier-cyber-defense-with-gemini-titanium/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Advancing frontier cyber defense with Gemini Titanium",
-      "publishedAt": "2026-12-16T16:00:35.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
     },
     {
       "id": "ecfe77bc504013b98a20f146",
@@ -1753,19 +1830,6 @@
       "provider": "hf-google"
     },
     {
-      "id": "f09d7876c1e95fcaa2b60c32",
-      "topic": "ai",
-      "title": "Gemini Omni 1.2 Flash: Fast and cost-effective with longer clips",
-      "url": "https://deepmind.google/blog/gemini-omni-12-flash-fast-and-cost-effective-with-longer-clips/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Gemini Omni 1.2 Flash: Fast and cost-effective with longer clips",
-      "publishedAt": "2026-11-05T17:05:16.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
       "id": "f141654f555ba9973a978942",
       "topic": "ai",
       "title": "openai/whisper-large-v3-turbo",
@@ -1792,32 +1856,6 @@
       "provider": "hf-Qwen"
     },
     {
-      "id": "f2fa605e58ec3ccf4577111f",
-      "topic": "ai",
-      "title": "Pushing the frontier of natural conversations with Gemini Live 1 and Gemini Live Duplex 1",
-      "url": "https://deepmind.google/blog/introducing-gemini-live-duplex-1-and-gemini-live-1/",
-      "domain": "deepmind.google",
-      "snippet": "Feed headline only; article text not fetched: Pushing the frontier of natural conversations with Gemini Live 1 and Gemini Live Duplex 1",
-      "publishedAt": "2026-12-16T20:03:38.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
-      "id": "f321c904268bcef29356d2d1",
-      "topic": "ai",
-      "title": "Introducing AlphaProof Code: a breakthrough in verifying complex software at depth",
-      "url": "https://deepmind.google/blog/introducing-alphaproof-code/",
-      "domain": "deepmind.google",
-      "snippet": "AlphaProof Code agents wrote three  million lines of proofs in Lean to verify Signal’s core encryption.",
-      "publishedAt": "2026-11-10T12:02:28.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "deepmind"
-    },
-    {
       "id": "f3f88bc9e0ec5c5203b28ab9",
       "topic": "ai",
       "title": "meta-llama/Llama-Prompt-Guard-2-86M",
@@ -1842,19 +1880,6 @@
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
-    },
-    {
-      "id": "fb176bf94b4aaa8b7938f86f",
-      "topic": "software",
-      "title": "v16.4.0",
-      "url": "https://github.com/vercel/next.js/releases/tag/v16.4.0",
-      "domain": "github.com",
-      "snippet": "Check out the [16.4 announcement post](https://nextjs.org/blog/next-16-4) to get an overview of the changes.\r\n\r\n### Core Changes\r\n\r\n- Show compiler plugin warning in more situations: #75682\r\n- fix(scripts): correct typo in rm.mjs error message: #87015\r\n- docs: improve clarity and punctuation in README: #86096\r\n- Fix debug build paths Pages Router support entries: #93529\r\n- bundle-analyzer: record historical snapshots on each analyze run: #93520\r\n- fix: detect proxy.ts correctly with compound pageExtensions: #93246\r\n- feat(turbopack): support `false` values for `resolveAlias` config: #93331\r\n\r\n### Misc Changes\r\n\r\n- docs: correction to dynamicParams migration: #96624\r\n- docs: proxy event argument: #96435\r\n- docs: remove experimental note from runtime prefetching: #96615\r\n- Preserve per-segment prefetching after dynamic navigation: #96583\r\n- Rename static generation stream option to waitForAllReady: #96564\r\n- Remove obsolete static generation plumbing: #96563\r\n- [turbopack] Drop dead writes to `exports`: #96381\r\n- [turbopack] Ignore writes to `exports` after a `module.exports = {}` writes: #96380\r\n- [turbopack] Add test for sideEffects with optimizePackageImports: #96549\r\n- [turbopack] Strip leading BOM before parsing CSS: #96678\r\n- Upgrade React from `cbb046ab-20260731` to `7dfc7ccd-20260803`: #96550\r\n- docs: use relative doc links in instant-navigation error pages: #96672\r\n- Turbopack: terminate failed plugin worker threads: #96592\r\n- Fix HTML-limited bot matching in prerender bypass rules: #96584\r\n- [ci] Fix create_release_branch for new repo permissions: #96641\r\n- test: skip action module instance deploy test: #96629\r\n- docs: quote the dynamicParams build error in a blockquote: #96633\r\n- [react-sync] Open pull requests as the bot that authors the commits: #96682\r\n- [Be",
-      "publishedAt": "2026-10-07T10:03:29.000Z",
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "dateKind": "publication",
-      "authority": "primary",
-      "provider": "nextjs"
     },
     {
       "id": "41662e5aecd5b067d63cb06e",
@@ -5831,23 +5856,6 @@
   ],
   "models": [
     {
-      "name": "Qwen3.8-27B-FP8",
-      "developer": "Alibaba Qwen",
-      "family": "Qwen3",
-      "version": "3.8-27B-FP8",
-      "announcedAt": null,
-      "availableAt": null,
-      "modalities": [],
-      "capabilities": [],
-      "limitations": [],
-      "access": [],
-      "sourceUrls": [
-        "https://huggingface.co/Qwen/Qwen3.8-27B-FP8"
-      ],
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "status": "primary-mention"
-    },
-    {
       "name": "Gemini 4",
       "developer": "Google DeepMind",
       "family": "Gemini",
@@ -5868,8 +5876,42 @@
         "https://deepmind.google/blog/developing-gemini-4-argon-responsibly-and-safely/",
         "https://deepmind.google/blog/introducing-gemini-4-argon/"
       ],
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "status": "release-announcement"
+    },
+    {
+      "name": "GPT-6.3",
+      "developer": "OpenAI",
+      "family": "GPT",
+      "version": "6.3",
+      "announcedAt": null,
+      "availableAt": null,
+      "modalities": [],
+      "capabilities": [],
+      "limitations": [],
+      "access": [],
+      "sourceUrls": [
+        "https://openai.com/business/customer-stories/hebbia-gpt-6-3-astra"
+      ],
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "status": "primary-mention"
+    },
+    {
+      "name": "Qwen3.8-27B-FP8",
+      "developer": "Alibaba Qwen",
+      "family": "Qwen3",
+      "version": "3.8-27B-FP8",
+      "announcedAt": null,
+      "availableAt": null,
+      "modalities": [],
+      "capabilities": [],
+      "limitations": [],
+      "access": [],
+      "sourceUrls": [
+        "https://huggingface.co/Qwen/Qwen3.8-27B-FP8"
+      ],
+      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "status": "primary-mention"
     },
     {
       "name": "DeepSeek-V4.1-Flash-1214",
@@ -7766,131 +7808,137 @@
   ],
   "feeds": {
     "openai": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "lastSuccessAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "lastSuccessAt": "2026-12-22T09:30:10.625Z",
       "count": 25
     },
     "anthropic": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "lastSuccessAt": "2026-12-21T22:12:33.812Z",
-      "count": 7
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "lastSuccessAt": "2026-12-22T09:30:10.625Z",
+      "count": 6
     },
     "deepmind": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "lastSuccessAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "lastSuccessAt": "2026-12-22T09:30:10.625Z",
       "count": 25,
-      "etag": "\"JLJluA\""
+      "etag": "\"n-myWg\""
     },
     "mistral": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "xai": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "HTTP_403"
     },
     "hf-google": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": "2026-12-21T22:12:33.812Z",
       "count": 12,
+      "error": "HTTP_429",
       "etag": "W/\"353c-EjCM1eSZ8g+8lWBbFwEZC85L23k\""
     },
     "hf-openai": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": "2026-12-21T22:12:33.812Z",
       "count": 12,
+      "error": "HTTP_429",
       "etag": "W/\"4bb3-vEX+sRjHn7HKEBdTo0aADcD0+Fk\""
     },
     "hf-deepseek-ai": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": "2026-12-21T22:12:33.812Z",
       "count": 12,
+      "error": "HTTP_429",
       "etag": "W/\"9374-2Eg+aPeKn5QsLEpIqFgGHhbBYVw\""
     },
     "hf-meta-llama": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": "2026-12-21T22:12:33.812Z",
       "count": 12,
+      "error": "HTTP_429",
       "etag": "W/\"77b6-+b+2UkjRKFIfcBV8Wy0cNUTHqZo\""
     },
     "hf-Qwen": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": "2026-12-21T22:12:33.812Z",
       "count": 12,
+      "error": "HTTP_429",
       "etag": "W/\"d60d-c7XhaE2mOxkrzVnenJx/IlEzrrA\""
     },
     "hf-mistralai": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": "2026-12-21T22:12:33.812Z",
       "count": 12,
+      "error": "HTTP_429",
       "etag": "W/\"7470-u2BEC/PPgAAshRO1cHyAdktXFxI\""
     },
     "react": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "kazakhstan": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "nextjs": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
-      "lastSuccessAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
+      "lastSuccessAt": "2026-12-22T09:30:10.625Z",
       "count": 3,
       "etag": "W/\"506b69355faecbadb4636860992cb69bc1d1da82a3867a4038535b770e2aafa8\""
     },
     "science": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": null,
       "count": 0,
-      "error": "FETCH_OR_PARSE_FAILED"
+      "error": "HTTP_429"
     },
     "world": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "space": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "business": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "products": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "international": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "apis": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "technology": {
-      "checkedAt": "2026-12-21T22:12:33.812Z",
+      "checkedAt": "2026-12-22T09:30:10.625Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
@@ -7898,96 +7946,6 @@
   },
   "errors": [
     {
-      "feed": "apis",
-      "at": "2026-12-20T08:43:01.260Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "technology",
-      "at": "2026-12-20T08:43:01.260Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "mistral",
-      "at": "2026-12-20T18:47:55.451Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "xai",
-      "at": "2026-12-20T18:47:55.451Z",
-      "reason": "HTTP_403"
-    },
-    {
-      "feed": "react",
-      "at": "2026-12-20T18:47:55.451Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "kazakhstan",
-      "at": "2026-12-20T18:47:55.451Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "world",
-      "at": "2026-12-20T18:47:55.451Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "space",
-      "at": "2026-12-20T18:47:55.451Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "science",
-      "at": "2026-12-20T18:47:55.451Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "business",
-      "at": "2026-12-20T18:47:55.451Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "international",
-      "at": "2026-12-20T18:47:55.451Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "products",
-      "at": "2026-12-20T18:47:55.451Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "apis",
-      "at": "2026-12-20T18:47:55.451Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "technology",
-      "at": "2026-12-20T18:47:55.451Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "xai",
-      "at": "2026-12-20T23:49:17.710Z",
-      "reason": "HTTP_403"
-    },
-    {
-      "feed": "mistral",
-      "at": "2026-12-20T23:49:17.710Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "react",
-      "at": "2026-12-20T23:49:17.710Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "kazakhstan",
-      "at": "2026-12-20T23:49:17.710Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
       "feed": "science",
       "at": "2026-12-20T23:49:17.710Z",
       "reason": "FETCH_OR_PARSE_FAILED"
@@ -8146,6 +8104,96 @@
       "feed": "technology",
       "at": "2026-12-21T22:12:33.812Z",
       "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "xai",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "HTTP_403"
+    },
+    {
+      "feed": "hf-openai",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "HTTP_429"
+    },
+    {
+      "feed": "hf-google",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "HTTP_429"
+    },
+    {
+      "feed": "hf-meta-llama",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "HTTP_429"
+    },
+    {
+      "feed": "mistral",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "hf-deepseek-ai",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "HTTP_429"
+    },
+    {
+      "feed": "hf-Qwen",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "HTTP_429"
+    },
+    {
+      "feed": "hf-mistralai",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "HTTP_429"
+    },
+    {
+      "feed": "react",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "kazakhstan",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "world",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "space",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "business",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "international",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "products",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "apis",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "technology",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "science",
+      "at": "2026-12-22T09:30:10.625Z",
+      "reason": "HTTP_429"
     }
   ]
 }
