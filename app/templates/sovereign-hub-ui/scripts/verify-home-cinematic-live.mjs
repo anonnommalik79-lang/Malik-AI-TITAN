@@ -193,17 +193,17 @@ try {
         console.log("panned keyboard geometry", JSON.stringify(keyboardHome))
         assert.ok(keyboardHome.art.width > 0 && keyboardHome.art.height > 0, "the lunar artwork must remain visible")
         assert.match(keyboardHome.art.background, /malik-mobile-home-lunar-reference\.jpg/)
-        // The owner's keyboard design: nothing moves or resizes - the header,
-        // poster and cards stay exactly where they were with the keyboard
-        // closed, the keyboard covers the lower part, only the composer rises.
-        const same = (open, closed, what) => {
-          assert.ok(Math.abs(open.top - visible.top - closed.y) < 1.5, `${what} must not move with the keyboard open`)
-          assert.ok(Math.abs(open.height - closed.height) < 1.5 && Math.abs(open.width - closed.width) < 1.5, `${what} must not resize with the keyboard open`)
-        }
-        same(keyboardHome.header, bounds.header, "the header")
-        same(keyboardHome.poster, bounds.poster, "the poster")
-        same(keyboardHome.cards, bounds.cards, "the cards")
-        assert.ok(Math.abs(keyboardHome.art.width - keyboardHome.poster.width) <= 1, "the artwork fills the poster width")
+        // The reported iPhone defect: the full-height poster used to remain
+        // behind the raised composer, which obscured its text, art and cards.
+        // Reflow the available content; never place the composer over it.
+        assert.ok(Math.abs(keyboardHome.header.top - visible.top - bounds.header.y) < 1.5, "the header stays pinned to the visible top")
+        assert.ok(Math.abs(keyboardHome.header.height - bounds.header.height) < 1.5, "the header does not resize")
+        assert.ok(keyboardHome.hero.top >= keyboardHome.header.bottom - 1.5, "the hero stays below the header")
+        assert.ok(keyboardHome.hero.bottom <= keyboardHome.composer.top + 1.5, "hero must not overlap the composer")
+        assert.ok(keyboardHome.poster.top >= keyboardHome.hero.top - 1.5 &&
+          keyboardHome.poster.bottom <= keyboardHome.composer.top + 1.5, "art must fit above the composer")
+        assert.ok(keyboardHome.cards.bottom <= keyboardHome.composer.top + 1.5, "cards must fit above the composer")
+        assert.ok(keyboardHome.poster.height < bounds.poster.height - 20, "the poster adapts to the visible height")
         assert.ok(keyboardHome.composer.bottom <= visible.top + visible.height - 6, "the composer must stay above the keyboard")
         assert.ok(visible.top + visible.height - keyboardHome.composer.bottom <= 24, "no empty gap between composer and keyboard")
         assert.equal(await editor.evaluate(field => field === document.activeElement), true)
@@ -240,9 +240,9 @@ try {
         })
         const openPoster = await page.evaluate(() => document.querySelector(".thome-mobile-poster").getBoundingClientRect().toJSON())
         const openCards = await page.evaluate(() => document.querySelector(".thome-mobile-cards").getBoundingClientRect().toJSON())
-        assert.ok(Math.abs(openPoster.y - bounds.poster.y) < 1.5 && Math.abs(openPoster.height - bounds.poster.height) < 1.5, "the poster does not move or resize")
-        assert.ok(Math.abs(openPoster.width - bounds.poster.width) < 1.5, "the poster keeps its full width")
-        assert.ok(Math.abs(openCards.y - bounds.cards.y) < 1.5 && Math.abs(openCards.height - bounds.cards.height) < 1.5, "the cards do not move")
+        const openComposer = await composer.boundingBox()
+        assert.ok(openPoster.height > 0 && openPoster.height < bounds.poster.height - 20, "poster contracts with the visible viewport")
+        assert.ok(openPoster.bottom <= openComposer.y + 1.5 && openCards.bottom <= openComposer.y + 1.5, "no poster or card overlap")
         await editor.blur()
         await page.setViewportSize({ width, height })
         await page.locator('html[data-malik-keyboard="closed"]').waitFor({ state: "attached" })
@@ -290,13 +290,16 @@ try {
             const cards = [...document.querySelectorAll(".thome-mobile-card")].map(el => el.getBoundingClientRect())
             const bottom = window.visualViewport?.height ?? window.innerHeight
             const near = (a, b) => Math.abs(a - b) < 1.5
-            // The design stays exactly as it was with the keyboard closed;
-            // the painted cards keep their hidden markup labels.
-            return composer && poster && header && cards.length === 3 &&
+            // All open/close cycles must reflow content, keep the controls
+            // usable, and leave the actual textarea above the OS keyboard.
+            const field = document.querySelector(".thome-welcome > .thome-composer textarea")?.getBoundingClientRect()
+            return composer && poster && header && field && cards.length === 3 &&
               near(header.top, closed.header.y) && near(header.height, closed.header.height) &&
-              near(poster.top, closed.poster.y) && near(poster.height, closed.poster.height) && near(poster.width, closed.poster.width) &&
-              cards.every(c => c.width >= 44 && c.height >= 44) &&
+              poster.top >= header.bottom - 1.5 && poster.bottom <= composer.top + 1.5 &&
+              poster.height > 0 && poster.height < closed.poster.height - 20 &&
+              cards.every(c => c.width >= 44 && c.height >= 44 && c.bottom <= composer.top + 1.5) &&
               [...document.querySelectorAll(".thome-mobile-card-detail")].every(detail => getComputedStyle(detail).display === "none") &&
+              field.top >= composer.top - 1 && field.bottom <= composer.bottom &&
               composer.height > 0 && composer.bottom <= bottom && bottom - composer.bottom <= 24
           }, { closed: bounds }, { timeout: 5000 }).catch(async error => {
             console.error(`cycle ${cycle} keyboard geometry`, JSON.stringify(await page.evaluate(measureKeyboard)))
