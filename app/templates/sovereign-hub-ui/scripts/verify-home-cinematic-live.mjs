@@ -181,11 +181,12 @@ try {
             const box = sel => document.querySelector(sel).getBoundingClientRect()
             return {
               poster: box(".thome-mobile-poster").bottom,
+              hero: box(".thome-mobile-hero").bottom,
               dock: box(".thome-welcome > .thome-composer").top,
               bottom: box(".thome-welcome > .thome-composer").bottom,
             }
           }, frame)
-          assert.ok(geometry.poster <= geometry.dock + 1 && geometry.bottom <= frame.top + frame.height)
+          assert.ok(geometry.hero <= geometry.dock + 1 && geometry.poster <= geometry.dock + 1 && geometry.bottom <= frame.top + frame.height)
         }
         await page.locator('html[data-malik-keyboard="open"]').waitFor({ state: "attached" })
         assert.equal(await page.evaluate(() => window.innerHeight), height)
@@ -205,8 +206,10 @@ try {
         assert.ok(keyboardHome.art.width > 0 && keyboardHome.art.height > 0, "the lunar artwork must remain visible")
         assert.match(keyboardHome.art.background, /malik-mobile-home-lunar-reference\.jpg/)
         assert.ok(Math.abs(keyboardHome.header.top - visible.top - bounds.header.y) < 1.5)
-        assert.ok(keyboardHome.poster.top >= keyboardHome.header.bottom - 1)
+        assert.ok(keyboardHome.hero.top >= keyboardHome.header.bottom - 1 && keyboardHome.hero.bottom <= keyboardHome.composer.top + 1)
+        assert.ok(Math.abs(keyboardHome.poster.width - bounds.poster.width) < 1.5 && Math.abs(keyboardHome.poster.height - bounds.poster.height) < 1.5, "opening the keyboard must never shrink the original artwork")
         assert.ok(keyboardHome.poster.bottom <= keyboardHome.composer.top + 1, "poster must not sit behind input")
+        assert.ok(keyboardHome.hero.overflow.includes("auto"), "the clipped artwork can be scrolled inside its own viewport")
         assert.ok(keyboardHome.cards.bottom <= keyboardHome.composer.top, "shortcuts must stay reachable")
         assert.ok(Math.abs(keyboardHome.poster.width / keyboardHome.poster.height - 707 / 1042) < .005)
         assert.ok(Math.abs(keyboardHome.art.width - keyboardHome.poster.width) <= 1, "the artwork fills the poster width")
@@ -217,6 +220,21 @@ try {
         if (output) await page.screenshot({
           path: path.join(output, "Malik-AI-440-keyboard.png"),
           clip: { x: 0, y: visible.top, width, height: visible.height },
+        })
+        // The entire unscaled poster remains available: scroll only its pane,
+        // then return to the original bottom-aligned shortcut targets.
+        await hero.evaluate(el => { el.scrollTop = -el.scrollHeight })
+        await page.waitForFunction(() => {
+          const pane = document.querySelector(".thome-mobile-hero")
+          const art = document.querySelector(".thome-mobile-poster")
+          return Math.abs(pane.getBoundingClientRect().top - art.getBoundingClientRect().top) <= 1.5
+        })
+        assert.equal(await editor.evaluate(field => field === document.activeElement), true)
+        await hero.evaluate(el => { el.scrollTop = 0 })
+        await page.waitForFunction(() => {
+          const pane = document.querySelector(".thome-mobile-hero")
+          const cards = document.querySelector(".thome-mobile-cards")
+          return cards.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom
         })
         await editor.blur()
         await page.evaluate(() => {
@@ -247,7 +265,9 @@ try {
         const openPoster = await page.evaluate(() => document.querySelector(".thome-mobile-poster").getBoundingClientRect().toJSON())
         const openCards = await page.evaluate(() => document.querySelector(".thome-mobile-cards").getBoundingClientRect().toJSON())
         const dock = await composer.boundingBox()
-        assert.ok(openPoster.y >= bounds.header.bottom - 1 && openPoster.bottom <= dock.y + 1)
+        const openHero = await hero.boundingBox()
+        assert.ok(openHero.y >= bounds.header.bottom - 1 && openHero.y + openHero.height <= dock.y + 1 && openPoster.bottom <= dock.y + 1)
+        assert.ok(Math.abs(openPoster.width - bounds.poster.width) < 1.5 && Math.abs(openPoster.height - bounds.poster.height) < 1.5)
         assert.ok(Math.abs(openPoster.width / openPoster.height - 707 / 1042) < .005)
         assert.ok(openCards.bottom <= dock.y && openCards.height >= 44)
         await editor.blur()
@@ -299,7 +319,9 @@ try {
             const near = (a, b) => Math.abs(a - b) < 1.5
             return composer && poster && header && cards.length === 3 &&
               near(header.top, closed.header.y) && near(header.height, closed.header.height) &&
-              poster.top >= header.bottom - 1 && poster.bottom <= composer.top + 1 &&
+              document.querySelector(".thome-mobile-hero").getBoundingClientRect().top >= header.bottom - 1 &&
+              document.querySelector(".thome-mobile-hero").getBoundingClientRect().bottom <= composer.top + 1 &&
+              poster.bottom <= composer.top + 1 && near(poster.width, closed.poster.width) && near(poster.height, closed.poster.height) &&
               Math.abs(poster.width / poster.height - 707 / 1042) < .005 &&
               cards.every(c => c.width >= 44 && c.height >= 44 && c.bottom <= composer.top &&
                 document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)?.closest(".thome-mobile-card")) &&

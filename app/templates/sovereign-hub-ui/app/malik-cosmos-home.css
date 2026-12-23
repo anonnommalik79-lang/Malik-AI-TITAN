@@ -497,3 +497,46 @@ html:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thom
     display: none !important;
   }
 }
+
+/* Typing reduces the visible height, not the artwork's original width.
+   Keep the painted shortcuts in the reference and let the poster viewport
+   scroll vertically from its lower edge. The native dock/keyboard geometry
+   remains entirely owned by the existing mobile viewport observer. */
+@media (max-width: 767px) {
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-hero {
+    display: flex;
+    flex-direction: column-reverse;
+    align-items: center;
+    justify-content: flex-start;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    scrollbar-width: none;
+  }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-poster {
+    flex: 0 0 auto;
+    width: min(calc(100% - 24px), 448px);
+    height: auto;
+    aspect-ratio: 707 / 1042;
+  }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-poster::before {
+    inset: 0;
+    background-position: center 31.5789%;
+    background-size: 100% 147.4088%;
+  }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-cards {
+    inset: auto 4.5% 1.7% 4.8%;
+    grid-template-columns: 29.7fr 27.9fr 27.9fr;
+    gap: 3%;
+    height: 17.5%;
+  }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card {
+    padding: 0;
+    border: 0;
+    border-radius: clamp(8px, 3vw, 16px);
+    background: transparent;
+  }
+  html[data-malik-keyboard="open"]:has(#malik-root .thome-mobile-hero) body:has(#malik-root) #malik-root .thome-mobile-card > span {
+    visibility: hidden;
+  }
+}
