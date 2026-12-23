@@ -1,6 +1,6 @@
 import { access, writeFile } from "node:fs/promises"
 import { dirname, isAbsolute, join } from "node:path"
-import type { MotionLocale, MotionNarration } from "./motion-brief"
+import type { MotionLocale, MotionNarration, MotionNarrator } from "./motion-brief"
 import { runMotion, type MotionRuntime } from "./motion-runtime"
 
 const azureVoices: Record<MotionLocale, { female: string; male: string }> = {
@@ -102,10 +102,18 @@ async function installedVoice(options: MotionNarration) {
   }
 }
 
-export async function configuredMotionVoiceLocales(): Promise<MotionLocale[]> {
+// Registration-only preflight for an explicitly requested voice. Do not probe
+// any paid/remote service; the actual synthesis step still handles outages.
+export async function requireConfiguredMotionVoice(options: MotionNarration) {
+  if (!azureConfig() && !(await installedVoice(options))) {
+    throw new MotionVoiceUnavailable("Запрошенная озвучка " + options.locale + " сейчас недоступна. Выберите другой голос или создайте видео без озвучки.")
+  }
+}
+
+export async function configuredMotionVoiceLocales(voice: MotionNarrator = "auto"): Promise<MotionLocale[]> {
   const locales = Object.keys(azureVoices) as MotionLocale[]
   if (azureConfig()) return locales
-  const local = await Promise.all(locales.map(locale => installedVoice({ locale, voice: "auto", pace: 1, captions: "none" })))
+  const local = await Promise.all(locales.map(locale => installedVoice({ locale, voice, pace: 1, captions: "none" })))
   return locales.filter((_, index) => local[index])
 }
 

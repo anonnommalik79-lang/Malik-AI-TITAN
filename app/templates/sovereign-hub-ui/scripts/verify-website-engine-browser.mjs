@@ -18,7 +18,7 @@ const write = async (key, value, etag) => {
   values.set(key, { value: structuredClone(value), etag: String(++revision) }); return { stored: true, conflict: false }
 }
 const owner = { authenticated: true, userId: "browser-fixture", plan: "owner" }
-let delayedModelJob = ""
+let delayedModelJob = "", recoveredBuildJob = "", recoveredBuilds = 0
 const sources = theme => {
   const control = theme === "Automotive" ? '<label>Finish<select id="finish"><option value="0">Silver</option><option value="3000">Carbon</option></select></label><output id="price">100000 USD</output>' : theme === "Hotel" ? '<form id="booking"><label>Arrival<input required id="arrival" type="date"></label><button>Book demo</button><output id="confirmation"></output></form>' : '<button id="explore">Explore</button><output id="selection"></output>'
   const js = theme === "Automotive" ? 'document.querySelector("#finish").addEventListener("change",e=>document.querySelector("#price").textContent=(100000+Number(e.target.value))+" USD")' : theme === "Hotel" ? 'document.querySelector("#booking").addEventListener("submit",e=>{e.preventDefault();document.querySelector("#confirmation").textContent="Demo booking only — no reservation sent"})' : 'document.querySelector("#explore").onclick=()=>document.querySelector("#selection").textContent="Mission selected"'
@@ -43,8 +43,13 @@ const load = workTestLoader({
     return JSON.stringify(file)
   } },
   "./media": { discoverAssets: async () => ({ assets: [], missing: [] }) },
-  "./executor": { executeProject: async () => null },
+  "./executor": { executeProject: async job => {
+    if (job.id !== recoveredBuildJob) return null
+    recoveredBuilds++
+    return { id: "recovered-build-fixture", status: "completed", sourceHash: sourceHash(job.files), isolation: "microvm", dependencies: { passed: true, details: [] }, build: { passed: true, details: [] }, browser: { passed: true, details: [] } }
+  } },
 })
+const { sourceHash } = load("lib/website/engine/workspace.ts")
 const { websiteStore } = load("lib/website/engine/store.ts")
 const { websiteChatTurn } = load("lib/website/engine/chat.ts")
 const { websiteProjectsRequest } = load("lib/website/engine/http.ts")
@@ -134,6 +139,18 @@ try {
     }
     await page.reload(); await page.locator(".wcs iframe").waitFor(); await frame.getByRole("heading", { name: theme, exact: true }).waitFor()
     console.log(`PASS ${theme} ${width}px: real card/API/checkpoint/iframe/interaction/multi-page navigation/ZIP/reload; model/auth/storage fixtures, no sandbox build.`)
+    if (theme === "Automotive") {
+      recoveredBuildJob = id
+      await page.getByRole("button", { name: "Продолжить с checkpoint", exact: true }).click()
+      await page.getByText("Malik AI · Проверки пройдены", { exact: true }).waitFor()
+      const done = await websiteStore.read(owner.userId, id)
+      assert.equal(done.state, "completed")
+      assert.equal(recoveredBuilds, 1)
+      assert.equal(sourceHash(done.files), sourceHash(stored.files))
+      await frame.getByRole("heading", { name: theme, exact: true }).waitFor()
+      assert.deepEqual(errors, [])
+      console.log("PASS 390px: Resume after executor recovery reaches completed with the same sources; executor receipt is a fixture.")
+    }
     await page.close()
   }
   for (const reduced of [false, true]) {

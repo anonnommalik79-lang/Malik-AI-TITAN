@@ -113,7 +113,7 @@ export class WebsiteStore {
     await this.mutate<Pick<WebsiteJob, "files" | "assets" | "design">>(`${PREFIX}/${job.owner}/${job.id}/versions/${id}.json`, current => current || { files: projectFiles(job.files), assets: job.assets, design: job.design })
     return { id, at: new Date().toISOString(), summary: summary.slice(0, 240) }
   }
-  async control(actor: string, id: string, action: "cancel" | "pause" | "resume" | "edit" | "restore", prompt = "", revisionId = "") {
+  async control(actor: string, id: string, action: "cancel" | "pause" | "resume" | "edit" | "restore", prompt = "", revisionId = "", verifiedPlan?: AIPlan) {
     const owner = ownerKey(actor)
     const base = await this.readOwner(owner, id)
     if (!base) throw new Error("PROJECT_NOT_FOUND")
@@ -136,10 +136,20 @@ export class WebsiteStore {
     }
     const result = await this.update(owner, id, job => {
       if (snapshot && job.revision !== base.revision) throw new Error("PROJECT_CHANGED")
+      // Renew the worker's short grant in the same checkpoint as the explicit
+      // owner action, never from a plan or expiry supplied in the request body.
+      if (verifiedPlan && (action === "resume" || action === "edit" || action === "restore")) {
+        job.plan = verifiedPlan
+        job.authorizationExpiresAt = Date.now() + 15 * 60_000
+      }
       if (action === "cancel") { job.state = "cancelled"; job.lease = undefined; event(job, "Задача отменена; исходные файлы сохранены.") }
       if (action === "pause" && !terminal(job.state)) { job.state = "paused"; job.lease = undefined; event(job, "Пауза на последнем подтверждённом этапе.") }
       if (action === "resume") {
         if (!["paused", "failed"].includes(job.state)) throw new Error("PROJECT_NOT_PAUSED")
+        // A preview without an executor is usable, not a completed build.
+        // Re-evaluating preview_ready would just pause forever after an outage.
+        // Retry only the verification stage, preserving the source and cursor.
+        if (job.checkpoint === "preview_ready" && job.checks.build.status === "not_run") job.checkpoint = "building"
         job.state = "resuming"; job.failures = 0; job.retryAt = undefined; job.lease = undefined; event(job, "Возобновляю с сохранённого checkpoint.")
       }
       if (snapshot) {

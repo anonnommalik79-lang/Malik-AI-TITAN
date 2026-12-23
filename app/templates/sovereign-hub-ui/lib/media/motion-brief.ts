@@ -18,9 +18,12 @@ export type MotionBrief = {
 }
 
 const narrationWords = /(?<!\p{L})(?:озвуч\p{L}*|закадров\p{L}*\s+голос\p{L}*|диктор\p{L}*|voice[ -]?over|narrat(?:ion|or|e|ed|ing)|spoken narration|дыбыста\p{L}*|дауыста\p{L}*)(?!\p{L})/iu
-const noNarration = /(?:без\s+(?:диктор\p{L}*|озвуч\p{L}*|закадрового\s+голоса)|(?:no|without)\s+(?:voice[ -]?over|narration|narrator|speech)|дикторсыз|дауыссыз)/iu
+// Direct requests for a voice need not contain the technical word "narration".
+// Use phrases rather than a bare "voice"/"голос" (a voice assistant or vote is not a narrator).
+const explicitVoice = /(?<!\p{L})(?:только\s+голос|с\s+голосом|(?:женск|мужск)\p{L}*\s+голос\p{L}*|голос\p{L}*\s+за\s+кадром|voice\s+only|(?:female|male|british|russian|kazakh|english)\s+voice|(?:әйел|ер\s+адамның)\s+дауысы)(?!\p{L})/iu
+const noNarration = /(?:без\s+(?:диктор\p{L}*|озвуч\p{L}*|(?:(?:закадрового|мужского|женского)\s+)?голоса)|не\s+озвучивай(?:те)?(?!\p{L})|(?:диктор|озвучка|голос)\s+не\s+(?:нуж(?:ен|на)|требуется)(?!\p{L})|(?:no|without)\s+(?:(?:a\s+)?(?:(?:female|male)\s+)?voice(?:[ -]?over)?(?!\p{L})|narration|narrator|speech)|дикторсыз|дауыссыз)/iu
 const noSound = /(?:без\s+звук\p{L}*|\b(?:silent video|no sound|no audio|without (?:any )?(?:sound|audio))\b|дыбыссыз)/iu
-const noText = /(?:без\s+(?:(?:любых|всех)\s+)?(?:текста|надписей)|\b(?:no|without) (?:any )?(?:on[ -]screen )?(?:text|titles|lettering)\b|мәтінсіз|жазусыз)/iu
+const noText = /(?:без\s+(?:(?:любых|всех)\s+)?(?:текста|надписей|титров)|\b(?:no|without) (?:any )?(?:on[ -]screen )?(?:text|titles|lettering)\b|мәтінсіз|жазусыз)/iu
 const noCaptions = /(?:без\s+субтитр\p{L}*|\b(?:no|without) (?:captions|subtitles)\b|субтитрсіз)/iu
 const noMusic = /(?:без\s+(?:(?:фоновой|любой)\s+)?музык\p{L}*|только\s+(?:голос|диктор)|\b(?:no|without) (?:background )?music\b|\bvoice only\b|музыкасыз)/iu
 const requestsScore = /(?:музык\p{L}*|саундтрек|\b(?:music|soundtrack|score)\b|әуен|музыка)/iu
@@ -34,7 +37,7 @@ export function motionAspect(prompt: string): MotionAspect {
 }
 
 function narrationLocale(prompt: string): MotionLocale {
-  if (/\b(?:en-gb|british english|british (?:voice|narrator|accent))\b|британск\p{L}*\s+акцент/iu.test(prompt)) return "en-GB"
+  if (/\b(?:en-gb|british english|british (?:(?:female|male) )?(?:voice|narrator|accent))\b|британск\p{L}*\s+акцент/iu.test(prompt)) return "en-GB"
   if (/\b(?:kk-kz|kazakh(?:-language)?)\b|по[- ]казахски|на\s+казахском|казахск(?:ая|ую|ой)\s+(?:озвуч|речь)|қазақша|қазақ\s+тілінде/iu.test(prompt)) return "kk-KZ"
   if (/\b(?:ru-ru|russian(?:-language)?)\b|по[- ]русски|на\s+русском|русск(?:ая|ую|ой)\s+(?:озвуч|речь)|орысша|орыс\s+тілінде/iu.test(prompt)) return "ru-RU"
   if (/\b(?:en-us|english(?:-language)?)\b|по[- ]английски|на\s+английском|ағылшынша|ағылшын\s+тілінде/iu.test(prompt)) return "en-US"
@@ -49,8 +52,10 @@ export function motionBrief(prompt: string, aspect?: MotionAspect): MotionBrief 
   if (/(?:фотореал\p{L}*|реалистич\p{L}*|photorealis\p{L}*|photo-real\p{L}*|realistic CGI|шынайы\s+(?:көрініс|бейне))/iu.test(prompt)
     && !/(?:без\s+фотореализма|without\s+photorealism)/iu.test(prompt)) brief.realism = true
   const revision = lastVoiceRevision(prompt)
-  if (quiet || revision === "off" || !revision && (noNarration.test(prompt) || !narrationWords.test(prompt))) return brief
-  const voice = /(?:женск\p{L}*\s+(?:голос|диктор)|диктор[- ]женщин\p{L}*|\bfemale\b|әйел\s+дауысы)/iu.test(prompt) ? "female"
+  if (quiet || revision === "off" || !revision && (noNarration.test(prompt) || !(narrationWords.test(prompt) || explicitVoice.test(prompt)))) return brief
+  // A subject's gender ("female astronaut") is not the narrator's gender.
+  const englishVoice = /\b(female|male)\s+(?:voice(?:[ -]?over)?|narrator|narration)\b/iu.exec(prompt)?.[1]?.toLowerCase()
+  const voice = englishVoice === "female" || englishVoice === "male" ? englishVoice : /(?:женск\p{L}*\s+(?:голос|диктор)|диктор[- ]женщин\p{L}*|\bfemale\b|әйел\s+дауысы)/iu.test(prompt) ? "female"
     : /(?:мужск\p{L}*\s+(?:голос|диктор)|диктор[- ]мужчин\p{L}*|\bmale\b|ер\s+адамның\s+дауысы)/iu.test(prompt) ? "male" : "auto"
   const pace = /(?:эпич\p{L}*|документальн\p{L}*|спокойн\p{L}*|\b(?:calm|documentary|epic)\b|баяу)/iu.test(prompt) ? 0.94
     : /(?:энергич\p{L}*|динамич\p{L}*|\b(?:energetic|shorts|news)\b|жылдам)/iu.test(prompt) ? 1.09 : 1

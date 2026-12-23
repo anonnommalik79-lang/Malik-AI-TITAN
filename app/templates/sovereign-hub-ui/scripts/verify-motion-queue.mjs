@@ -336,3 +336,65 @@ test("a voice-only correction preserves the Motion job and resolves installed vo
   assert.equal((await post("Без озвучки")).status, 202)
   assert.equal(queued[3].narration, undefined)
 })
+
+test("a required unconfigured narrator cannot spend a storyboard call; silent stories still plan", async t => {
+  // Force only local configuration checks; never contact speech or model providers.
+  const keys = ["MALIK_MOTION_AZURE_TIER", "MALIK_MOTION_PIPER_DIR", "MALIK_MOTION_KOKORO_KK_DIR"]
+  const saved = keys.map(key => process.env[key])
+  keys.forEach(key => delete process.env[key])
+  t.after(() => keys.forEach((key, i) => {
+    if (saved[i] === undefined) delete process.env[key]
+    else process.env[key] = saved[i]
+  }))
+  let plans = 0
+  const controller = new AbortController()
+  const { renderMotion } = workTestLoader({
+    "./motion-runtime": { motionRuntime: async () => ({}), motionMemoryIsLow: () => false },
+    "./motion-storyboard": { planMotion: async (_prompt, _duration, _id, _plan, _signal, _repair, brief) => {
+      plans++
+      if (!brief.narration) controller.abort()
+      return { scenes: [{ kind: "orbit", caption: "Луна", narration: "Луна движется по орбите." }] }
+    } },
+    "@/lib/server/render-bandwidth": { renderResponseBudgetBytes: () => 900_000 },
+  })("lib/media/motion-pipeline.ts")
+  const render = prompt => renderMotion({ ...input, prompt }, owner("offline"), controller.signal, () => {}, true)
+  await assert.rejects(render("Видео про Луну с озвучкой на русском"), /недоступна/u)
+  assert.equal(plans, 0, "do not spend a plan on an impossible mandatory voice")
+  await assert.rejects(render("Видео про Луну без озвучки"), { name: "AbortError" })
+  assert.equal(plans, 1, "text-only or explicitly unvoiced requests bypass voice readiness")
+})
+
+test("a registered locale without its requested voice cannot queue a Motion job", async () => {
+  const queued = []
+  const cancelled = new AbortController()
+  let stopDuringProbe = false
+  const route = workTestLoader({
+    "@/lib/media/request": { resolveMediaUser: async () => ({ authenticated: true, userId: "owner", plan: "free" }) },
+    "@/lib/media/motion-runtime": { motionRuntime: async () => ({}), readMotionBody: req => req.json() },
+    "@/lib/media/motion-pipeline": { motionQualityIssue: () => null },
+    "@/lib/media/motion-queue": { submitMotionJob: job => { queued.push(job); return { job } }, publicMotionJob: job => job },
+    "@/lib/media/motion-voice": { configuredMotionVoiceLocales: async (voice = "auto") => {
+      if (stopDuringProbe) cancelled.abort()
+      return voice === "female" ? [] : ["ru-RU"]
+    } },
+    "@/lib/media/asset-store": { isValidMediaAssetId: () => true },
+  })("app/api/procedural-video/route.ts")
+  const { withVoiceRevision } = workTestLoader()("lib/media/motion-brief.ts")
+  const prompt = "Сделай видео с русской озвучкой, женским голосом"
+  const post = prompt => route.POST(new Request("http://localhost/api/procedural-video", {
+    method: "POST", signal: cancelled.signal, body: JSON.stringify({ prompt, duration: 6, requestId: randomUUID(), delivery: "chat-job" }),
+  }))
+  const refused = await post(prompt)
+  assert.equal(refused.status, 422, "registered locale alone does not imply exact voice is available")
+  assert.match((await refused.json()).error, /голос/u)
+  assert.equal(queued.length, 0)
+  assert.equal((await post(prompt.replace("женским", "мужским"))).status, 202)
+  assert.equal(queued[0].narration.voice, "male")
+  // This is the owner's explicit instruction to use any available speech.
+  assert.equal((await post(withVoiceRevision(prompt, "Используй любую доступную озвучку"))).status, 202)
+  assert.equal(queued[1].narration.voice, "auto")
+  assert.equal(queued[1].narration.locale, "ru-RU")
+  stopDuringProbe = true
+  assert.equal((await post(prompt.replace("женским", "мужским"))).status, 499)
+  assert.equal(queued.length, 2, "an abort during speech preflight must not admit a job")
+})

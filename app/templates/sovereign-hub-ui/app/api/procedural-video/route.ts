@@ -106,9 +106,14 @@ export async function POST(req: Request) {
       if (!locales.length) return json("В Malik Motion сейчас нет доступных голосов. Чтобы сохранить сюжет и сделать ролик без голоса, напишите «Без озвучки».", 503)
       const locale = revision === "available" ? selectMotionLocale(speech.locale, locales) : speech.locale
       if (!locale || !locales.includes(locale)) return json("Озвучка " + speech.locale + " недоступна. Доступно: " + locales.join(", ") + ". Можно выбрать язык или написать «Используй любую доступную озвучку».", 422)
-      narration = { ...speech, locale, voice: revision === "available" ? "auto" : speech.voice }
+      const voice = revision === "available" ? "auto" : speech.voice
+      if (voice !== "auto" && !(await configuredMotionVoiceLocales(voice)).includes(locale)) {
+        return json("Запрошенный голос " + locale + " недоступен. Выберите другой голос или напишите «Используй любую доступную озвучку».", 422)
+      }
+      narration = { ...speech, locale, voice }
     }
   }
+  if (req.signal.aborted) return json("Запрос остановлен.", 499)
   const input = { prompt, duration, scenes, quality, aspect, narration }
   if (body?.delivery === "chat-job") {
     if (!isValidMediaAssetId(body.requestId)) return json("Некорректный идентификатор запроса.", 400)

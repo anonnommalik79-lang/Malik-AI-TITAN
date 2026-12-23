@@ -1,5 +1,7 @@
 "use client"
 
+import { COPY_FAILED } from "@/lib/ui/chat-clipboard"
+import { useChatCopy } from "@/hooks/use-chat-copy"
 import { useEffect, useState } from "react"
 import { Check, Copy, Download, Pencil, Square, Volume2 } from "lucide-react"
 import { buildContextualFollowUps, type FollowUpSendOptions } from "@/lib/ai/chat-followups"
@@ -139,22 +141,15 @@ export function ReadAloudButton({ id, text }: { id: string; text: string }) {
 /* ------------------------------------------------------- your own message */
 
 export function UserMessageActions({ id, text, onEdit }: { id: string; text: string; onEdit?: (id: string, text: string) => void }) {
-  const [copied, setCopied] = useState(false)
+  const { copy, result } = useChatCopy()
   if (!text.trim()) return null
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1400)
-    } catch {
-      /* The text can still be selected by hand. */
-    }
-  }
+  const copied = result?.key === id && result.ok
   return (
     <div className="malik-user-actions" role="group" aria-label="Действия с сообщением">
-      <button type="button" onClick={copy} title={copied ? "Скопировано" : "Копировать"} aria-label={copied ? "Скопировано" : "Копировать сообщение"}>
+      <button type="button" onClick={() => void copy(id, text)} title={copied ? "Скопировано" : "Копировать"} aria-label={copied ? "Скопировано" : "Копировать сообщение"}>
         {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
       </button>
+      <span role="status" className={result?.ok === false ? "text-xs" : "sr-only"}>{result?.key === id ? copied ? "Скопировано" : COPY_FAILED : ""}</span>
       {onEdit ? (
         <button type="button" onClick={() => onEdit(id, text)} title="Изменить и создать новую ветку" aria-label="Изменить сообщение и создать ветку">
           <Pencil className="h-3.5 w-3.5" />

@@ -144,8 +144,17 @@ function xmlToText(xml: string) {
     .trim()
 }
 
+// OOXML parts may use different Unicode encodings within the same archive.
+// Decode each part once, before parsing XML. A malformed part is skipped by
+// the existing per-entry guard, without discarding its readable siblings.
+function decodeOfficeXml(bytes: Buffer): string {
+  const charset = bytes[0] === 0xff && bytes[1] === 0xfe ? "utf-16le"
+    : bytes[0] === 0xfe && bytes[1] === 0xff ? "utf-16be" : "utf-8"
+  return new TextDecoder(charset, { fatal: true }).decode(bytes)
+}
+
 function unzipSelected(buffer: Buffer) {
-  const entries = new Map<string, Buffer>()
+  const entries = new Map<string, string>()
   if (buffer.length < 22) return entries
 
   let eocd = -1
@@ -191,7 +200,7 @@ function unzipSelected(buffer: Buffer) {
         const raw = buffer.subarray(dataStart, dataEnd)
         try {
           const value = method === 0 ? Buffer.from(raw) : method === 8 ? inflateRawSync(raw) : null
-          if (value && value.length <= MAX_ARCHIVE_ENTRY_BYTES) entries.set(name, value)
+          if (value && value.length <= MAX_ARCHIVE_ENTRY_BYTES) entries.set(name, decodeOfficeXml(value))
         } catch {
           // A corrupt archive entry must not break the whole chat request.
         }
@@ -216,14 +225,14 @@ function officeText(attachment: MalikMultimodalAttachment) {
     const presentation = entries.get("ppt/presentation.xml")
     const relationships = entries.get("ppt/_rels/presentation.xml.rels")
     const order = presentation && relationships
-      ? chatPptxSlideOrder(presentation.toString("utf8"), relationships.toString("utf8"))
+      ? chatPptxSlideOrder(presentation, relationships)
       : null
     if (order) {
       const parts: string[] = []
       let used = 0
       for (const [index, name] of order.entries()) {
         const value = name ? entries.get(name) : null
-        const body = value ? xmlToText(value.toString("utf8")) : ""
+        const body = value ? xmlToText(value) : ""
         const section = `[Slide ${index + 1}]\n${body || (value ? "[No extractable slide text]" : "[Slide content unavailable]")}`
         const omission = "[Remaining slide text omitted due to size]"
         const room = MAX_FILE_READ_CHARS - used - omission.length - 4
@@ -248,8 +257,7 @@ function officeText(attachment: MalikMultimodalAttachment) {
     .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
 
   return selected
-    .map(([name, value]) => {
-      const xml = value.toString("utf8")
+    .map(([name, xml]) => {
       const body = ext === "docx" ? readChatDocxXml(xml, MAX_FILE_READ_CHARS) : xmlToText(xml)
       if (!body) return ""
       const filename = name.split("/").pop() || name

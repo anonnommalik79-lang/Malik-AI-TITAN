@@ -174,6 +174,65 @@ test("a blocked sandbox is not a fabricated completed build", async () => {
   const job = await drive(await create())
   assert.notEqual(job.state, "completed"); assert.match(job.events.at(-1).message, /sandbox/)
 })
+test("resuming a preview retries the missing build, not the model or source files", async () => {
+  const pending = await drive(await create())
+  assert.equal(pending.state, "paused")
+  assert.equal(pending.checkpoint, "preview_ready")
+  const original = sourceHash(pending.files)
+  const resumed = await store.control("owner-fixture", pending.id, "resume")
+  let builds = 0, modelCalls = 0
+  const done = await drive(resumed, {
+    ...deps,
+    model: async () => { modelCalls++; throw new Error("UNEXPECTED_REGENERATION") },
+    execute: async job => {
+      builds++
+      assert.equal(sourceHash(job.files), original)
+      return { id: "recovered-executor", status: "completed", sourceHash: original, isolation: "microvm", dependencies: { passed: true, details: [] }, build: { passed: true, details: [] }, browser: { passed: true, details: [] } }
+    },
+  })
+  assert.equal(done.state, "completed")
+  assert.equal(builds, 1)
+  assert.equal(modelCalls, 0)
+  assert.equal(sourceHash(done.files), original)
+})
+test("resuming with the executor still offline tries once and keeps the preview", async () => {
+  const pending = await drive(await create())
+  let builds = 0
+  const resumed = await store.control("owner-fixture", pending.id, "resume")
+  const again = await drive(resumed, { ...deps, execute: async () => { builds++; return null } })
+  assert.equal(builds, 1)
+  assert.equal(again.state, "paused")
+  assert.equal(again.checks.build.status, "not_run")
+  assert.equal(sourceHash(again.files), sourceHash(pending.files))
+  assert.ok(!(await store.candidates()).some(item => item.id === again.id))
+})
+test("an authenticated resume refreshes the worker's expired access and current plan", async () => {
+  let job = await drive(await create())
+  job = await store.update(job.owner, job.id, current => {
+    current.authorizationExpiresAt = 1
+    current.plan = "free"
+  })
+  const now = Date.now()
+  const response = await websiteProjectsRequest(new Request(`https://app.test/api/website/projects/${job.id}`, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "resume" }),
+  }), job.id)
+  assert.equal(response.status, 200)
+  const saved = await store.readOwner(job.owner, job.id)
+  assert.equal(saved.plan, currentActor.plan)
+  assert.ok(saved.authorizationExpiresAt > now)
+})
+test("a chat edit queues the existing project with the owner's current, possibly lower plan", async () => {
+  const pending = await drive(await create())
+  await store.update(pending.owner, pending.id, current => { current.authorizationExpiresAt = 1 })
+  const owner = { ...currentActor, plan: "free" }
+  const marker = '```malik-project\n' + JSON.stringify({ id: pending.id }) + '\n```'
+  const answer = await websiteChatTurn({ prompt: "Измени цвет меню", owner, modelId: "auto", messages: [{ role: "assistant", content: marker }] })
+  assert.equal(lastWebsiteJob([{ role: "assistant", content: answer }]), pending.id)
+  const saved = await store.read(owner.userId, pending.id)
+  assert.equal(saved.plan, "free")
+  assert.ok(saved.authorizationExpiresAt > Date.now())
+  assert.equal(saved.checkpoint, "planning")
+})
 test("matching executor receipts permit completion (executor fixture, not a live sandbox)", async () => {
   const done = await drive(await create(), { ...deps, execute: async job => ({ id: "fixture", status: "completed", sourceHash: sourceHash(job.files), isolation: "microvm", dependencies: { passed: true, details: ["fixture"] }, build: { passed: true, details: ["fixture"] }, browser: { passed: true, details: ["fixture"] } }) })
   assert.equal(done.state, "completed")

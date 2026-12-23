@@ -1,5 +1,7 @@
 "use client"
 
+import { COPY_FAILED } from "@/lib/ui/chat-clipboard"
+import { useChatCopy } from "@/hooks/use-chat-copy"
 import { codeFenceStart, codeFenceEnd } from "@/lib/ai/code-fences"
 import { createContext, Fragment, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react"
 import { Archive, Check, Copy, Download, ExternalLink, Eye, FileText, Folder, RefreshCw } from "lucide-react"
@@ -1025,7 +1027,8 @@ function HeatmapTable({ headers, rows, heatmap, label, renderCell }: { headers: 
 }
 
 function CodeBlock({ language, filename, code, previewFiles, autoPreview = false, collapsed = false }: { language: string; filename: string; code: string; previewFiles: ProjectZipFile[]; autoPreview?: boolean; collapsed?: boolean }) {
-  const [copied, setCopied] = useState(false)
+  const { copy, result } = useChatCopy()
+  const copied = result?.ok === true
   const [codeShown, setCodeShown] = useState(!collapsed)
   const [previewOpen, setPreviewOpen] = useState(false)
   const [previewKey, setPreviewKey] = useState(0)
@@ -1065,16 +1068,6 @@ function CodeBlock({ language, filename, code, previewFiles, autoPreview = false
   // A Malik Site Forge page can be published by link straight from the answer.
   const publishable = !shared && isForgeSiteHtml(code)
   const site = useSitePublish(publishable ? code : "")
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(code)
-      setCopied(true)
-      window.setTimeout(() => setCopied(false), 1400)
-    } catch {
-      setCopied(false)
-    }
-  }
 
   const openPreviewInNewTab = () => {
     if (!previewSrcDoc) return
@@ -1118,12 +1111,13 @@ function CodeBlock({ language, filename, code, previewFiles, autoPreview = false
               <Download aria-hidden="true" />
               Скачать
             </button>
-            <button type="button" onClick={() => void copy()} aria-label="Копировать код">
+            <button type="button" onClick={() => void copy("code", code)} aria-label={copied ? "Скопировано" : "Копировать код"}>
               {copied ? <Check aria-hidden="true" /> : <Copy aria-hidden="true" />}
               {copied ? "Скопировано" : "Копировать"}
             </button>
           </div>
         </div>
+        <span role="status" className={result?.ok === false ? "block px-3 py-1 text-xs" : "sr-only"}>{result ? copied ? "Скопировано" : COPY_FAILED : ""}</span>
         {publishable ? <SitePublishStrip state={site.state} onUnpublish={(id) => void site.unpublish(id)} onClose={site.reset} /> : null}
         {!codeShown ? null : tree && !treeAsText
           ? <div className="malik-md-tree" role="tree" aria-label="Структура проекта"><FileTree nodes={tree} level={1} /></div>

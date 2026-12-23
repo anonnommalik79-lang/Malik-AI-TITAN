@@ -55,3 +55,4 @@ execFileSync(process.execPath, ["scripts/verify-chat-pdf.mjs"], {stdio:"inherit"
 execFileSync(process.execPath, ["scripts/verify-chat-xlsx-extraction.mjs"], { stdio: "inherit" })
 execFileSync(process.execPath, ["scripts/verify-chat-docx.mjs"], {stdio:"inherit"})
 execFileSync(process.execPath, ["scripts/verify-chat-pptx.mjs"], {stdio:"inherit"})
+execFileSync(process.execPath, ["scripts/verify-chat-office-encoding.mjs"], { stdio: "inherit" })
