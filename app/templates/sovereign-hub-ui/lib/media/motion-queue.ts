@@ -11,6 +11,7 @@ type Job = {
   owner: MotionOwner
   input: MotionInput
   fingerprint: string
+  aliases?: Set<string>
   stage: MotionStage
   controller: AbortController
   createdAt: number
@@ -36,6 +37,14 @@ const terminal = (job: Job) => job.stage === "ready" || job.stage === "failed" |
 const WAIT_MS = 140_000
 const KEEP_MS = 15 * 60_000
 const CAPACITY = 3
+const MAX_ALIASES_PER_JOB = 8
+
+// A repeated submission can have a new request ID even though the input is
+// identical. Keep that ID tied to the same job (and account) for status reads
+// after a lost POST, without admitting another render or duplicating quota.
+function findByRequestId(id: string) {
+  return state.jobs.get(id) ?? [...state.jobs.values()].find(job => job.aliases?.has(id))
+}
 
 export function motionCooldown(owner: MotionOwner) {
   return owner.plan !== "owner" && (state.cooldowns.get(owner.userId) ?? 0) > Date.now()
@@ -113,11 +122,16 @@ export function submitMotionJob(input: MotionInput, owner: MotionOwner, id = ran
   for (const [key, job] of state.jobs) if (terminal(job) && now - job.createdAt > KEEP_MS) state.jobs.delete(key)
   for (const [key, until] of state.cooldowns) if (until <= now) state.cooldowns.delete(key)
   const fingerprint = createHash("sha256").update(JSON.stringify(input)).digest("hex")
-  const existing = state.jobs.get(id)
+  const existing = findByRequestId(id)
   if (existing) return existing.owner.userId === owner.userId && existing.fingerprint === fingerprint ? { job: existing } : { error: "CONFLICT" as const }
   const active = [...state.jobs.values()].filter(job => !terminal(job))
   const duplicate = active.find(job => job.owner.userId === owner.userId && job.fingerprint === fingerprint)
-  if (duplicate) return { job: duplicate }
+  if (duplicate) {
+    const aliases = duplicate.aliases ??= new Set()
+    if (aliases.size >= MAX_ALIASES_PER_JOB) return { error: "BUSY" as const }
+    aliases.add(id)
+    return { job: duplicate }
+  }
   if (motionCooldown(owner) || (owner.plan !== "owner" && active.some(job => job.owner.userId === owner.userId))) return { error: "QUOTA" as const }
   if (active.length >= CAPACITY || state.jobs.size >= 100) return { error: "BUSY" as const }
   const job: Job = { id, owner, input, fingerprint, stage: "queued", controller: new AbortController(), createdAt: now }
@@ -127,10 +141,10 @@ export function submitMotionJob(input: MotionInput, owner: MotionOwner, id = ran
 }
 
 export function findMotionJob(id: string, userId: string) {
-  const job = state.jobs.get(id)
+  const job = findByRequestId(id)
   if (job?.stage === "queued") expireWaitingJobs()
   if (job && terminal(job) && Date.now() - job.createdAt > KEEP_MS) {
-    state.jobs.delete(id)
+    state.jobs.delete(job.id)
     return
   }
   return job?.owner.userId === userId ? job : undefined
@@ -143,7 +157,7 @@ export function cancelMotionJob(job: Job) {
   }
 }
 
-export function publicMotionJob(job: Job) {
+export function publicMotionJob(job: Job, requestId = job.id) {
   // Count only active entries in insertion order. Do not expose other jobs.
   if (job.stage === "queued") expireWaitingJobs()
   const queuePosition = job.stage === "queued"
@@ -152,7 +166,7 @@ export function publicMotionJob(job: Job) {
   return {
     queuePosition: queuePosition || undefined,
     ok: job.stage !== "failed" && job.stage !== "cancelled",
-    jobId: job.id, stage: job.stage, mode: job.mode, previewUrl: job.previewUrl,
+    jobId: requestId === job.id || job.aliases?.has(requestId) ? requestId : job.id, stage: job.stage, mode: job.mode, previewUrl: job.previewUrl,
     videoUrl: job.videoUrl, bytes: job.bytes, format: job.format, error: job.error, provider: "Malik Motion",
     captionUrls: job.captionUrls, narration: job.narration, storage: "instance",
   }

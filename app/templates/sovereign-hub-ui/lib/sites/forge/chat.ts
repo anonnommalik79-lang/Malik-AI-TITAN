@@ -1,3 +1,4 @@
+import { MAX_WEBSITE_BRIEF_LENGTH, declinesWebsiteBuild, websiteIntent } from "../../website/engine/intent"
 import { pickBlueprint, type ForgeLocale } from "./blueprints"
 import { readForgeSite, type ForgeResult } from "./index"
 import { forgeLocale, type ForgePlan } from "./plan"
@@ -40,9 +41,13 @@ export function lastForgeSite(messages: unknown): { plan: ForgePlan; photos: Pho
 /** Whether this chat turn belongs to the forge: a new site, a change to the last one, or neither. */
 export function siteForgeTurn(prompt: string, input: { messages?: unknown; attachments?: unknown } = {}): ForgeTurn | null {
   const text = String(prompt || "").trim()
-  if (!text || text.length > 6000) return null
+  if (!text || text.length > MAX_WEBSITE_BRIEF_LENGTH) return null
   if (Array.isArray(input.attachments) && input.attachments.length) return null
-  if (/https?:\/\/|```/i.test(text) || STACK.test(text) || NOT_BUILD.test(text)) return null
+  if (/https?:\/\/|```/i.test(text) || STACK.test(text) || declinesWebsiteBuild(text)) return null
+  const review = NOT_BUILD.exec(text)
+  // A review/translation is not a build. Lift the old short-brief guard
+  // only when the text preceding the checklist actually requests a website.
+  if ((review || text.length > 6000) && websiteIntent(text.slice(0, review?.index)) !== "create") return null
   const asksForSite = SITE_NOUN.test(text) && CREATE.test(text) && !QUESTION.test(text)
   const previous = lastForgeSite(input.messages)
   if (previous) {

@@ -3,7 +3,7 @@ import "server-only"
 import { randomUUID } from "node:crypto"
 import { resolveRequestEntitlement } from "@/lib/server/request-entitlement"
 import { appendFounderMessage, MAX_FOUNDER_TEXT_CHARS, type FounderMessageSource, type FounderMessageStatus } from "@/lib/server/founder-message-log"
-import { chatCompletionError, MAX_CHAT_SSE_FRAME_CHARS, mergeChatStreamText, parseChatSseFrame } from "@/lib/ai/chat-stream-contract"
+import { chatCompletionError, ChatSseDecoder, mergeChatStreamText, parseChatSseFrame } from "@/lib/ai/chat-stream-contract"
 import { normalizeFounderInference, type FounderInferenceReceipt } from "@/lib/ai/founder-inference-receipt"
 
 type Endpoint = (request: Request) => Promise<Response>
@@ -111,8 +111,8 @@ export function withFounderRequestAudit(handler: Endpoint, source: FounderMessag
       return response
     }
 
-    const reader = response.body.getReader(), decoder = new TextDecoder()
-    let pending = "", answer = "", done = false, errored = !response.ok, errorMessage = "", errorCode = ""
+    const reader = response.body.getReader(), decoder = new ChatSseDecoder()
+    let framingFailed = false, answer = "", done = false, errored = !response.ok, errorMessage = "", errorCode = ""
     let provider = "", model = ""
     let inference: FounderInferenceReceipt | undefined
     let terminalWrite: Promise<void> | undefined
@@ -165,19 +165,19 @@ export function withFounderRequestAudit(handler: Endpoint, source: FounderMessag
         recordParseError(error)
       }
     }
-    const consume = (chunk: string) => {
-      pending += chunk
-      let boundary: RegExpExecArray | null
-      const separator = /\r?\n\r?\n/g
-      while ((boundary = separator.exec(pending))) {
-        const frame = pending.slice(0, boundary.index)
-        pending = pending.slice(boundary.index + boundary[0].length)
-        separator.lastIndex = 0
-        parseEvent(frame)
-      }
-      if (pending.length > MAX_CHAT_SSE_FRAME_CHARS) {
-        pending = ""
-        recordParseError(new Error("Audit stream frame exceeds the safe size limit"))
+    // Audit the same CR/LF/CRLF and bounded UTF-8 framing as the chat client.
+    // A damaged audit frame cannot consume the transport or erase a verified
+    // prefix. Even when decoding fails, forward the original bytes unchanged.
+    const consume = (bytes?: Uint8Array, eof = false) => {
+      if (framingFailed || done) return
+      try {
+        for (const frame of decoder.frames(bytes, eof)) {
+          parseEvent(frame)
+          if (done) break
+        }
+      } catch (error) {
+        framingFailed = true
+        recordParseError(error)
       }
     }
     const finish = (interrupted = false): Promise<void> => {
@@ -200,13 +200,12 @@ export function withFounderRequestAudit(handler: Endpoint, source: FounderMessag
         try {
           const next = await reader.read()
           if (next.done) {
-            consume(decoder.decode())
-            if (pending.trim()) parseEvent(pending)
+            consume(undefined, true)
             await finish()
             controller.close()
             return
           }
-          consume(decoder.decode(next.value, { stream: true }))
+          consume(next.value)
           controller.enqueue(next.value)
         } catch (error) {
           errored = true

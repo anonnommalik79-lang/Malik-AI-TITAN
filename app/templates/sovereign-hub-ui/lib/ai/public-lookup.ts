@@ -40,6 +40,7 @@ export function publicLookupRequest(prompt: string): PublicLookup | undefined {
   // Keep explicit lookup shapes and title-cased names such as Research Triangle Park.
   const englishTask = /^(?:research|analy[sz]e|summari[sz]e)\s+(\p{L})/iu.exec(term)
   if (!person && !word && !topic && !handle && (
+    /^(?:(?:нарисуй|начерти|изобрази|построй)\s+(?:схему|диаграмму|график|чертеж)|(?:draw|sketch)\s+(?:(?:a|an|the)\s+)?(?:diagram|chart|graph|map))(?:\s|$)/iu.test(term) ||
     englishTask && /^\p{Ll}$/u.test(englishTask[1]) ||
     /^(?:исследуй|проанализируй|суммируй)\s/iu.test(term) ||
     /\s(?:талда|зертте|қорытындыла)$/iu.test(term)

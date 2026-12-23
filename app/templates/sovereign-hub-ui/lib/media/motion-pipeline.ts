@@ -5,7 +5,7 @@ import type { AIPlan } from "@/lib/ai/types"
 import { renderResponseBudgetBytes } from "@/lib/server/render-bandwidth"
 import { saveMediaAssetAsync } from "./asset-store"
 import { localMotionProgram } from "./motion-fallback"
-import { motionHdMemoryIsLow, motionRuntime, runMotion } from "./motion-runtime"
+import { motionMemoryIsLow, motionRuntime, runMotion } from "./motion-runtime"
 import { planMotion } from "./motion-storyboard"
 import { motionBrief, type MotionAspect, type MotionNarration } from "./motion-brief"
 import { MotionVoiceUnavailable, synthesizeMotionVoice, type MotionVoiceTrack } from "./motion-voice"
@@ -28,8 +28,10 @@ export function motionQualityIssue(quality: MotionQuality | undefined, duration:
   }
 }
 function ensureMotionHeadroom(quality: MotionQuality) {
-  if (quality === "1080p" && motionHdMemoryIsLow()) {
-    throw new MotionError("Недостаточно свободной памяти для 1080p. Повторите позже или выберите стандартное качество.")
+  if (motionMemoryIsLow(quality)) {
+    throw new MotionError(quality === "1080p"
+      ? "Недостаточно свободной памяти для 1080p. Повторите позже или выберите стандартное качество."
+      : "Недостаточно свободной памяти для рендера видео. Повторите позже.")
   }
 }
 
@@ -93,6 +95,9 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
       if (brief.narration) {
         const key = JSON.stringify((program?.scenes || []).map(scene => scene.narration || ""))
         if (!preparedSpeech || preparedSpeech.key !== key) {
+          // Planning may outlast available capacity; don't start a speech
+          // provider or its subprocess if headroom disappeared in that time.
+          ensureMotionHeadroom(quality)
           update({ stage: "narrating" })
           const track = await synthesizeMotionVoice(brief.narration, program?.scenes || [], runtime, dir, deadline)
           preparedSpeech = { key, track }

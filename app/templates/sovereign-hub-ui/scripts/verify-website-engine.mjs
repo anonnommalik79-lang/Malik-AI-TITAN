@@ -70,6 +70,21 @@ for (const [prompt, expected] of [
   ["Напиши стих", null], ["Не создавай сайт", null],
   ["Сгенерируй сайт с видео", "create"], ["Build a site with a gallery", "create"],
   ["Создай красивую фотографию для моего сайта", null], ["Create an image for my website", null],
+  ["Создай сайт кафе. Добавь меню и проверь все кнопки.", "create"],
+  ["Build a website. Fix any broken links.", "create"],
+  ["Исправь сайт. Добавь меню.", "edit"],
+  ["Сделай план сайта. Проверь всё.", null],
+  ["Проверь мой сайт. Создай список ошибок.", null],
+  ["Turn this into a website? Don't build a website.", null],
+  ["Build a website. Do not make the buttons red.", "create"],
+  ["Создай сайт. Не делай сайт красным", "create"],
+  ["Create a website. Don't make the website red.", "create"],
+  ["Don't make a website.", null],
+  ["Don't make the website red", null],
+  ["Создай сайт. Нет, не создавай сайт.", null],
+  ["Create a website. Don't make the website at all.", null],
+  ["Create a website. Don't make the website red. Don't create a website.", null],
+  ["Сделай мой сайт темнее. Добавь кнопку.", "edit"],
 ]) test(`intent: ${prompt}`, () => assert.equal(websiteIntent(prompt), expected))
 test("contextual edit/preview use the existing project", () => {
   assert.equal(websiteIntent("Добавь страницу тарифов", true), "edit")
@@ -289,7 +304,7 @@ test("static multi-page preview selects the requested source document", async ()
 })
 test("a stack-less lunar resort website is model-authored HTML, not a Forge template or empty job", async () => {
   let modelCalls = 0, researchCalls = 0, forgeCalls = 0
-  let designContext = ""
+  let designContext
   class FixtureModelError extends Error {}
   const streamLoad = workTestLoader({
     "@/lib/auth/server": { getOptionalWorkOSAuth: async () => ({ user: { id: "fixture", email: "owner-fixture", emailVerified: true } }) },
@@ -328,15 +343,19 @@ test("a stack-less lunar resort website is model-authored HTML, not a Forge temp
     "@/lib/server/multimodal-router": { estimateMultimodalTokens: () => 0, hasMalikAttachments: () => false, routeMalikAttachments: async () => null },
   })
   const { POST } = streamLoad("app/api/stream/route-impl.ts")
-  const response = await POST(new Request("http://fixture.test/api/stream", { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify({ stream: true, originalQuestion: "Build a luxury lunar resort website called LUNA SERENITAS with photos and a live preview", workspaceMode: "work", isProjectRequest: true, forceCanvas: true }) }))
-  const wire = await response.text()
-  assert.equal(response.status, 200)
-  assert.match(wire, /LUNA SERENITAS/)
-  assert.match(wire, /<!doctype html>/)
-  assert.doesNotMatch(wire, /malik-project|Проект сохранён/)
-  assert.equal(forgeCalls, 0); assert.equal(modelCalls, 1); assert.equal(researchCalls, 0)
-  assert.match(designContext, /NASA Moon/); assert.match(designContext, /YOU write the actual HTML/)
-  assert.equal((wire.match(/^event: done$/gm) || []).length, 1)
+  const title = "Build a luxury lunar resort website called LUNA SERENITAS with photos and a live preview"
+  for (const [index, prompt] of [title, title + ". Fix any broken navigation. Review the desktop and mobile layouts."].entries()) {
+    designContext = ""
+    const response = await POST(new Request("http://fixture.test/api/stream", { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify({ stream: true, originalQuestion: prompt, workspaceMode: "work", isProjectRequest: true, forceCanvas: true }) }))
+    const wire = await response.text()
+    assert.equal(response.status, 200)
+    assert.match(wire, /LUNA SERENITAS/)
+    assert.match(wire, /<!doctype html>/)
+    assert.doesNotMatch(wire, /malik-project|Проект сохранён/)
+    assert.equal(forgeCalls, 0); assert.equal(modelCalls, index + 1); assert.equal(researchCalls, 0)
+    assert.match(designContext, /NASA Moon/); assert.match(designContext, /YOU write the actual HTML/)
+    assert.equal((wire.match(/^event: done$/gm) || []).length, 1)
+  }
 })
 test("a reused idempotency key cannot silently replace a different brief", async () => {
   const requestId = randomUUID(); await create({ requestId })
