@@ -49,7 +49,7 @@ try {
   globalThis.fetch = async () => { throw new Error("Unexpected network request in offline account test") }
   // Do not inherit credentials or flags from the caller.
   for (const key of Object.keys(process.env)) {
-    if (/^(MALIK_|GROQ_|CLOUDFLARE_|CEREBRAS_|CF_|MODELSCOPE_|AIHUBMIX_|NEMOTRON_|OPENROUTER_|GOOGLE_|GEMINI_|TOGETHER_|DEEPSEEK_|XKIRO_|LLM7_|NARA_|SERPER_|TAVILY_|BRAVE_|JINA_|ADMIN_EMAILS|DEV_BYPASS|ALLOW_ROUTER_PAYG_MODELS)/.test(key)) delete process.env[key]
+    if (/^(MALIK_|MUNITO_|FORTYTWO_|GROQ_|CLOUDFLARE_|CEREBRAS_|CF_|MODELSCOPE_|AIHUBMIX_|NEMOTRON_|OPENROUTER_|GOOGLE_|GEMINI_|TOGETHER_|DEEPSEEK_|XKIRO_|LLM7_|NARA_|SERPER_|TAVILY_|BRAVE_|JINA_|ADMIN_EMAILS|DEV_BYPASS|ALLOW_ROUTER_PAYG_MODELS)/.test(key)) delete process.env[key]
   }
   const basic = loader()
   const { shouldUseWeb } = basic("lib/ai/web-search-policy.ts")
@@ -184,6 +184,7 @@ try {
     XKIRO_API_KEY: "offline",
     LLM7_API_KEY: "offline",
     NARA_API_KEY: "offline",
+    MUNITO_API_KEY: "fixture-not-a-real-key",
   })
   console.info = () => {}
   // A selected model must call its own provider and providerModel.
@@ -222,7 +223,16 @@ try {
         continue
       }
       const call = calls.at(-1)
-      if (model.provider === "malik-orchestrator") {
+      if (model.provider === "malik-turbo-ensemble") {
+        // Turbo is a virtual ensemble: an ordinary chat must use its own
+        // configured chat specialist rather than silently falling back to MAX.
+        assert.equal(calls.length, outboundBefore + 1)
+        assert.equal(new URL(call.url).host, "api.munito.ai")
+        assert.equal(call.body.model, "google/gemma-4-12b")
+        assert.equal(response.provider, "munito")
+        assert.equal(response.model, call.body.model)
+        assert.equal(response.modelFallback, undefined)
+      } else if (model.provider === "malik-orchestrator") {
         // A virtual model: it fans out to whichever backend answers, so the
         // outbound model name is the backend's, not providerModel. What must
         // hold is that the answer still comes back under the id that was asked

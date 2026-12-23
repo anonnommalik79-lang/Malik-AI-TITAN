@@ -159,3 +159,23 @@ for (const status of [502,504]) test("gateway "+status+" retries once on compati
   assert.equal("reasoning_effort" in calls[1],false)
   assert.equal(result.model,models.chat)
 })
+
+test("cancellation during shared quota reservation never sends or charges inference", async () => {
+  const controller = new AbortController()
+  const reservations = [], reconciliations = []
+  const { runMalikTurbo } = load({
+    durablePostgresConfigured: () => true,
+    incrementPostgresQuota: async (...args) => {
+      reservations.push(args)
+      controller.abort()
+      return true
+    },
+    reconcilePostgresQuota: async (...args) => { reconciliations.push(args) },
+  })("lib/server/malik-turbo-engine.ts")
+  let calls = 0
+  await assert.rejects(runMalikTurbo({...base, signal:controller.signal}, build, async () => { calls++; return ok(models.chat) }))
+  assert.equal(calls, 0, "an aborted reservation must never reach the upstream provider")
+  assert.equal(reservations.length, 1)
+  assert.equal(reconciliations.length, 1)
+  assert.deepEqual(reconciliations[0], [reservations[0][0], reservations[0][1], -reservations[0][2]])
+})

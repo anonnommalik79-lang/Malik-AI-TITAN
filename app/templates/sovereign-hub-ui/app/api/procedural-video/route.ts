@@ -24,13 +24,13 @@ async function readJob(req: Request) {
   if (!user.authenticated) return { response: json("Войдите в аккаунт.", 401) }
   const id = new URL(req.url).searchParams.get("job")
   const job = id && isValidMediaAssetId(id) ? findMotionJob(id, user.userId) : undefined
-  return job ? { job } : { response: json("Задача рендера недоступна.", 404) }
+  return job && id ? { job, id } : { response: json("Задача рендера недоступна.", 404) }
 }
 
 export async function GET(req: Request) {
   if (new URL(req.url).searchParams.has("job")) {
     const result = await readJob(req)
-    return result.job ? Response.json(publicMotionJob(result.job), { headers: cache }) : result.response
+    return result.job ? Response.json(publicMotionJob(result.job, result.id), { headers: cache }) : result.response
   }
   const available = Boolean(await motionRuntime("motion"))
   return Response.json({
@@ -49,7 +49,7 @@ export async function DELETE(req: Request) {
   const result = await readJob(req)
   if (!result.job) return result.response
   cancelMotionJob(result.job)
-  return Response.json(publicMotionJob(result.job), { headers: cache })
+  return Response.json(publicMotionJob(result.job, result.id), { headers: cache })
 }
 
 export async function POST(req: Request) {
@@ -103,7 +103,7 @@ export async function POST(req: Request) {
     if (result.error === "QUOTA") return quota()
     if (result.error === "BUSY") return busy()
     if (result.error === "CONFLICT") return json("Идентификатор уже занят.", 409)
-    return Response.json(publicMotionJob(result.job), { status: 202, headers: cache })
+    return Response.json(publicMotionJob(result.job, body.requestId), { status: 202, headers: cache })
   }
 
   // Keep the direct MP4 endpoint used by the standalone storyboard page.

@@ -1,27 +1,21 @@
 // Production audit wrapper with auth/storage fixtures. Does not prove live
 // WorkOS access or cloud persistence and never writes production user data.
 import assert from "node:assert/strict"
-import fs from "node:fs"
-import { randomUUID } from "node:crypto"
-import ts from "typescript"
+import { workTestLoader } from "./work-test-loader.mjs"
 
-const transpile = path => ts.transpileModule(fs.readFileSync(path, "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-}).outputText
-const contractModule = { exports: {} }
-new Function("module", "exports", transpile("lib/ai/chat-stream-contract.ts"))(contractModule, contractModule.exports)
 const writes = []
 let authenticated = true
-const auditModule = { exports: {} }
-new Function("require", "module", "exports", transpile("lib/server/founder-request-audit.ts"))(name => {
-  if (name === "server-only") return {}
-  if (name === "node:crypto") return { randomUUID }
-  if (name.endsWith("request-entitlement")) return { resolveRequestEntitlement: async () => ({ authenticated, userId: authenticated ? "account-a" : "guest" }) }
-  if (name.endsWith("founder-message-log")) return { MAX_FOUNDER_TEXT_CHARS: 256_000, appendFounderMessage: async value => { writes.push(value); return true } }
-  if (name.endsWith("chat-stream-contract")) return contractModule.exports
-  throw new Error(`Unexpected dependency ${name}`)
-}, auditModule, auditModule.exports)
-const { withFounderRequestAudit } = auditModule.exports
+// Exercise the real stream contract and founder-inference receipt (including
+// token-telemetry); only authentication and persistence are synthetic.
+const { withFounderRequestAudit } = workTestLoader({
+  "@/lib/server/request-entitlement": {
+    resolveRequestEntitlement: async () => ({ authenticated, userId: authenticated ? "account-a" : "guest" }),
+  },
+  "@/lib/server/founder-message-log": {
+    MAX_FOUNDER_TEXT_CHARS: 256_000,
+    appendFounderMessage: async value => { writes.push(value); return true },
+  },
+})("lib/server/founder-request-audit.ts")
 const event = (type, payload) => `event: ${type}\ndata: ${JSON.stringify(payload)}\n\n`
 let checks = 0
 async function run(label, wire, verify, options = {}) {
@@ -81,7 +75,8 @@ await run("secret redaction remains active", event("content", { content: "passwo
 })
 await run("authoritative finalContent replaces an earlier draft", event("content", { content: "Unverified draft", contentMode: "delta" }) + event("done", { ok: true, content: "Discarded stale snapshot", finalContent: "Verified answer", selectedModelId: "selected-model" }), result => {
   assert.equal(result.assistantText, "Verified answer")
-  assert.equal(result.model, "selected-model")
+  assert.equal(result.model, "", "unknown actual provider model must stay unknown")
+  assert.equal(result.inference?.selectedModelId, "selected-model")
 })
 await run("Flash updates the same founder entry after streaming its answer", event("done", {
   content: "Flash answer", provider: "local-smart", model: "local-quick-reply", selectedModelId: "malik-flash",
@@ -96,6 +91,33 @@ await run("Flash updates the same founder entry after streaming its answer", eve
   assert.equal(result.model, "local-quick-reply")
   assert.equal(result.status, "success")
 }, { requestBody: { originalQuestion: "Flash question", model: "malik-flash" } })
+await run("actual model and reported usage remain distinct from selected model", event("done", {
+  content: "Verified answer", provider: "munito", model: "google/gemma-4-12b", selectedModelId: "malik-turbo",
+  usage: { prompt_tokens: 20, completion_tokens: 12, total_tokens: 32 },
+  execution: { id: "fixture-generation", steps: [
+    { tool: "turbo.chat", state: "completed", output: JSON.stringify({ provider: "munito", model: "google/gemma-4-12b", usage: { total_tokens: 32 }, privateReasoning: "do-not-retain" }) },
+  ] },
+}), result => {
+  assert.equal(result.model, "google/gemma-4-12b")
+  assert.equal(result.inference.requestedModelId, "malik-turbo")
+  assert.equal(result.inference.selectedModelId, "malik-turbo")
+  assert.equal(result.inference.usage.totalTokens, 32)
+  assert.equal(result.inference.specialists[0].usage.totalTokens, 32)
+  assert.doesNotMatch(JSON.stringify(result.inference), /do-not-retain/)
+}, { requestBody: { model: "malik-turbo" } })
+const crWire = (event("content", { content: "Әлем 🌍", contentMode: "delta" }) + event("done", { ok: true })).replaceAll("\n", "\r")
+await run("bare CR frame delimiters match the chat stream contract", crWire, result => {
+  assert.equal(result.status, "success")
+  assert.equal(result.assistantText, "Әлем 🌍")
+})
+const goodPrefix = event("content", { content: "Valid prefix", contentMode: "delta" })
+const malformedTail = new Uint8Array([...new TextEncoder().encode(goodPrefix), 0xff, 0x0a])
+await run("malformed UTF-8 in the audit cannot erase prefix or alter stream", "", (result, received) => {
+  assert.equal(result.status, "failed")
+  assert.equal(result.errorCode, "AUDIT_STREAM_PARSE")
+  assert.equal(result.assistantText, "Valid prefix")
+  assert.equal(received, new TextDecoder().decode(malformedTail))
+}, { body: new ReadableStream({ start(controller) { controller.enqueue(malformedTail); controller.close() } }) })
 authenticated = false
 await run("unauthenticated Flash traffic is never logged against an account", event("done", { content: "Guest answer" }), () => assert.equal(writes.length, 0), {
   requestBody: { model: "malik-flash" },

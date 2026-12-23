@@ -84,6 +84,42 @@ const PLAN = {
   seo: { title: "Aroma Beans — кофейня в Алматы", description: "Кофе свежей обжарки, выпечка и бронь стола." },
 }
 
+test("create-site brief: a subsequent QA requirement is not a review-only request", () => {
+  for (const prompt of [
+    "Создай сайт. Проверь все кнопки",
+    "Сделай лендинг для кофейни и проверь его на телефоне",
+    "Build a website for a hotel. Review the navigation.",
+    "Создай сайт кафе. Не делай кнопки красными. Проверь меню.",
+    "Создай сайт. Не делай сайт красным",
+    "Create a website. Don't make the website red.",
+    "Создай сайт. Не делай сайт слишком тёмным. Проверь кнопки.",
+  ]) assert.deepEqual(siteForgeTurn(prompt), { kind: "new" }, prompt)
+})
+
+test("create-site brief: accept explicit long briefs up to the website engine limit", () => {
+  const start = "Создай сайт для школы. "
+  for (const length of [6001, 28000]) {
+    const prompt = start.padEnd(length, "а")
+    assert.deepEqual(siteForgeTurn(prompt), { kind: "new" }, String(length))
+  }
+  assert.equal(siteForgeTurn(start.padEnd(28001, "а")), null)
+})
+
+test("create-site brief: keep reviews, negative intent and external inputs out of Forge", () => {
+  for (const prompt of [
+    "Проверь сайт. Создай список ошибок.", "Исправь мой сайт", "Не создавай сайт",
+    "Don't build a website.", "Сделай план сайта. Проверь всё",
+    "Don't make a website.", "Don't make the website red",
+    "Создай сайт. Нет, не создавай сайт.",
+    "Create a website. Don't make the website at all.",
+    "Create a website. Don't make the website red. Don't create a website.",
+    "Переведи: создай сайт и проверь кнопки", "Создай сайт на React. Проверь все кнопки",
+    "Создай сайт. Проверь https://example.com", "Создай сайт. Проверь ```html```",
+    "Проверь сайт и создай список исправлений".padEnd(7000, "а"),
+  ]) assert.equal(siteForgeTurn(prompt), null, prompt.slice(0, 80))
+  assert.equal(siteForgeTurn("Создай сайт. Проверь все кнопки", { attachments: [{}] }), null)
+})
+
 test("requests: new sites, edits of the last site, and everything else", () => {
   for (const prompt of ["создай сайт на кофейню фулл страницами рабочий крутым дизайном", "сделай лендинг для барбершопа", "make a website for my dental clinic", "кофехана сайтын жаса", "нужен сайт для салона красоты в Астане", "сайт для пиццерии создай пожалуйста"]) {
     assert.deepEqual(siteForgeTurn(prompt), { kind: "new" }, prompt)

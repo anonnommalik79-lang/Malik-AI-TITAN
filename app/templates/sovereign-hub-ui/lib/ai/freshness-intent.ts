@@ -71,6 +71,17 @@ const COMPARISON = /(?:сам.{0,8}(?:мощн|сильн|лучш)|сильне
 const HISTORICAL = /(?:в\s+(?:19\d{2}|20\d{2})\s*году|историческ|история|раньше|в\s+конкретный\s+исторический|\bin\s+(?:19\d{2}|20\d{2})\b|historical|history of|тарих|(?:19\d{2}|20\d{2})\s*жылы)/iu
 const BASIC = /(?:фотосинтез|photosynthesis|теорем.{0,15}пифагор|pythagor|площадь\s+круга|закон\s+ньютона|newton's laws|арифметик|arithmetic|гравитация|what is a prime number)/iu
 const BASIC_SHORT_DEFINITION = /^(?:(?:что такое\s+)?радуга|(?:what is (?:a\s+)?)?rainbow|кемпірқосақ(?:\s+деген не)?|(?:(?:что такое|what is)\s+)?react|react\s+деген\s+не)[?.!\s]*$/iu
+// Omit routine research only when the entire subject is a stable concept. Partial
+// matches would hide research for e.g. "What is the price of an AI course?".
+const LESSON_CONCEPT = /^(?:нейросет(?:ь|и|ей)|(?:искусственный интеллект|искусственного интеллекта|машинное обучение|машинного обучения|нейронная сеть|нейронной сети)|(?:artificial intelligence|machine learning|neural networks?|deep learning)|(?:жасанды интеллект(?:тің)?|нейрондық желі(?:нің)?|машиналық оқыту))$/iu
+const LESSON_LEAD = /^(?:объясни|поясни|түсіндір|explain|describe)[,:\s]+/iu
+const LESSON_FRAME = /^(?:что такое|что означает|what (?:is|are)|(?:нарисуй|покажи|построй) схему|(?:draw|show) (?:a )?diagram of)\s+/iu
+const LESSON_SUFFIX = /\s+(?:деген не|дегеніміз не|сызбасын сал)$/iu
+function isStableLesson(text: string) {
+  const request = text.replace(/[.?!\s]+$/u, "").trim()
+  const subject = request.replace(LESSON_LEAD, "").replace(LESSON_FRAME, "").replace(LESSON_SUFFIX, "")
+  return subject !== request && LESSON_CONCEPT.test(subject.replace(/^(?:an?|the)\s+/iu, ""))
+}
 const EVENT = /(?:спикер|участник|программ|speakers?|participants?|programme?|program|lineup|қатысушылар)/iu
 const TECH = /(?:технолог|продукт|компани|technology|technologies|products?|companies|next\.?js|react|python|node\.?js)/iu
 
@@ -167,7 +178,7 @@ export function classifyFreshness(prompt: string, now = new Date(), requestedZon
     || EVENT.test(text) && /(?:форум|конференц|мероприяти|выставк|conference|summit|forum|event|expo)/iu.test(text)
   const factualTime = (TIME_WORDS.test(text) || LIVE_WORDS.test(text)) && /(?:кто|како|каки|что.{0,20}(?:произошло|нового)|когда|what|which|who|when|қандай|не\s+болды)/iu.test(text)
   if (changing || factualTime) return result(LIVE_WORDS.test(text) ? "LIVE" : WRITING.test(text) ? "MIXED" : "CURRENT", true, "changing-fact")
-  if (BASIC_SHORT_DEFINITION.test(text)) return result("STATIC", false, "stable-task")
+  if (BASIC_SHORT_DEFINITION.test(text) || isStableLesson(text)) return result("STATIC", false, "stable-task")
   // Generic named lookups must not replace news or other time-sensitive evidence rules.
   if (publicLookup && (publicLookup.kind === "person" || !BASIC.test(text))) {
     const framing = text.replace(publicLookup.term, "")

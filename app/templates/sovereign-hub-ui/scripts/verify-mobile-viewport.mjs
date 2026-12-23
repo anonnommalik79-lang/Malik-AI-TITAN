@@ -129,3 +129,45 @@ fallback.event(fallback.win, "pageshow")
 assert.equal(fallback.properties.get("--malik-viewport-height"), "760px")
 fallback.stop()
 console.log("PASS mobile viewport: keyboard open/send/close, pan, rotation, pinch zoom, event cleanup, desktop isolation, fallback")
+
+// The stationary mobile composer may intercept taps, never a drag or a pinch.
+// Dispatch the real guard's input events; a high fixture box isolates focus
+// classification from OS keyboard geometry (covered above and by browser QA).
+const focusSource = await readFile(new URL("../lib/focus-without-pan.ts", import.meta.url), "utf8")
+const focusJs = ts.transpileModule(focusSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText
+const { guardFieldFromPan } = await import(`data:text/javascript;base64,${Buffer.from(focusJs).toString("base64")}`)
+const finger = (id, x, y) => ({ identifier: id, clientX: x, clientY: y })
+const here = finger(1, 20, 20), near = finger(1, 23, 22), far = finger(1, 20, 52), second = finger(2, 20, 20)
+const start = ["touchstart", [here], [here]]
+const end = ["touchend", [], [near]]
+const gestures = [
+  ["tap", [start, end], true],
+  ["jitter stays a tap", [start, ["touchmove", [near], [near]], end], true],
+  ["drag ending away", [start, ["touchend", [], [far]]], false],
+  ["drag out and back", [start, ["touchmove", [far], [far]], ["touchmove", [near], [near]], end], false],
+  ["second touch elsewhere still down", [start, ["touchend", [second], [here]]], false],
+  ["pinch recorded on move", [start, ["touchmove", [here, second], [here]], end], false],
+  ["different contact", [start, ["touchend", [], [second]]], false],
+  ["cancel clears contact", [start, ["touchcancel", [], [here]], end], false],
+  ["uncancelable native end", [start, ["touchend", [], [here], false]], false],
+  ["desktop disabled", [start, end], false, false],
+]
+for (const [name, sequence, shouldFocus, enabled = true] of gestures) {
+  let calls = 0
+  const doc = { activeElement: null, defaultView: {}, documentElement: {} }
+  const field = Object.assign(new EventTarget(), {
+    value: "", ownerDocument: doc, getBoundingClientRect: () => ({ top: 0, height: 44 }),
+    focus: () => { calls++; doc.activeElement = field }, setSelectionRange: () => {},
+  })
+  const stopGuard = guardFieldFromPan(field, () => enabled)
+  let prevented = false
+  for (const [type, touches, changedTouches, cancelable = true] of sequence) {
+    const e = Object.assign(new Event(type, { cancelable }), { touches, changedTouches })
+    field.dispatchEvent(e)
+    prevented ||= e.defaultPrevented
+  }
+  stopGuard()
+  assert.equal(calls, shouldFocus ? 1 : 0, name + ": focus")
+  assert.equal(prevented, shouldFocus, name + ": native event")
+}
+console.log(`PASS mobile composer: ${gestures.length} tap/drag/pinch/cancellation/desktop scenarios`)

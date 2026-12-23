@@ -127,6 +127,7 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
   const level = lane === "chat" ? "none" : effort === "high" ? cfg.effort : effort === "low" ? "low" : "high"
   const step = activity?.start("Специалист Turbo: " + lane, "model", "turbo." + lane, { maxTokens: max_tokens, effort: level, quotaMode: durablePostgresConfigured() ? "shared" : "local-restricted" })
   let retries = 0
+  let upstreamStarted = false
   let actual: Usage | undefined
   let content = "", finish = "", model: string = cfg.model
   const filter = new ThinkFilter()
@@ -148,6 +149,10 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
         ...(!baseline && cfg.provider === "munito" ? { reasoning_effort: level, ...(stream ? {stream_options:{include_usage:true}} : {}) } : {}),
       }),
     })
+    // The caller can cancel while the shared quota reservation is pending.
+    // Do not start an upstream request or retain its reservation in that case.
+    controller.signal.throwIfAborted()
+    upstreamStarted = true
     let response = await send(false)
     // Optional parameters/large budgets can fail even when the base API works.
     // Retry once only before any visible text, with the previously smoke-tested JSON contract.
@@ -224,7 +229,7 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
   } finally {
     clearTimeout(timer)
     signal?.removeEventListener("abort", abort)
-    await release(actual?.total_tokens)
+    await release(upstreamStarted ? actual?.total_tokens : 0)
   }
 }
 const sumUsage = (a?: Usage, b?: Usage): Usage | undefined => a && b ? ({ prompt_tokens:a.prompt_tokens+b.prompt_tokens, completion_tokens:a.completion_tokens+b.completion_tokens, total_tokens:a.total_tokens+b.total_tokens }) : undefined

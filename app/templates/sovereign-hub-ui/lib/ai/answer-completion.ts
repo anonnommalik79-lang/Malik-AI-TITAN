@@ -108,7 +108,9 @@ export function withIncompleteNote(content: string, incomplete: AnswerIncomplete
   const text = String(content || "")
   if (!incomplete || hasIncompleteNote(text)) return text
   const fence = openCodeFence(text)
-  const closed = fence ? `${text.replace(/\s*$/u, "")}\n${fence.marker}` : text.replace(/\s*$/u, "")
+  // Do not consume a meaningful space inside a string or the indentation of
+  // a partial line. The artificial closing fence is removed on resume.
+  const closed = fence ? `${text}\n${fence.marker}` : text.trimEnd()
   return `${closed}\n\n${incompleteNote(incomplete)}`
 }
 

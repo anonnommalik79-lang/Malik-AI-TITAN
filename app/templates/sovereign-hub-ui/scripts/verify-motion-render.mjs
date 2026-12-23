@@ -39,7 +39,7 @@ globalThis.__malikTestUser = owner
 const { resolveCodeVideo } = await import("../lib/ai/code-video-intent.ts")
 const api = await import("../app/api/procedural-video/route.ts")
 const assets = await import("../app/api/media/asset/[id]/route.ts")
-const { acquireMotionSlot, motionHdMemoryIsLow } = await import("../lib/media/motion-runtime.ts")
+const { acquireMotionSlot, motionMemoryIsLow } = await import("../lib/media/motion-runtime.ts")
 const endpoint = "http://localhost/api/procedural-video"
 const requestFor = (id, method = "GET") => new Request(endpoint + "?job=" + id, { method })
 const motionPython = resolve(process.platform === "win32" ? ".malik-motion/Scripts/python.exe" : ".malik-motion/bin/python")
@@ -248,12 +248,39 @@ try {
   const memoryError = /Недостаточно свободной памяти для 1080p/
   process.constrainedMemory = () => 0
   process.availableMemory = () => 0
-  assert.equal(motionHdMemoryIsLow(), false, "Host readings are not container limits")
+  assert.equal(motionMemoryIsLow("1080p"), false, "Host readings are not container limits")
   process.constrainedMemory = () => 512 * MiB
   for (const [available, blocked] of [[undefined, false], [-1, false], [0, true], [128 * MiB - 1, true], [128 * MiB, false]]) {
     process.availableMemory = () => available
-    assert.equal(motionHdMemoryIsLow(), blocked, String(available))
+    assert.equal(motionMemoryIsLow("1080p"), blocked, String(available))
   }
+  // A standard worker is smaller than HD, but it cannot run with no
+  // container headroom. Neither delivery path should start the planner.
+  for (const [available, deny] of [[undefined, false], [-1, false], [0, true],
+    [32 * MiB - 1, true], [32 * MiB, false], [96 * MiB, false]]) {
+    process.availableMemory = () => available
+    assert.equal(motionMemoryIsLow("standard"), deny, String(available))
+  }
+  process.constrainedMemory = () => 0
+  process.availableMemory = () => 0
+  assert.equal(motionMemoryIsLow("standard"), false, "Unknown container limits must not deny standard work")
+  process.constrainedMemory = () => 512 * MiB
+  const beforeStandard = providerCalls.length
+  process.availableMemory = () => 0
+  const standard = await api.POST(new Request(endpoint, {
+    method: "POST", body: JSON.stringify({ prompt: "TON 618", duration: 4 }),
+  }))
+  assert.equal(standard.status, 503, "Do not launch standard renders at zero headroom")
+  assert.match((await standard.json()).error, /Недостаточно свободной памяти/)
+  const waitingStandard = await post("TON 618", 4)
+  assert.equal(waitingStandard.status, 202)
+  const stoppedStandard = await finish((await waitingStandard.json()).jobId)
+  assert.equal(stoppedStandard.stage, "failed")
+  assert.match(stoppedStandard.error, /Недостаточно свободной памяти/)
+  assert.equal(stoppedStandard.videoUrl, undefined)
+  assert.equal(providerCalls.length, beforeStandard)
+  console.log("PASS standard renders reject zero headroom without planning or producing an asset")
+
   process.availableMemory = () => 96 * MiB
   const initialCalls = providerCalls.length
   const direct = await api.POST(new Request(endpoint, {

@@ -1,6 +1,7 @@
 import {spawn} from "node:child_process"
 import {access,readFile} from "node:fs/promises"
 import {resolve,join,delimiter} from "node:path"
+import type { MotionQuality } from "./motion-quality"
 
 export type MotionRuntime={python:string;script:string;env:NodeJS.ProcessEnv}
 const shared=globalThis as typeof globalThis & {malikMotionRenderBusy?:boolean}
@@ -13,13 +14,18 @@ export function acquireMotionSlot(){
 // The six-second HD smoke observed ~84 MiB for Python + FFmpeg. Keep
 // additional headroom for complexity and other work in the same container.
 const MOTION_HD_HEADROOM = 128 * 1024 * 1024
-export function motionHdMemoryIsLow() {
+// Standard still needs Skia + an encoder subprocess. Reject only severe
+// pressure; keep standard available when the larger HD reserve is not met.
+// These are launch floors, not guarantees of a successful render.
+const MOTION_STANDARD_HEADROOM = 32 * 1024 * 1024
+export function motionMemoryIsLow(quality: MotionQuality) {
   const limit = process.constrainedMemory?.()
   // Without a known OS limit, don't treat host-wide free memory as a
   // measurement of this container's headroom.
   if (!Number.isSafeInteger(limit) || limit <= 0) return false
   const available = process.availableMemory?.()
-  return Number.isSafeInteger(available) && available >= 0 && available < MOTION_HD_HEADROOM
+  const floor = quality === "1080p" ? MOTION_HD_HEADROOM : MOTION_STANDARD_HEADROOM
+  return Number.isSafeInteger(available) && available >= 0 && available < floor
 }
 
 export async function motionRuntime(kind:"legacy"|"motion"):Promise<MotionRuntime|null>{

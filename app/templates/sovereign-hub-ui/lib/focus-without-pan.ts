@@ -184,16 +184,25 @@ export function focusWithoutPan(field: HTMLTextAreaElement, options: { rise?: bo
 
 /** Taps on the phone home composer field open the keyboard without the page moving. */
 export function guardFieldFromPan(field: HTMLTextAreaElement, enabled: () => boolean) {
-  let start: { x: number; y: number; at: number } | null = null
+  let start: { id: number; x: number; y: number; at: number } | null = null
   const touchStart = (event: TouchEvent) => {
     const touch = event.touches[0]
-    start = event.touches.length === 1 && touch ? { x: touch.clientX, y: touch.clientY, at: Date.now() } : null
+    start = event.touches.length === 1 && touch ? { id: touch.identifier, x: touch.clientX, y: touch.clientY, at: Date.now() } : null
+  }
+  const cancel = () => { start = null }
+  const touchMove = (event: TouchEvent) => {
+    if (!start) return
+    const touch = event.touches[0]
+    // Once a drag or pinch has started, returning to the origin isn't a tap.
+    if (event.touches.length !== 1 || !touch || touch.identifier !== start.id ||
+        Math.hypot(touch.clientX - start.x, touch.clientY - start.y) > 8) cancel()
   }
   const touchEnd = (event: TouchEvent) => {
     const touch = event.changedTouches[0]
     const begun = start
     start = null
-    if (!begun || !touch || !enabled()) return
+    if (!begun || !event.cancelable || event.touches.length || event.changedTouches.length !== 1 ||
+        !touch || touch.identifier !== begun.id || !enabled()) return
     if (field.ownerDocument.activeElement === field || field.disabled || field.readOnly) return
     // A drag or a long press (text selection, paste) stays native.
     if (Math.hypot(touch.clientX - begun.x, touch.clientY - begun.y) > 8 || Date.now() - begun.at > 600) return
@@ -201,9 +210,13 @@ export function guardFieldFromPan(field: HTMLTextAreaElement, enabled: () => boo
     focusWithoutPan(field)
   }
   field.addEventListener("touchstart", touchStart, { passive: true })
+  field.addEventListener("touchmove", touchMove, { passive: true })
+  field.addEventListener("touchcancel", cancel, { passive: true })
   field.addEventListener("touchend", touchEnd, { passive: false })
   return () => {
     field.removeEventListener("touchstart", touchStart)
+    field.removeEventListener("touchmove", touchMove)
+    field.removeEventListener("touchcancel", cancel)
     field.removeEventListener("touchend", touchEnd)
     if (active?.field === field) active.finish()
   }

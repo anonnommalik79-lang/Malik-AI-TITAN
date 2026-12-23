@@ -87,7 +87,6 @@ export function TurboLaunch({ enabled, guest, accountScope, onTry }: {
       className="malik-turbo-launch">
       <button type="button" className="turbo-launch-close" aria-label="Закрыть" onClick={() => close(false)}>×</button>
       {/* Original launch artwork; preserve aspect ratio and all copy. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src={POSTER} alt="MalikLLM Turbo V1.0 — презентация новой модели" />
       <div className="turbo-launch-actions">
         <button type="button" className="turbo-launch-try" onClick={() => close(true)}>Попробовать MalikLLM Turbo <span aria-hidden="true">→</span></button>

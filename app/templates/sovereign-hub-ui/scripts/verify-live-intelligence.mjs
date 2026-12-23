@@ -32,6 +32,29 @@ import { resolveConversationIntent } from "../lib/ai/conversation-intent.ts"
 import { routeUiLayout } from "../lib/generative-ui/router.ts"
 import { localLunarMaximum, totalLunarDates } from "../lib/live-intelligence/upcoming-events.ts"
 
+// Exercise both the shared freshness plan and the final web gate (Flash/MAX).
+for (const prompt of [
+  "Нарисуй схему нейросети", "Объясни, что такое нейросеть", "Что такое машинное обучение?",
+  "Түсіндір: жасанды интеллект деген не?", "Жасанды интеллект деген не?",
+  "What is artificial intelligence?", "Draw a diagram of a neural network", "Нарисуй схему процесса", "Sketch a diagram",
+]) {
+  test("stable learning prompt stays local: " + prompt, () => {
+    const intent = classifyFreshness(prompt)
+    assert.equal(intent.needsSearch, false)
+    assert.equal(intent.publicLookup, undefined)
+    assert.equal(shouldUseWeb(prompt), false)
+    assert.equal(shouldUseWeb(prompt, { research: true }), false)
+  })
+}
+for (const prompt of [
+  "Кто такая Мария Кюри?", "Who is Jensen Huang?", "Интернеттен жасанды интеллект туралы ақпарат ізде",
+  "Search the web: what is artificial intelligence?", "Поищи в интернете, что такое нейросеть",
+  "Какие нейросети вышли сегодня?", "Жасанды интеллект саласындағы соңғы жаңалықтар қандай?",
+  "What is the latest version of React?", "Who is Sketch?", "Что такое нейросеть? Приложи официальные источники",
+]) {
+  test("research evidence is retained: " + prompt, () => assert.equal(shouldUseWeb(prompt), true))
+}
+
 test("three requested sentences override automatic visuals and enforce a complete paragraph", () => {
   const prompt = "Почему лёд плавает в воде, хотя сделан из неё же? Объясни простыми словами в трёх предложениях."
   const expected = { count: 3, maximum: false }
