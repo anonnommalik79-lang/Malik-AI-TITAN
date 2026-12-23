@@ -1,5 +1,7 @@
 "use client"
 
+import { COPY_FAILED, shareChatAnswer } from "@/lib/ui/chat-clipboard"
+import { useChatCopy } from "@/hooks/use-chat-copy"
 import type { MotionMode, MotionStage } from "@/lib/media/motion-pipeline"
 import { isMotionCaptionUrl, type MotionCaptionUrls, type MotionFormat } from "@/lib/media/motion-quality"
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
@@ -1908,6 +1910,7 @@ function MessageBubble({
   workspaceMode = "chat",
   onCopy,
   copied,
+  copyFailed,
   generationType = "text",
   thinkingQuery = "",
   onRegenerate,
@@ -1936,6 +1939,7 @@ function MessageBubble({
   /** Open this answer on its own page (the answer sheet). */
   onOpenSheet?: (id: string, version?: ChatAnswerVersion) => void
   copied: boolean
+  copyFailed?: boolean
   /** The user turn this answer replies to — what a re-check searches for. */
   question?: string
   previousQuestion?: string
@@ -2205,9 +2209,9 @@ function MessageBubble({
                 className={cn("malik-copy-action inline-flex items-center rounded-md p-1 hover:bg-white/10 hover:text-white", copied && "is-copied")}
               >
                 {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-                {copied ? <span className="sr-only" role="status">Скопировано</span> : null}
               </button>
             ) : null}
+            <span role="status" className={copyFailed ? "text-xs" : "sr-only"}>{copied ? "Скопировано" : copyFailed ? COPY_FAILED : ""}</span>
             {compactTurn ? <>
               {hasActionContent ? <>
               <button type="button" title="Полезно" aria-label="Полезный ответ" aria-pressed={feedback === "up"} onClick={() => onFeedback?.(message.id, "up")} className={cn("malik-feedback-action rounded-md p-1 hover:bg-white/10 hover:text-white", feedback === "up" && "is-active")}><ThumbsUp className="h-4 w-4" /></button>
@@ -2312,7 +2316,7 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
   const [lastSubmittedPrompt, setLastSubmittedPrompt] = useState("")
   const [effectivePlan, setEffectivePlan] = useState<AIPlan>(userPlan)
   const [responseDepth, setResponseDepth] = useState<ResponseDepth>(() => loadResponseDepth(userPlan))
-  const [copiedId, setCopiedId] = useState<string | null>(null)
+  const { copy: handleCopy, result: copyResult } = useChatCopy()
   const [feedbackMap, setFeedbackMap] = useState<Record<string, "up" | "down">>({})
   // The answer sheet: one answer on its own page, opened from «Лист / PDF».
   const [sheet, setSheet] = useState<{ id: string; auto: boolean; version?: ChatAnswerVersion } | null>(null)
@@ -2880,21 +2884,6 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
 
   // The row callbacks below are stable (useCallback + a ref to the latest
   // values), so the memoised rows are not re-rendered by every streamed chunk.
-  const copyResetTimerRef = useRef(0)
-  useEffect(() => () => window.clearTimeout(copyResetTimerRef.current), [])
-  const handleCopy = useCallback(async (id: string, text: string) => {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopiedId(id)
-      window.clearTimeout(copyResetTimerRef.current)
-      copyResetTimerRef.current = window.setTimeout(() => setCopiedId(null), 1600)
-    } catch {
-      const message = "Копирование недоступно. Выделите текст и скопируйте его вручную."
-      setLocalError(message)
-      window.setTimeout(() => setLocalError((current) => current === message ? null : current), 2200)
-    }
-  }, [])
-
   const regenerateContextRef = useRef({ messages, onSendMessage, responseDepth })
   useEffect(() => {
     regenerateContextRef.current = { messages, onSendMessage, responseDepth }
@@ -2965,21 +2954,21 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
     ? messages.slice(0, sheetIndex).reverse().find((item) => item.role === "user")?.content || ""
     : ""
 
+  const shareAttempt = useRef(0)
+  const shareNoticeTimer = useRef(0)
+  useEffect(() => () => {
+    ++shareAttempt.current
+    window.clearTimeout(shareNoticeTimer.current)
+  }, [])
   const handleShare = useCallback(async (text: string) => {
-    const payload = text.trim()
-    if (!payload) return
-    try {
-      if (typeof navigator.share === "function") {
-        await navigator.share({ title: "Malik AI", text: payload.slice(0, 500) })
-        return
-      }
-      await navigator.clipboard?.writeText(payload)
-      setLocalError("Ответ скопирован — можно вставить куда угодно.")
-      window.setTimeout(() => setLocalError(null), 1800)
-    } catch {
-      setLocalError("Не удалось поделиться ответом.")
-      window.setTimeout(() => setLocalError(null), 1800)
-    }
+    if (!text.trim()) return
+    const attempt = ++shareAttempt.current
+    const result = await shareChatAnswer(text)
+    if (attempt !== shareAttempt.current || result === "shared" || result === "cancelled") return
+    const notice = result === "copied" ? "Ответ скопирован целиком." : "Не удалось поделиться ответом. Выделите и скопируйте текст вручную."
+    setLocalError(notice)
+    window.clearTimeout(shareNoticeTimer.current)
+    shareNoticeTimer.current = window.setTimeout(() => setLocalError(current => current === notice ? null : current), result === "copied" ? 2200 : 5000)
   }, [])
 
   // 👍/👎 are saved to the account and restored on load; the same button again clears the mark.
@@ -3305,7 +3294,8 @@ export function ChatView({ messages, workspaceMode = "chat", onSendMessage, onIm
                   questionHasAttachment={message.role === "assistant" && Boolean(messages.slice(0, index).reverse().find((item) => item.role === "user")?.attachments?.length)}
                   questionAttachments={message.role === "assistant" ? messages.slice(0, index).reverse().find((item) => item.role === "user")?.attachments : undefined}
                   onCopy={handleCopy}
-                  copied={copiedId === message.id}
+                  copied={copyResult?.key === message.id && copyResult.ok}
+                  copyFailed={copyResult?.key === message.id && !copyResult.ok}
                   generationType={activeGenerationType}
                   thinkingQuery={lastUserPrompt}
                   onRegenerate={handleRegenerate}

@@ -4,6 +4,7 @@
 // MalikMarkdown, with the private bucket replaced by an in-memory one that
 // keeps the bucket's ETag / If-Match semantics.
 import assert from "node:assert/strict"
+import { verifyChatClipboard } from "./qa-chat-clipboard.mjs"
 import fs from "node:fs"
 import path from "node:path"
 import ts from "typescript"
@@ -352,4 +353,6 @@ await check("interactive blocks render on a public page", async () => {
   assert.ok(html.includes("Выручка по месяцам"), "the chart card is drawn")
 })
 
-console.log(`\n${checks} share-link checks passed`)
+await verifyChatClipboard(load("lib/ui/chat-clipboard.ts"), check)
+
+console.log(`\n${checks} sharing checks passed`)
