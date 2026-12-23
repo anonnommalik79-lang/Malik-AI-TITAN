@@ -77,7 +77,7 @@ export function resolveDomainPlan(input: { prompt: string; messages?: unknown; a
   const anchor = followUp ? (focus.anchor || previous) : ""
   const taskText = followUp ? `${anchor}\n${text}` : text
   const domains = DOMAIN_FEATURES.filter(([, pattern]) => pattern.test(taskText)).map(([name]) => name)
-  const quiet = GREETING.test(text) || isCasualConversationTurn(text) || isUnderstandingCheck(text) || intent.action === "stop"
+  const quiet = !intent.followUpAction && (GREETING.test(text) || isCasualConversationTurn(text) || isUnderstandingCheck(text) || intent.action === "stop")
   const referenceRequest = isReferenceImageRequest(text)
   const transform = !referenceRequest && (TRANSFORM.test(text) || Boolean(intent.followUpAction) || ["transform", "export"].includes(intent.action))
   const explanation = /^(?:(?:пожалуйста|please)\s+)?(?:объясни|расскажи|почему|как\s+(?:работает|создать)|explain|tell\s+me|why|how\s+to|түсіндір)(?!\p{L})/iu.test(text)

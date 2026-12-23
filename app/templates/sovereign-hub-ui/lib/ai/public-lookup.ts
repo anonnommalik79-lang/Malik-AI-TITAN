@@ -1,5 +1,5 @@
 import { isCasualConversationTurn, isNumberReaction, isUnderstandingCheck, normalizeColloquial } from "./colloquial"
-import { isBareContextTurn, isContextEdit, shortFollowUp } from "./short-follow-up"
+import { isBareContextTurn, isContextEdit, isStopCommand, shortFollowUp } from "./short-follow-up"
 
 export type PublicLookup = { term: string; kind: "person" | "term" | "subject"; detail?: "birthplace" }
 
@@ -22,7 +22,7 @@ const specializedTopic = /^(?:(?:the|a|an)\s+)?(?:президент\p{L}*|пр�
 /** A short lookup needs no model classification or maintained list of celebrities. */
 export function publicLookupRequest(prompt: string): PublicLookup | undefined {
   if (prompt.length > 220 || /[\r\n]/u.test(prompt) || isNumberReaction(prompt) || isUnderstandingCheck(prompt) || isCasualConversationTurn(prompt)) return
-  if (shortFollowUp(prompt) || isContextEdit(prompt.trim()) || isBareContextTurn(normalizeColloquial(prompt))) return
+  if (isStopCommand(prompt) || shortFollowUp(prompt) || isContextEdit(prompt.trim()) || isBareContextTurn(normalizeColloquial(prompt))) return
   const text = normalizeColloquial(prompt).replace(openers, "").replace(lookupTail, "").replace(/[\s.?!]+$/u, "").trim()
   const birth = birthplaceQuestion.exec(text)
   const person = (birth?.[1] || birth?.[2] || birth?.[3] || personQuestion.exec(text)?.[1] || personEnding.exec(text)?.[1])?.replace(personRole, "")

@@ -26,12 +26,17 @@ const viewports = [[320, 568], [375, 667], [390, 844], [412, 915], [440, 956], [
 try {
   for (const [width, height] of viewports) {
     const mobile = width < 768
-    const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile })
+    const context = await browser.newContext({ viewport: { width, height }, isMobile: mobile, hasTouch: mobile, serviceWorkers: "block" })
     try {
       await context.addCookies([{ name: "malik-guest", value: "1", url: base, httpOnly: true }])
+      // Test only the app under test. Model favicons and remote assets
+      // must not make the layout test dependent on third-party services.
+      const origin = new URL(base).origin
+      await context.route("**/*", route => new URL(route.request().url()).origin === origin
+        ? route.continue() : route.abort("blockedbyclient"))
       const unexpectedPosts = []
       await context.route(/\/api\/(?:stream|ai\/video|media\/video)(?:[/?]|$)/, route => {
-        if (route.request().method() !== "POST") return route.continue()
+        if (route.request().method() !== "POST") return route.fallback()
         unexpectedPosts.push(route.request().url())
         return route.abort()
       })
@@ -156,29 +161,35 @@ try {
         // iOS can pan and resize only the visual viewport while 100dvh stays tall.
         await editor.blur()
         await editor.tap()
-        // The tap focuses the field while it sits high on the screen (a still
-        // copy stays in the composer), so the browser has nothing to pan.
-        const lifted = await page.evaluate(() => ({
-          top: document.querySelector(".thome-welcome > .thome-composer textarea").getBoundingClientRect().top,
-          ghost: Boolean(document.querySelector(".thome-composer .malik-field-ghost")),
-        }))
-        assert.ok(lifted.ghost && lifted.top < height / 2, "a tap must not leave the focused field under the keyboard")
+        assert.equal(await page.locator(".malik-field-ghost").count(), 0)
+        assert.equal(await editor.evaluate(field => getComputedStyle(field).opacity), "1")
         assert.equal(await editor.evaluate(field => field === document.activeElement), true)
         const visible = { top: 300, height: 566 }
-        await page.evaluate(({ top, height }) => {
-          const viewport = window.visualViewport
-          Object.defineProperties(viewport, {
-            height: { configurable: true, value: height },
-            offsetTop: { configurable: true, value: top },
-            pageTop: { configurable: true, value: top },
-          })
-          viewport.dispatchEvent(new Event("resize"))
-          viewport.dispatchEvent(new Event("scroll"))
-        }, visible)
+        // Sample intermediate iOS keyboard sizes and a change of keyboard
+        // language while editing. No frame should place the input on the art.
+        for (const frame of [{ top: 36, height: 882 }, { top: 140, height: 723 }, { top: 290, height: 603 }, visible]) {
+          const geometry = await page.evaluate(async ({ top, height }) => {
+            const viewport = window.visualViewport
+            Object.defineProperties(viewport, {
+              height: { configurable: true, value: height },
+              offsetTop: { configurable: true, value: top },
+              pageTop: { configurable: true, value: top },
+            })
+            viewport.dispatchEvent(new Event("resize"))
+            viewport.dispatchEvent(new Event("scroll"))
+            await new Promise(resolve => requestAnimationFrame(resolve))
+            const box = sel => document.querySelector(sel).getBoundingClientRect()
+            return {
+              poster: box(".thome-mobile-poster").bottom,
+              dock: box(".thome-welcome > .thome-composer").top,
+              bottom: box(".thome-welcome > .thome-composer").bottom,
+            }
+          }, frame)
+          assert.ok(geometry.poster <= geometry.dock + 1 && geometry.bottom <= frame.top + frame.height)
+        }
         await page.locator('html[data-malik-keyboard="open"]').waitFor({ state: "attached" })
         assert.equal(await page.evaluate(() => window.innerHeight), height)
-        // The composer glides up with the keyboard; wait until it has settled
-        // and the tapped field is back inside it.
+        // The actual editor must stay inside the composer, including during a pan.
         await page.waitForFunction(({ top, height }) => {
           const composer = document.querySelector(".thome-welcome > .thome-composer")?.getBoundingClientRect()
           const field = document.querySelector(".thome-welcome > .thome-composer textarea")?.getBoundingClientRect()
@@ -193,16 +204,11 @@ try {
         console.log("panned keyboard geometry", JSON.stringify(keyboardHome))
         assert.ok(keyboardHome.art.width > 0 && keyboardHome.art.height > 0, "the lunar artwork must remain visible")
         assert.match(keyboardHome.art.background, /malik-mobile-home-lunar-reference\.jpg/)
-        // The owner's keyboard design: nothing moves or resizes - the header,
-        // poster and cards stay exactly where they were with the keyboard
-        // closed, the keyboard covers the lower part, only the composer rises.
-        const same = (open, closed, what) => {
-          assert.ok(Math.abs(open.top - visible.top - closed.y) < 1.5, `${what} must not move with the keyboard open`)
-          assert.ok(Math.abs(open.height - closed.height) < 1.5 && Math.abs(open.width - closed.width) < 1.5, `${what} must not resize with the keyboard open`)
-        }
-        same(keyboardHome.header, bounds.header, "the header")
-        same(keyboardHome.poster, bounds.poster, "the poster")
-        same(keyboardHome.cards, bounds.cards, "the cards")
+        assert.ok(Math.abs(keyboardHome.header.top - visible.top - bounds.header.y) < 1.5)
+        assert.ok(keyboardHome.poster.top >= keyboardHome.header.bottom - 1)
+        assert.ok(keyboardHome.poster.bottom <= keyboardHome.composer.top + 1, "poster must not sit behind input")
+        assert.ok(keyboardHome.cards.bottom <= keyboardHome.composer.top, "shortcuts must stay reachable")
+        assert.ok(Math.abs(keyboardHome.poster.width / keyboardHome.poster.height - 707 / 1042) < .005)
         assert.ok(Math.abs(keyboardHome.art.width - keyboardHome.poster.width) <= 1, "the artwork fills the poster width")
         assert.ok(keyboardHome.composer.bottom <= visible.top + visible.height - 6, "the composer must stay above the keyboard")
         assert.ok(visible.top + visible.height - keyboardHome.composer.bottom <= 24, "no empty gap between composer and keyboard")
@@ -240,9 +246,10 @@ try {
         })
         const openPoster = await page.evaluate(() => document.querySelector(".thome-mobile-poster").getBoundingClientRect().toJSON())
         const openCards = await page.evaluate(() => document.querySelector(".thome-mobile-cards").getBoundingClientRect().toJSON())
-        assert.ok(Math.abs(openPoster.y - bounds.poster.y) < 1.5 && Math.abs(openPoster.height - bounds.poster.height) < 1.5, "the poster does not move or resize")
-        assert.ok(Math.abs(openPoster.width - bounds.poster.width) < 1.5, "the poster keeps its full width")
-        assert.ok(Math.abs(openCards.y - bounds.cards.y) < 1.5 && Math.abs(openCards.height - bounds.cards.height) < 1.5, "the cards do not move")
+        const dock = await composer.boundingBox()
+        assert.ok(openPoster.y >= bounds.header.bottom - 1 && openPoster.bottom <= dock.y + 1)
+        assert.ok(Math.abs(openPoster.width / openPoster.height - 707 / 1042) < .005)
+        assert.ok(openCards.bottom <= dock.y && openCards.height >= 44)
         await editor.blur()
         await page.setViewportSize({ width, height })
         await page.locator('html[data-malik-keyboard="closed"]').waitFor({ state: "attached" })
@@ -290,12 +297,12 @@ try {
             const cards = [...document.querySelectorAll(".thome-mobile-card")].map(el => el.getBoundingClientRect())
             const bottom = window.visualViewport?.height ?? window.innerHeight
             const near = (a, b) => Math.abs(a - b) < 1.5
-            // The design stays exactly as it was with the keyboard closed;
-            // the painted cards keep their hidden markup labels.
             return composer && poster && header && cards.length === 3 &&
               near(header.top, closed.header.y) && near(header.height, closed.header.height) &&
-              near(poster.top, closed.poster.y) && near(poster.height, closed.poster.height) && near(poster.width, closed.poster.width) &&
-              cards.every(c => c.width >= 44 && c.height >= 44) &&
+              poster.top >= header.bottom - 1 && poster.bottom <= composer.top + 1 &&
+              Math.abs(poster.width / poster.height - 707 / 1042) < .005 &&
+              cards.every(c => c.width >= 44 && c.height >= 44 && c.bottom <= composer.top &&
+                document.elementFromPoint(c.left + c.width / 2, c.top + c.height / 2)?.closest(".thome-mobile-card")) &&
               [...document.querySelectorAll(".thome-mobile-card-detail")].every(detail => getComputedStyle(detail).display === "none") &&
               composer.height > 0 && composer.bottom <= bottom && bottom - composer.bottom <= 24
           }, { closed: bounds }, { timeout: 5000 }).catch(async error => {

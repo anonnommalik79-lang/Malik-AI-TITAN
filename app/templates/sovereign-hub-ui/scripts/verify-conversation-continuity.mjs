@@ -95,16 +95,24 @@ for (const item of dialogues) {
       captured.length = 0
       // No answer is substituted: execution stops at the model boundary and
       // we inspect the packet the real existing pipeline would send.
-      const body = { originalQuestion: item.prompt, history: item.history, messages: item.messages, research: false, disableResearch: true }
+      const body = { originalQuestion: item.prompt, history: item.history, messages: item.messages, research: !!item.web, disableResearch: !item.web }
       const prepared = item.owner ? load("lib/server/malik-owner-context.ts").withVerifiedOwnerChatContext(body) : body
-      try { await load("lib/malik-god-router.ts").malikGodAnswer(prepared, { modelId: "malik-max" }) } catch (error) { assert.equal(error.message, "CONVERSATION_CAPTURE_STOP") }
+      const originalFetch = globalThis.fetch
+      let externalCalls = 0
+      if (item.web) globalThis.fetch = async () => { externalCalls++; throw new Error("Unexpected external request") }
+      try { await load("lib/malik-god-router.ts").malikGodAnswer(prepared, { modelId: "malik-max" }) }
+      catch (error) { assert.equal(error.message, "CONVERSATION_CAPTURE_STOP") }
+      finally { globalThis.fetch = originalFetch }
+      assert.equal(externalCalls, 0, "accepting an offer must not issue any search request")
       assert.equal(captured.length, 1, "contextual turn must reach the selected model once")
       assert.ok(captured[0].systemPrompt.includes(`"language":"${item.language}"`))
       assert.ok(/without real receipts|not a successful tool receipt/.test(captured[0].systemPrompt))
       if (item.coding) assert.match(captured[0].taskPrompt, /Code follow-up:/)
       if (item.retained) {
         const packet = load("lib/server/malik-model-router.ts").buildMessages({ model: { id: "malik-max", label: "MalikLLM MAX", provider: "cloudflare", providerModel: "fixture", capabilities: ["chat"] }, ...captured[0] })
-        assert.ok(packet.some(message => String(message.content).includes(item.retained)))
+        for (const text of [item.retained, ...(item.context || [])]) {
+          assert.ok(packet.some(message => String(message.content).includes(text)), "conversation context missing from provider packet")
+        }
       }
     } else if (item.kind === "identity") {
       const result = load("lib/server/malik-owner-context.ts").malikIdentityAnswer({ originalQuestion: item.prompt, history: item.history }, false)

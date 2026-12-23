@@ -295,3 +295,44 @@ test("cancel by alias stops the original task and expired aliases release identi
   finish()
   await flush()
 })
+
+test("a voice-only correction preserves the Motion job and resolves installed voices before queueing", async () => {
+  let locales = []
+  const queued = []
+  const route = workTestLoader({
+    "@/lib/media/request": { resolveMediaUser: async () => ({ authenticated: true, userId: "owner", plan: "free" }) },
+    "@/lib/media/motion-runtime": { motionRuntime: async () => ({}), readMotionBody: req => req.json() },
+    "@/lib/media/motion-pipeline": { motionQualityIssue: () => null },
+    "@/lib/media/motion-queue": { submitMotionJob: job => { queued.push(job); return { job } }, publicMotionJob: job => job },
+    "@/lib/media/motion-voice": { configuredMotionVoiceLocales: async () => locales },
+    "@/lib/media/asset-store": { isValidMediaAssetId: () => true },
+  })("app/api/procedural-video/route.ts")
+  const { resolveCodeVideo } = workTestLoader({})("lib/ai/code-video-intent.ts")
+  const prompt = "Создай видео кодом об истории Казахстана с озвучкой, 16:9, 12 секунд"
+  const history = [{ role: "user", content: prompt }, { role: "assistant", content: "Озвучка ru-RU недоступна.",
+    generatedMedia: { kind: "video", provider: "Malik Motion", status: "failed", prompt } }]
+  const post = change => route.POST(new Request("http://localhost/api/procedural-video", {
+    method: "POST", body: JSON.stringify({ ...resolveCodeVideo(change, history), requestId: randomUUID(), delivery: "chat-job" }),
+  }))
+  const any = "Ок озвучка какая доступна и том делай"
+  const empty = await post(any)
+  assert.equal(empty.status, 503)
+  assert.match((await empty.json()).error, /без озвучки/iu)
+  assert.equal(queued.length, 0)
+  locales = ["kk-KZ", "en-US"]
+  assert.equal((await post("Ещё раз")).status, 422)
+  assert.equal(queued.length, 0)
+  assert.equal((await post(any)).status, 202)
+  assert.equal(queued[0].narration.locale, "kk-KZ")
+  assert.equal(queued[0].duration, 12)
+  assert.equal(queued[0].aspect, "16:9")
+  assert.ok(queued[0].prompt.startsWith(prompt))
+  assert.equal((await post("С озвучкой на английском")).status, 202)
+  assert.equal(queued[1].narration.locale, "en-US")
+  locales.push("ru-RU")
+  assert.equal((await post(any)).status, 202)
+  assert.equal(queued[2].narration.locale, "ru-RU")
+  locales = []
+  assert.equal((await post("Без озвучки")).status, 202)
+  assert.equal(queued[3].narration, undefined)
+})

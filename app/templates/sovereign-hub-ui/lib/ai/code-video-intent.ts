@@ -1,7 +1,8 @@
 import { MOTION_HD_MAX_SECONDS, requestsMotionHd } from "../media/motion-quality"
 import { actionableRequest } from "./artifact-intent"
-import { shortFollowUp } from "./conversation-focus"
-type Turn = {role:string;content:string;generatedMedia?:{kind?:string;provider?:string;prompt?:string}}
+import { latestOffer, shortFollowUp } from "./short-follow-up"
+import { motionVoiceRevision, withVoiceRevision } from "../media/motion-brief"
+type Turn = {role:string;content:string;generatedMedia?:{kind?:string;provider?:string;prompt?:string;status?:string}}
 const medium=/(?:видео|ролик|анимаци\p{L}*|video|animation|clip|бейне)/iu
 const method=/(?:кодом|через\s+код|с\s+помощью\s+кода|на\s+(?:python|javascript|js)|skia|ffmpeg|manim|malik\s+motion|(?:using|with|via|by)\s+(?:code|python|javascript)|programmatic|procedural|процедурн\p{L}*\s+(?:график\p{L}*|анимаци\p{L}*|рендер\p{L}*)|программно|код\s+арқылы)/iu
 const command=/(?:сделай|создай|сгенерируй|смонтируй|отрендери|рендери|делай|create|make|render|generate|produce|жаса)/iu
@@ -27,21 +28,28 @@ export function resolveCodeVideo(input:string,history:readonly Turn[]=[]):{promp
   if(!t||t.length>4000||sourceOnly(t)||question.test(t)||/^(?:не\s+|don't\s+|do\s+not\s+)/iu.test(t))return null
   let prompt=""
   const retriesRender=shortFollowUp(t)==="retry"
+  const revision = motionVoiceRevision(t)
   if(/^\/(?:motion|code-video)(?:\s|$)/iu.test(t))prompt=t.replace(/^\/(?:motion|code-video)\s*/iu,"")
   else if(isCodeVideoTopic(t)&&command.test(t))prompt=t
-  else if(bare.test(t)||retriesRender){
+  else if(bare.test(t)||retriesRender||revision){
     const recent=[...history]
     if(recent.at(-1)?.role==="user"&&actionableRequest(recent.at(-1)!.content)===t)recent.pop()
+    const last = recent.at(-1)
+    // "Делай" accepts the proposed script. It must not submit an older
+    // failed render or spend another render on an already completed video.
+    if (!revision && !retriesRender && last?.role === "assistant" &&
+        (latestOffer(actionableRequest(last.content)) || last.generatedMedia?.status === "ready")) return null
     for(let i=recent.length-1;i>=0&&i>=recent.length-8;i--){
       const turn=recent[i]
       if(turn.role==="assistant"&&turn.generatedMedia?.kind==="video"&&turn.generatedMedia.provider==="Malik Motion"&&turn.generatedMedia.prompt){prompt=turn.generatedMedia.prompt;break}
       if(turn.role!=="user")continue
       const prev=actionableRequest(turn.content)
-      if(isCodeVideoTopic(prev)&&(!retriesRender||command.test(prev)&&!question.test(prev))){prompt=prev;break}
+      if(isCodeVideoTopic(prev)&&(!(retriesRender||revision)||command.test(prev)&&!question.test(prev))){prompt=prev;break}
       if(!bare.test(prev)&&shortFollowUp(prev)!=="retry")break
     }
   }
   if(!prompt)return null
+  if (revision) prompt = withVoiceRevision(prompt, t)
   const seconds=prompt.match(/(\d{1,3})\s*(?:[-‑–]\s*)?(?:секунд\p{L}*|сек\.?|seconds?|secs?|s)(?![\p{L}\d])/iu)
   return {prompt:prompt.slice(0,1600),duration:seconds?Math.min(30,Math.max(4,Number(seconds[1]))):requestsMotionHd(prompt)?MOTION_HD_MAX_SECONDS:10}
 }

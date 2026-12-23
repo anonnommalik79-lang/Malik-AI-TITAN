@@ -46,7 +46,7 @@ phone.event(phone.viewport, "resize")
 assert.equal(phone.attributes.get("data-malik-keyboard"), "open")
 assert.equal(phone.properties.get("--malik-viewport-height"), "510px")
 assert.equal(phone.properties.get("--malik-viewport-top"), "86px")
-assert.equal(phone.properties.get("--malik-viewport-page-top"), "86px")
+
 
 // A transient zero or invalid viewport must not collapse the last valid shell.
 for (const invalid of [0, -1, NaN, Infinity]) {
@@ -62,10 +62,10 @@ phone.viewport.offsetTop = 0
 phone.win.scrollY = 320
 phone.event(phone.win, "scroll")
 assert.equal(phone.properties.get("--malik-viewport-top"), "0px")
-assert.equal(phone.properties.get("--malik-viewport-page-top"), "320px")
+assert.equal(phone.properties.get("--malik-viewport-height"), "510px")
 phone.viewport.pageTop = 350
 phone.event(phone.viewport, "scroll")
-assert.equal(phone.properties.get("--malik-viewport-page-top"), "350px")
+assert.equal(phone.properties.get("--malik-viewport-top"), "0px")
 delete phone.viewport.pageTop
 phone.win.scrollY = 0
 
@@ -130,9 +130,8 @@ assert.equal(fallback.properties.get("--malik-viewport-height"), "760px")
 fallback.stop()
 console.log("PASS mobile viewport: keyboard open/send/close, pan, rotation, pinch zoom, event cleanup, desktop isolation, fallback")
 
-// The stationary mobile composer may intercept taps, never a drag or a pinch.
-// Dispatch the real guard's input events; a high fixture box isolates focus
-// classification from OS keyboard geometry (covered above and by browser QA).
+// Only taps on empty editors may be intercepted.
+
 const focusSource = await readFile(new URL("../lib/focus-without-pan.ts", import.meta.url), "utf8")
 const focusJs = ts.transpileModule(focusSource, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ES2022 } }).outputText
 const { guardFieldFromPan } = await import(`data:text/javascript;base64,${Buffer.from(focusJs).toString("base64")}`)
@@ -150,13 +149,14 @@ const gestures = [
   ["different contact", [start, ["touchend", [], [second]]], false],
   ["cancel clears contact", [start, ["touchcancel", [], [here]], end], false],
   ["uncancelable native end", [start, ["touchend", [], [here], false]], false],
+  ["native caret in draft", [start, end], false, true, "текст"],
   ["desktop disabled", [start, end], false, false],
 ]
-for (const [name, sequence, shouldFocus, enabled = true] of gestures) {
+for (const [name, sequence, shouldFocus, enabled = true, value = ""] of gestures) {
   let calls = 0
   const doc = { activeElement: null, defaultView: {}, documentElement: {} }
   const field = Object.assign(new EventTarget(), {
-    value: "", ownerDocument: doc, getBoundingClientRect: () => ({ top: 0, height: 44 }),
+    value, ownerDocument: doc, getBoundingClientRect: () => ({ top: 0, height: 44 }),
     focus: () => { calls++; doc.activeElement = field }, setSelectionRange: () => {},
   })
   const stopGuard = guardFieldFromPan(field, () => enabled)

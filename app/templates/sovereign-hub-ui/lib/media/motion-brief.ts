@@ -48,7 +48,8 @@ export function motionBrief(prompt: string, aspect?: MotionAspect): MotionBrief 
   const brief: MotionBrief = { aspect: aspect ?? motionAspect(prompt), titles, music, scoreRequested: music && requestsScore.test(prompt) }
   if (/(?:фотореал\p{L}*|реалистич\p{L}*|photorealis\p{L}*|photo-real\p{L}*|realistic CGI|шынайы\s+(?:көрініс|бейне))/iu.test(prompt)
     && !/(?:без\s+фотореализма|without\s+photorealism)/iu.test(prompt)) brief.realism = true
-  if (quiet || noNarration.test(prompt) || !narrationWords.test(prompt)) return brief
+  const revision = lastVoiceRevision(prompt)
+  if (quiet || revision === "off" || !revision && (noNarration.test(prompt) || !narrationWords.test(prompt))) return brief
   const voice = /(?:женск\p{L}*\s+(?:голос|диктор)|диктор[- ]женщин\p{L}*|\bfemale\b|әйел\s+дауысы)/iu.test(prompt) ? "female"
     : /(?:мужск\p{L}*\s+(?:голос|диктор)|диктор[- ]мужчин\p{L}*|\bmale\b|ер\s+адамның\s+дауысы)/iu.test(prompt) ? "male" : "auto"
   const pace = /(?:эпич\p{L}*|документальн\p{L}*|спокойн\p{L}*|\b(?:calm|documentary|epic)\b|баяу)/iu.test(prompt) ? 0.94
@@ -57,5 +58,41 @@ export function motionBrief(prompt: string, aspect?: MotionAspect): MotionBrief 
     : /(?:караоке|пословн\p{L}*|word[ -]by[ -]word|word[ -]level|\bkaraoke\b|сөзбе-сөз)/iu.test(prompt) ? "karaoke"
     : /(?:\b(?:shorts|tiktok|reels)\b|вертикальн\p{L}*\s+клип)/iu.test(prompt) ? "shorts"
     : /(?:кинематограф|документальн|\b(?:cinematic|documentary)\b|деректі)/iu.test(prompt) ? "cinematic" : "minimal"
-  return { ...brief, narration: { locale: narrationLocale(prompt), voice, pace, captions } }
+  const locale = revision && revision !== "available" ? revision : narrationLocale(prompt)
+  return { ...brief, narration: { locale, voice, pace, captions } }
+}
+
+// Only a completed instruction modifies a prior render. A question about the
+// service, a different subject, or a refusal stays in the conversation.
+const voiceChange = /^(?:(?:ну|да|ок(?:ей)?|тогда|ладно|давай|хорошо|но|только|ok|then|please)[,\s]+){0,4}(?:(?:с?делай|продолжай|попробуй|используй|выбери|бери|возьми|use|try|make it)[,\s]+)?(.{1,105}?)\s*[.!…]*$/iu
+const availableVoice = /^(?:(?:с\s+)?(?:люб\p{L}*|доступн\p{L}*|друг\p{L}*)(?:\s+доступн\p{L}*)?\s+(?:озвучк\p{L}*|голос\p{L}*)|(?:озвучк\p{L}*|голос\p{L}*)[,\s]+(?:какая|какой|что|которая|который|любая|любой)[,\s]+(?:есть|доступн\p{L}*)|(?:any|another|whatever)\s+(?:available\s+)?(?:voice|voiceover)(?:\s+is available)?)(?:[,\s]+(?:и\s+)?(?:(?:(?:на|в)\s+)?(?:ней|нем|нём|том|том языке|такой|ей|им)\s+)?(?:с?делай|озвучь|продолжай))?$/iu
+export function motionVoiceRevision(input: string): "available" | "off" | MotionLocale | undefined {
+  if (input.length > 200 || /[?\n]/u.test(input)) return
+  const body = voiceChange.exec(input.trim())?.[1]
+  if (!body) return
+  if (/^(?:без (?:озвучки|диктора|голоса)|without (?:voiceover|narration)|no voiceover|дауыссыз)$/iu.test(body)) return "off"
+  if (availableVoice.test(body) &&
+      (/(?:с?делай|продолжай|возьми|выбери|используй|бери|попробуй|озвучь|давай|люб\p{L}*|use|try|any)/iu.test(input))) return "available"
+  if (/^(?:с\s+)?(?:озвучк\p{L}*|озвучь|voiceover)\s+(?:на\s+(?:казахском|английском|русском)|по[- ](?:казахски|английски|русски)|in (?:english|kazakh|russian))$/iu.test(body)) return narrationLocale(body)
+}
+
+const voiceEditPrefix = "\nУточнение озвучки: "
+
+export function withVoiceRevision(prompt: string, change: string) {
+  const start = prompt.lastIndexOf(voiceEditPrefix)
+  const base = start < 0 ? prompt : prompt.slice(0, start)
+  const suffix = voiceEditPrefix + change
+  return base.slice(0, 1600 - suffix.length) + suffix
+}
+
+export function lastVoiceRevision(prompt: string) {
+  const start = prompt.lastIndexOf(voiceEditPrefix)
+  return start >= 0 ? motionVoiceRevision(prompt.slice(start + voiceEditPrefix.length)) : undefined
+}
+
+/** Select before storyboarding so the script and spoken language agree. */
+export function selectMotionLocale(preferred: MotionLocale, available: readonly MotionLocale[]) {
+  return available.find(locale => locale === preferred)
+    ?? available.find(locale => locale.slice(0, 2) === preferred.slice(0, 2))
+    ?? available[0]
 }
