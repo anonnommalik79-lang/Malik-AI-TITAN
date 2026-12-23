@@ -431,6 +431,18 @@ check("the chat router uses the follow-up, the user's context and the resolved q
   assert.match(router, /!legacyFocus\.followUp/)
 })
 
+
+
+
+check("task invitations are not public lookups", () => {
+  for (const prompt of ["привет помоги задачей", "Привет, помоги с задачей!", "поможешь с заданием", "hello can you help me with a problem", "сәлем есеппен көмектесші"]) {
+    const plan = planIntelligenceTurn({ prompt, messages: [] })
+    const { freshness } = planIntelligenceEvidence({ prompt, messages: [], domain: plan.domain })
+    assert.equal(publicLookupRequest(prompt), undefined, prompt)
+    assert.equal(freshness.needsSearch, false, prompt)
+    assert.equal(shouldUseWeb(prompt), false, prompt)
+  }
+  assert.equal(publicLookupRequest("кто такой Абай")?.kind, "person")
+})
 console.log(failures ? `\n${failures} failing\n` : "\nall on-topic checks passed\n")
 process.exit(failures ? 1 : 0)
-

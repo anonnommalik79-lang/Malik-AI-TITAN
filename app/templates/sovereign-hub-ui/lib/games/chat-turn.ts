@@ -55,7 +55,7 @@ export async function runGameStudioTurn(input: {
   const modelId = MODEL_EXCEPTIONS.has(input.modelId) ? input.defaultModelId : input.modelId
   const model: GameModel = async ({ system, prompt, taskPrompt, maxTokens, temperature, signal }) => {
     const { runStrictMalikModel } = await import("@/lib/server/malik-model-router")
-    const answer = await runStrictMalikModel({ modelId: modelId as never, prompt, taskPrompt, systemPrompt: system, maxTokens, temperature, reasoningEffort: "low", allowCatalog: input.allowCatalog, signal })
+    const answer = await runStrictMalikModel({ modelId: modelId as never, prompt, taskPrompt: taskPrompt || input.prompt, ...(modelId === "malik-turbo" ? { turboLane: "code" as const } : {}), systemPrompt: system, maxTokens, temperature, reasoningEffort: "low", allowCatalog: input.allowCatalog, signal })
     return answer?.content || null
   }
   const { smokeRunGame } = await import("./smoke")

@@ -1,5 +1,8 @@
 "use client"
 
+import { FounderInferenceDetails } from "@/components/sovereign/FounderInferenceDetails"
+import type { FounderInferenceReceipt } from "@/lib/ai/founder-inference-receipt"
+
 import { useCallback, useEffect, useMemo, useState } from "react"
 import { createPortal } from "react-dom"
 import {
@@ -146,6 +149,7 @@ type ActivityRow = {
   createdAt: string
   provider?: string
   model?: string
+  inference?: FounderInferenceReceipt
   userId: string
   userEmail: string
   userName: string
@@ -537,6 +541,7 @@ export function FounderConsoleRuntime() {
                       <div className="malik-founder-request__block">
                         <span>Ответ{row.model ? ` · ${row.provider ? `${row.provider} / ` : ""}${row.model}` : ""}</span>
                         <p>{row.assistantText || "—"}</p>
+                        <FounderInferenceDetails receipt={row.inference} provider={row.provider} model={row.model} />
                       </div>
                     </div>
                   ) : null}

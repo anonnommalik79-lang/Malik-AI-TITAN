@@ -68,7 +68,12 @@ function casualTurnKind(prompt: string): "greeting" | "reaction" | "acknowledgem
   if (isConversationAcknowledgement(text)) return "acknowledgement"
 }
 
-export const isCasualConversationTurn = (prompt: string) => casualTurnKind(prompt) !== undefined
+/** A request to help before the actual task is supplied is not a named entity. */
+export function isTaskInvitation(prompt: string): boolean {
+  const text = String(prompt || "").normalize("NFKC").trim().replace(/[.?!…]+$/u, "").replace(/\s+/gu, " ")
+  return /^(?:(?:пр[ие]вет(?:ик)?|здравствуй(?:те)?|салам|сәлем|hi|hello|hey)[,\s]+)?(?:(?:пожалуйста|please)[,\s]+)?(?:(?:(?:можешь|можете|можно)\s+)?(?:помоги(?:те)?|помочь|поможешь|поможете)(?:\s+мне)?(?:\s+(?:(?:с|со)\s+)?(?:задач(?:ей|ею|ами|ей-то|а|у|и)|задани(?:ем|ями|е)|вопрос(?:ом|ами)|урок(?:ом|ами)|домашкой))?|(?:can|could|will)\s+you\s+help(?:\s+me)?(?:\s+with\s+(?:(?:a|my|the)\s+)?(?:task|problem|question|homework))?|help\s+me(?:\s+with\s+(?:(?:a|my|the)\s+)?(?:task|problem|question|homework))?|(?:маған\s+)?(?:көмектес(?:ші|іңіз)?|көмек\s+керек)|(?:есеп(?:ке|пен)?|тапсырма(?:ға|мен)?)\s+көмектес(?:ші|іңіз)?)(?:[,\s]+(?:пожалуйста|please))?$/iu.test(text)
+}
+export const isCasualConversationTurn = (prompt: string) => casualTurnKind(prompt) !== undefined || isTaskInvitation(prompt)
 export const isConversationalReaction = (prompt: string) => casualTurnKind(prompt) === "reaction"
 
 export function isNumberReaction(prompt: string): boolean {

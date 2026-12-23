@@ -142,24 +142,46 @@ export function nextMediaResetAt(kind: MediaKind = "video"): string {
   return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1)).toISOString()
 }
 
-export async function getImageCreditStatus(input: { userId?: string; plan?: AIPlan }) {
+export async function getImageCreditStatus(
+  input: { userId?: string; plan?: AIPlan },
+  options: { skipOwnerUsage?: boolean } = {},
+) {
   const userId = input.userId?.trim() || "guest"
   const tier = resolveUserTier(userId === "guest" ? undefined : userId, input.plan || "free")
   const daily = imageDailyCredits(tier)
+  // The server-authorized owner has no application quota. Database usage is
+  // informational only; an unavailable counter must not deny this entitlement.
+  if (tier === "owner") {
+    let used: number | null = null
+    let used4k: number | null = null
+    if (!options.skipOwnerUsage) {
+      try {
+        [used, used4k] = await Promise.all([
+          getPersistedUsage(userId, "image"),
+          getPersistedUsage(userId, "image4k"),
+        ])
+      } catch {
+        console.warn("[MALIK_IMAGE_CREDITS] owner usage unavailable")
+      }
+    }
+    return {
+      plan: tier, daily, used, remaining: daily, costs: getImageCreditCosts(),
+      max4kPerDay: daily, used4k, remaining4k: daily,
+      resetAt: nextMediaResetAt("image"),
+    }
+  }
   const used = await getPersistedUsage(userId, "image")
-  const max4kPerDay = tier === "owner"
-    ? Number.MAX_SAFE_INTEGER
-    : Math.max(0, Math.floor(readLimit("IMAGE_MAX_4K_PER_DAY", 2)))
+  const max4kPerDay = Math.max(0, Math.floor(readLimit("IMAGE_MAX_4K_PER_DAY", 2)))
   const used4k = await getPersistedUsage(userId, "image4k")
   return {
     plan: tier,
     daily,
     used,
-    remaining: tier === "owner" ? Number.MAX_SAFE_INTEGER : Math.max(0, daily - used),
+    remaining: Math.max(0, daily - used),
     costs: getImageCreditCosts(),
     max4kPerDay,
     used4k,
-    remaining4k: tier === "owner" ? Number.MAX_SAFE_INTEGER : Math.max(0, max4kPerDay - used4k),
+    remaining4k: Math.max(0, max4kPerDay - used4k),
     resetAt: nextMediaResetAt("image"),
   }
 }
@@ -169,7 +191,7 @@ export async function checkImageCreditLimit(input: {
   plan?: AIPlan
   size: ImageCreditSize
 }) {
-  const status = await getImageCreditStatus(input)
+  const status = await getImageCreditStatus(input, { skipOwnerUsage: true })
   const cost = imageCreditCost(input.size)
 
   if (input.size === "4K" && status.remaining4k <= 0) {

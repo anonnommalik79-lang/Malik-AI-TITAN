@@ -23,7 +23,7 @@ export async function websiteModel(job: WebsiteJob, system: string, prompt: stri
   const reservation = job.plan === "owner" ? null : await retryCompute(() => computeService.reserveCompute(job.actor, estimateCompute("agent"), "agent", randomUUID()))
   let generated = false
   try {
-    const answer = await runStrictMalikModel({ modelId, prompt, systemPrompt: system, maxTokens: budget, ...websiteModelPolicy(prompt), allowCatalog: hasMalikProAccess(job.plan), signal })
+    const answer = await runStrictMalikModel({ modelId, prompt, ...(modelId === "malik-turbo" ? { turboLane: "code" as const } : {}), systemPrompt: system, maxTokens: budget, ...websiteModelPolicy(prompt), allowCatalog: hasMalikProAccess(job.plan), signal })
     if (!answer?.content?.trim() || answer.incomplete) throw new Error("INCOMPLETE_MODEL_SOURCE")
     recordGeneratedTextTokens(job.actor, job.plan, answer.content)
     await recordChatUsage(job.actor, job.plan, "code", Math.ceil(answer.content.length / 3))

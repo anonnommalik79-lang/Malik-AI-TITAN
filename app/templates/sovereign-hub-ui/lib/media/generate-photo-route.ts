@@ -199,7 +199,9 @@ export async function handleMalikPhotoGenerationRequest(request: Request) {
     let credit: Awaited<ReturnType<typeof checkImageCreditLimit>>
     try {
       credit = await checkImageCreditLimit({ userId: user.userId, plan: user.plan, size: imageSize })
-    } catch {
+    } catch (error) {
+      const code = String((error as { code?: unknown })?.code || "")
+      console.warn("[MALIK_IMAGE_CREDITS] read failed", /^[A-Z0-9_]{1,80}$/u.test(code) ? code : "UNKNOWN")
       // A storage outage is not a zero balance. Never call a provider without
       // a verified allowance, or ask clients to automatically replay this POST.
       return Response.json({
@@ -233,7 +235,12 @@ export async function handleMalikPhotoGenerationRequest(request: Request) {
       try {
         await recordImageCreditUsage(user.userId, imageSize)
         return null
-      } catch {
+      } catch (error) {
+        const code = String((error as { code?: unknown })?.code || "")
+        console.warn("[MALIK_IMAGE_CREDITS] usage write unconfirmed", /^[A-Z0-9_]{1,80}$/u.test(code) ? code : "UNKNOWN")
+        // Owner usage is informational, not a charge or a quota reservation.
+        // Do not replay an ambiguous write or discard an already generated image.
+        if (credit.plan === "owner") return null
         // A lost acknowledgement may mean the write already committed. Never
         // repeat it, release unaccounted media, or promise a refund.
         return Response.json({
