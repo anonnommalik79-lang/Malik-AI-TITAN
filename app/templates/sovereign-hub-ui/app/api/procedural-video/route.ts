@@ -3,7 +3,7 @@ import { acquireMotionSlot, motionRuntime, readMotionBody } from "@/lib/media/mo
 import { motionErrorMessage, motionQualityIssue, renderMotion, saveMotionVideo } from "@/lib/media/motion-pipeline"
 import { cancelMotionJob, findMotionJob, motionCooldown, publicMotionJob, recordMotionCompletion, submitMotionJob } from "@/lib/media/motion-queue"
 import { MOTION_HD_MAX_SECONDS, requestsMotionHd, type MotionQuality } from "@/lib/media/motion-quality"
-import { MOTION_ASPECTS, motionAspect, type MotionAspect, type MotionNarration } from "@/lib/media/motion-brief"
+import { MOTION_ASPECTS, motionAspect, motionBrief, lastVoiceRevision, selectMotionLocale, type MotionAspect, type MotionNarration } from "@/lib/media/motion-brief"
 import { configuredMotionVoiceLocales } from "@/lib/media/motion-voice"
 import { isValidMediaAssetId } from "@/lib/media/asset-store"
 
@@ -96,6 +96,24 @@ export async function POST(req: Request) {
   const requestedFps = /(?<!\d)(\d{1,3})\s*(?:fps|кадр\p{L}*\/с)(?!\p{L})/iu.exec(prompt)?.[1]
   const supportedFps = quality === "1080p" ? 15 : Math.min(18, Math.max(10, Math.floor(360 / duration)))
   if (requestedFps && Number(requestedFps) !== supportedFps) return json("Для выбранного формата доступно " + supportedFps + " FPS. Измените FPS в запросе или уберите это требование.", 422)
+  // Never silently drop voice-over or substitute a language unless the
+  // user chose an available alternative. Check before reserving a render.
+  if (prompt && body?.delivery === "chat-job") {
+    const revision = lastVoiceRevision(prompt)
+    const speech = motionBrief(prompt, aspect).narration
+    if (speech) {
+      const locales = await configuredMotionVoiceLocales()
+      if (!locales.length) return json("В Malik Motion сейчас нет доступных голосов. Чтобы сохранить сюжет и сделать ролик без голоса, напишите «Без озвучки».", 503)
+      const locale = revision === "available" ? selectMotionLocale(speech.locale, locales) : speech.locale
+      if (!locale || !locales.includes(locale)) return json("Озвучка " + speech.locale + " недоступна. Доступно: " + locales.join(", ") + ". Можно выбрать язык или написать «Используй любую доступную озвучку».", 422)
+      const voice = revision === "available" ? "auto" : speech.voice
+      if (voice !== "auto" && !(await configuredMotionVoiceLocales(voice)).includes(locale)) {
+        return json("Запрошенный голос " + locale + " недоступен. Выберите другой голос или напишите «Используй любую доступную озвучку».", 422)
+      }
+      narration = { ...speech, locale, voice }
+    }
+  }
+  if (req.signal.aborted) return json("Запрос остановлен.", 499)
   const input = { prompt, duration, scenes, quality, aspect, narration }
   if (body?.delivery === "chat-job") {
     if (!isValidMediaAssetId(body.requestId)) return json("Некорректный идентификатор запроса.", 400)

@@ -113,22 +113,29 @@ function withClientTimeZone(init?: RequestInit) {
   }
 }
 
-function parsePrompt(init?: RequestInit) {
-  if (typeof init?.body !== "string") return ""
+function parsePendingRequest(init?: RequestInit): Pick<PendingBackgroundTurn, "prompt" | "chatId" | "assistantMessageId"> {
+  if (typeof init?.body !== "string") return { prompt: "" }
   try {
     const body = JSON.parse(init.body)
-    return String(body?.originalQuestion || body?.prompt || body?.message || body?.question || "").trim().slice(0, 8000)
+    const validId = (id: unknown): id is string => typeof id === "string" && !!id.trim() && id.length <= 200
+    // The dashboard already knows both IDs. Persist them before the request
+    // leaves; inferring from the active tab races navigation and branching.
+    if (validId(body?.chatId) && validId(body?.assistantMessageId)) {
+      return { chatId: body.chatId, assistantMessageId: body.assistantMessageId, prompt: "" }
+    }
+    const prompt = body?.originalQuestion || body?.prompt || body?.message || body?.question
+    // Don't turn an overlong question into a misleading prefix match.
+    return { prompt: typeof prompt === "string" && prompt.length < 8000 ? prompt.trim() : "" }
   } catch {
-    return ""
+    return { prompt: "" }
   }
 }
 
 function normalizedPrompt(value: unknown) {
-  return String(value || "")
-    .replace(/\s+/g, " ")
-    .trim()
-    .toLocaleLowerCase()
-    .slice(0, 1200)
+  // Previous versions truncated to 8000 when queuing. A stored prefix isn't
+  // enough evidence to attach a result, even if the open tab looks similar.
+  if (typeof value !== "string" || value.length >= 8000) return ""
+  return value.replace(/\s+/g, " ").trim().toLowerCase()
 }
 
 function scopedDashboardKey(accountKey: string) {
@@ -193,25 +200,26 @@ function findTurnLocation(runtime: BackgroundRuntime, accountKey: string, turn: 
     const chats = Array.isArray(state?.chats) ? state.chats : []
     const wanted = normalizedPrompt(turn.prompt)
 
-    let best: { score: number; chatId: string; assistantMessageId: string } | null = null
+    if (!wanted) return turn
+    let match: { chatId: string; assistantMessageId: string } | null = null
     for (const chat of chats) {
+      if (typeof chat?.id !== "string" || !chat.id || (turn.chatId && chat.id !== turn.chatId)) continue
       const messages = Array.isArray(chat?.messages) ? chat.messages : []
       for (let index = messages.length - 1; index >= 0; index -= 1) {
         const assistant = messages[index]
         if (assistant?.role !== "assistant" || !assistant?.isStreaming || !assistant?.id) continue
         const previous = messages[index - 1]
         const previousPrompt = previous?.role === "user" ? normalizedPrompt(previous.content) : ""
-        let score = 1
-        if (wanted && previousPrompt && (wanted === previousPrompt || wanted.includes(previousPrompt) || previousPrompt.includes(wanted))) score += 100
-        if (chat?.id && state?.activeChatId === chat.id) score += 10
-        if (!best || score > best.score) {
-          best = { score, chatId: String(chat.id), assistantMessageId: String(assistant.id) }
-        }
+        if (previousPrompt !== wanted || typeof assistant.id !== "string" ||
+          (turn.assistantMessageId && assistant.id !== turn.assistantMessageId)) continue
+        // Old queued turns lack IDs. Only an unambiguous full match can be
+        // recovered: common follow-ups ("continue") can appear in many chats.
+        if (match) return turn
+        match = { chatId: chat.id, assistantMessageId: assistant.id }
       }
     }
 
-    if (!best) return turn
-    return { ...turn, chatId: best.chatId, assistantMessageId: best.assistantMessageId }
+    return match ? { ...turn, ...match } : turn
   } catch {
     return turn
   }
@@ -251,7 +259,17 @@ function patchRecoveredTurn(
         : String(result.error || "Malik AI не смог завершить фоновый ответ.").trim()
     if (!content) return false
 
-    const patchMessage = (message: any) => message?.id === mapped.assistantMessageId
+    if (Array.isArray(state?.deletedChatIds) && state.deletedChatIds.includes(mapped.chatId)) return "obsolete"
+    const targetChat = Array.isArray(state?.chats) ? state.chats.find((chat: any) => chat?.id === mapped.chatId) : null
+    const target = Array.isArray(targetChat?.messages)
+      ? targetChat.messages.find((message: any) => message?.id === mapped.assistantMessageId && message.role === "assistant")
+      : null
+    if (!target) return false // The dashboard may not have saved its first snapshot yet.
+    // Regenerate intentionally reuses the message ID and gives the new
+    // answer a fresh timestamp. Never overwrite this newer generation.
+    if (Date.parse(String(target.timestamp || "")) > turn.createdAt) return "obsolete"
+
+    const patchMessage = (message: any) => message?.role === "assistant" && message.id === mapped.assistantMessageId
       ? {
           ...message,
           content,
@@ -280,7 +298,9 @@ function patchRecoveredTurn(
         ? { ...chat, messages: Array.isArray(chat.messages) ? chat.messages.map(patchMessage) : chat.messages }
         : chat)
     }
-    if (Array.isArray(state?.messages)) state.messages = state.messages.map(patchMessage)
+    if (state.activeChatId === mapped.chatId && Array.isArray(state.messages)) {
+      state.messages = state.messages.map(patchMessage)
+    }
 
     runtime.rawSetItem.call(window.localStorage, key, JSON.stringify(state))
     return true
@@ -346,9 +366,14 @@ function scheduleRecoveryReload(runtime: BackgroundRuntime, accountKey: string) 
 function pollDetachedTurn(runtime: BackgroundRuntime, accountKey: string, turnId: string) {
   const timerKey = `${accountKey}:${turnId}`
   if (runtime.recoveryTimers.has(timerKey)) return
+  // The backend result is final even if the dashboard has not saved its
+  // local target yet. Retry local attachment only; don't fetch it every 12s.
+  let terminal: BackgroundTurnResult | undefined
+  let localRetries = 0
 
   const poll = async () => {
     runtime.recoveryTimers.delete(timerKey)
+    if (runtime.currentAccountKey !== accountKey) return
     const pending = readPending(runtime, accountKey).find((item) => item.turnId === turnId)
     if (!pending || (!pending.detached && pending.pageId === runtime.pageId)) return
 
@@ -359,45 +384,52 @@ function pollDetachedTurn(runtime: BackgroundRuntime, accountKey: string, turnId
     }
 
     try {
-      const response = await runtime.baseFetch(`${BACKGROUND_STREAM_PATH}/${encodeURIComponent(turnId)}`, {
-        method: "GET",
-        cache: "no-store",
-        headers: { Accept: "application/json" },
-      })
-      if (response.status === 404) {
-        // Newly created turns can briefly be absent. Do not retry forever
-        // for inaccessible or permanently missing records.
-        if (Date.now() - pending.createdAt < 30_000) retryLater()
-        return
-      }
-      if (response.status === 429) {
-        retryLater(RECOVERY_RATE_LIMIT_POLL_MS)
-        return
-      }
-      if (response.status >= 500) {
-        // Keep the pending turn on temporary outages; avoid hot polling.
-        retryLater(RECOVERY_OUTAGE_POLL_MS)
-        return
-      }
-      if (!response.ok) return // 401/403: authentication failures are terminal.
-      const payload = await response.json().catch(() => null) as { turn?: BackgroundTurnResult } | null
-      const result = payload?.turn
+      let result = terminal
       if (!result) {
-        retryLater(RECOVERY_OUTAGE_POLL_MS)
-        return
-      }
-      if (result.status === "pending") {
-        retryLater()
-        return
-      }
-      if (result.status === "complete" || result.status === "failed") {
-        const patched = patchRecoveredTurn(runtime, accountKey, pending, result)
-        if (!patched) {
+        const response = await runtime.baseFetch(`${BACKGROUND_STREAM_PATH}/${encodeURIComponent(turnId)}`, {
+          method: "GET",
+          cache: "no-store",
+          headers: { Accept: "application/json" },
+        })
+        if (response.status === 404) {
+          // Newly created turns can briefly be absent. Do not retry forever
+          // for inaccessible or permanently missing records.
+          if (Date.now() - pending.createdAt < 30_000) retryLater()
+          return
+        }
+        if (response.status === 429) {
+          retryLater(RECOVERY_RATE_LIMIT_POLL_MS)
+          return
+        }
+        if (response.status >= 500) {
+          // Keep the pending turn on temporary outages; avoid hot polling.
           retryLater(RECOVERY_OUTAGE_POLL_MS)
           return
         }
+        if (!response.ok) return // 401/403: authentication failures are terminal.
+        const payload = await response.json().catch(() => null) as { turn?: BackgroundTurnResult } | null
+        result = payload?.turn
+        if (!result) {
+          retryLater(RECOVERY_OUTAGE_POLL_MS)
+          return
+        }
+        if (result.status === "pending") {
+          retryLater()
+          return
+        }
+      }
+      if (runtime.currentAccountKey !== accountKey) return
+      if (result.status === "complete" || result.status === "failed") {
+        terminal = result
+        const patched = patchRecoveredTurn(runtime, accountKey, pending, result)
+        if (!patched) {
+          // The dashboard usually writes within a second. Leave an unresolved
+          // legacy turn queued for the next visit instead of polling all week.
+          if (localRetries++ < 3) retryLater(RECOVERY_OUTAGE_POLL_MS)
+          return
+        }
         removePending(runtime, accountKey, turnId)
-        scheduleRecoveryReload(runtime, accountKey)
+        if (patched === true) scheduleRecoveryReload(runtime, accountKey)
       }
     } catch {
       retryLater(RECOVERY_OUTAGE_POLL_MS)
@@ -473,12 +505,12 @@ function installBackgroundRuntime(
 
     const pending: PendingBackgroundTurn = {
       turnId,
-      prompt: parsePrompt(nextInit),
+      ...parsePendingRequest(nextInit),
       createdAt: Date.now(),
       pageId: runtime.pageId,
     }
     upsertPending(runtime, accountAtStart, pending)
-    scheduleTurnLocationCapture(runtime, accountAtStart, turnId)
+    if (!pending.chatId || !pending.assistantMessageId) scheduleTurnLocationCapture(runtime, accountAtStart, turnId)
 
     const target = requestUrl(input)
     target.pathname = BACKGROUND_STREAM_PATH

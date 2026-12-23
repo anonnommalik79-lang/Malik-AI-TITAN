@@ -49,8 +49,8 @@ function valueOf(body: string, type: string, shared: string[]): string {
  * addresses and sheet boundaries; a missing cell must not shift its neighbour.
  * Numeric serials and other raw values are not formatted using workbook styles.
  */
-export function chatXlsxContext(entries: ReadonlyMap<string, Buffer>, cap: number): string {
-  const shared = xlsxSharedStrings(entries.get("xl/sharedStrings.xml")?.toString("utf8") || "")
+export function chatXlsxContext(entries: ReadonlyMap<string, string>, cap: number): string {
+  const shared = xlsxSharedStrings(entries.get("xl/sharedStrings.xml") || "")
   const sheets = Array.from(entries.keys()).filter(path => SHEET_PATH.test(path)).sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
   const lines: string[] = []
   const omitted = "[More worksheet cells omitted by the attachment context limit.]"
@@ -62,7 +62,7 @@ export function chatXlsxContext(entries: ReadonlyMap<string, Buffer>, cap: numbe
     return true
   }
   for (const path of sheets) {
-    const xml = entries.get(path)!.toString("utf8")
+    const xml = entries.get(path)!
     const body = /<sheetData(?:\s[^>]*)?>([\s\S]*?)<\/sheetData>/.exec(xml)?.[1] || ""
     let heading = "[" + path.split("/").pop() + "]"
     for (const cell of body.matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {

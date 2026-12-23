@@ -383,7 +383,15 @@ check("the UI supports tables, code copy and frame-bounded live streaming", () =
   const markdown = fs.readFileSync("components/sovereign/MalikMarkdown.tsx", "utf8")
   const dashboard = fs.readFileSync("components/sovereign/dashboard.tsx", "utf8")
   assert.match(markdown, /malik-md-table/)
-  assert.match(markdown, /navigator\.clipboard\.writeText/)
+  const clipboard = fs.readFileSync("lib/ui/chat-clipboard.ts", "utf8")
+  const hook = fs.readFileSync("hooks/use-chat-copy.ts", "utf8")
+  assert.match(markdown, /useChatCopy\(\)/)
+  assert.match(markdown, /copy\("code", code\)/)
+  assert.match(hook, /await copyChatText\(text\)/)
+  assert.match(clipboard, /await clipboard\.writeText\(text\)/)
+  assert.match(clipboard, /document\.execCommand\("copy"\) === true/)
+  // Native rejection, absent API, fallback success/failure and full text are
+  // exercised against the real helper by the share-link regression suite.
   // The old word-by-word reveal was replaced with true SSE rendering.
   // Check that updates are frame-bounded and do not rerender on every token.
   assert.match(dashboard, /const flushLive = \(\) => \{/)

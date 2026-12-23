@@ -8,7 +8,7 @@ import { localMotionProgram } from "./motion-fallback"
 import { motionMemoryIsLow, motionRuntime, runMotion } from "./motion-runtime"
 import { planMotion } from "./motion-storyboard"
 import { motionBrief, type MotionAspect, type MotionNarration } from "./motion-brief"
-import { MotionVoiceUnavailable, synthesizeMotionVoice, type MotionVoiceTrack } from "./motion-voice"
+import { MotionVoiceUnavailable, requireConfiguredMotionVoice, synthesizeMotionVoice, type MotionVoiceTrack } from "./motion-voice"
 import { MOTION_CAPTION_MIME, MOTION_HD_MAX_SECONDS, MOTION_HD_MIN_BUDGET, type MOTION_STAGES, type MotionCaptionFormat, type MotionCaptionUrls, type MotionFormat, type MotionQuality } from "./motion-quality"
 
 export type MotionStage = typeof MOTION_STAGES[number]
@@ -47,6 +47,11 @@ export async function renderMotion(input: MotionInput, owner: MotionOwner, signa
   const qualityIssue = motionQualityIssue(quality, duration, brief.aspect)
   if (qualityIssue) throw new MotionError(qualityIssue.message)
   ensureMotionHeadroom(quality)
+  if (brief.narration) {
+    signal.throwIfAborted()
+    await requireConfiguredMotionVoice(brief.narration)
+    signal.throwIfAborted()
+  }
   let mode: MotionMode = "manual"
   let program: { scenes: MotionInput["scenes"]; audio?: string } | null = { scenes: input.scenes }
   const local = () => brief.realism ? null : localMotionProgram(prompt)

@@ -93,7 +93,7 @@ export async function websiteProjectsRequest(request: Request, id?: string) {
       await websiteStore.update(owner, id, current => { current.plan = identity.plan; current.authorizationExpiresAt = Date.now() + 15 * 60_000 })
       job = await stepProject(owner, id, { signal: request.signal })
     } else if (["cancel", "pause", "resume", "edit", "restore"].includes(action)) {
-      job = await websiteStore.control(identity.userId, id, action as "cancel" | "pause" | "resume" | "edit" | "restore", String(body.prompt || ""), String(body.revisionId || ""))
+      job = await websiteStore.control(identity.userId, id, action as "cancel" | "pause" | "resume" | "edit" | "restore", String(body.prompt || ""), String(body.revisionId || ""), identity.plan)
     } else return json({ ok: false, code: "INVALID_PROJECT_ACTION" }, 400)
     return json({ ok: true, job: publicJob(job!) })
   } catch (error) {

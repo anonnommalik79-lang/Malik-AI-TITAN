@@ -502,14 +502,17 @@ for (const width of WIDTHS) {
     assert.equal(await journal.getAttribute("aria-expanded"), "true", "real execution journal is available on demand")
   })
 
-  await check("turn: clipboard denial does not report a successful copy", width, async (page) => {
+  await check("turn: both clipboard methods denied do not report a successful copy", width, async (page) => {
     await send(page, "Ответь кратко", { chunks: [SHORT], everyMs: 0, thinkMs: 350 })
     const row = assistant(page)
     await row.locator(".malik-md").waitFor({ timeout: 10_000 })
     await waitIdle(page)
-    await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined }))
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", { configurable: true, value: undefined })
+      document.execCommand = () => false
+    })
     await row.getByRole("button", { name: "Копировать ответ" }).click()
-    await page.getByText("Копирование недоступно.", { exact: false }).waitFor({ timeout: 8000 })
+    await row.getByRole("status").filter({ hasText: "Не удалось скопировать." }).waitFor({ timeout: 8000 })
     assert.equal(await row.locator(".malik-copy-action.is-copied").count(), 0)
   })
 

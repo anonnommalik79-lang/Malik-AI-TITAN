@@ -70,7 +70,7 @@ export type ChartViewProps = {
 }
 
 /** The plot alone: axes, marks, tooltip. Shared by charts and dashboards. */
-export function ChartView({ kind, data, unit, height, hidden = [], seriesKinds, scatter, xLabel, yLabel, connectGaps = true }: ChartViewProps) {
+export function ChartView({ kind, data, unit, height, hidden = [], seriesKinds, scatter, xLabel, yLabel, connectGaps = false }: ChartViewProps) {
   const R = useRecharts()
   const rows = useMemo(() => rowsOf(data), [data])
   if (!R) return <Skeleton height={height} />
@@ -262,8 +262,11 @@ function ChartBody({ block, storeKey, persist, big }: { block: ChartBlock; store
   const toggle = (name: string) => { if (!visibility.toggle(name)) say("Нужна хотя бы одна серия") }
   const height = big ? 460 : pie ? 260 : block.chart === "hbar" ? Math.min(520, 70 + data.labels.length * 34) : 250
   const csv = () => {
+    const bubble = block.chart === "bubble"
     const lines = scatter
-      ? [["series", block.xLabel || "x", block.yLabel || "y", "label"].map(csvCell).join(","), ...block.scatter!.flatMap((item) => item.points.map((point) => [item.name, point.x, point.y, point.label || ""].map(csvCell).join(",")))]
+      ? [["series", block.xLabel || "x", block.yLabel || "y", "label", ...(bubble ? ["size"] : [])].map(csvCell).join(","),
+          ...block.scatter!.flatMap((item) => item.points.map((point) =>
+            [item.name, point.x, point.y, point.label || "", ...(bubble ? [point.size] : [])].map(csvCell).join(",")))]
       : [["", ...data.series.map((item) => item.name)].map(csvCell).join(","), ...data.labels.map((label, at) => [label, ...data.series.map((item) => item.values[at])].map(csvCell).join(","))]
     download(fileName(block.title, "csv"), "﻿" + lines.join("\n"), "text/csv;charset=utf-8")
     setMenu(false)

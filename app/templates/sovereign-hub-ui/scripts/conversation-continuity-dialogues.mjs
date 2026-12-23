@@ -113,3 +113,36 @@ dialogues.push(
     history: [turn("user", "Объясни как сделать видео кодом"), turn("assistant", "Это покадровая анимация.")], expected: null },
   { name: "video/no-context-does-not-repeat-a-render", kind: "video-plan", prompt: "ещё раз", history: [], expected: null },
 )
+
+const subject = "Создай видео кодом об истории Казахстана с озвучкой, 12 секунд. Отвечай по-русски."
+const failed = [turn("user", subject), {
+  ...turn("assistant", "Нейросетевая озвучка ru-RU сейчас недоступна."),
+  generatedMedia: { kind: "video", provider: "Malik Motion", prompt: subject, status: "failed" },
+}]
+const adjustment = "Ок озвучка какая доступна и том делай"
+const offer = "Если вам подходит такой вариант, дайте знать, и я подготовлю полностью готовый скрипт."
+const proposed = [...failed, turn("user", adjustment), turn("assistant", offer)]
+for (const prompt of ["Делай", "ну делай так", "ну делац так", "Да", "Ок", "Go ahead", "Солай жаса"]) {
+  dialogues.push(
+    { name: "confirmation/" + prompt, kind: "intent", prompt, history: [...proposed, turn("user", prompt)],
+      expected: { followUp: true, followUpAction: "accept", target: "code", requiresFreshData: false, source: offer } },
+    { name: "no-replay/" + prompt, kind: "video-plan", prompt, history: proposed, expected: null },
+  )
+}
+dialogues.push(
+  { name: "pipeline/accepted-offer-reaches-max", kind: "pipeline", prompt: "Делай", history: proposed, language: "ru", retained: offer, context: [subject, adjustment], coding: true, web: true },
+  { name: "confirmation/no-source", kind: "intent", prompt: "Делай", history: [], expected: { followUp: false, clarification: "missing-source", requiresFreshData: false } },
+  { name: "confirmation/edit-ending", kind: "intent", prompt: "Продолжай, но в конце добавь таблицу", history: contextualCode,
+    expected: { target: "code", followUp: true, followUpAction: "extend" } },
+  { name: "confirmation/switch-before-accept", kind: "intent", prompt: "Делай",
+    history: [...contextualCode, turn("user", "А теперь напиши стих про море"), turn("assistant", "Могу добавить припев.")],
+    expected: { target: "text", followUpAction: "accept", source: "Могу добавить припев." } },
+  { name: "confirmation/switch-focus", kind: "focus", prompt: "продолжай",
+    history: [...contextualCode, turn("user", "А теперь напиши стих про море"), turn("assistant", "Стих")],
+    expected: { anchor: "А теперь напиши стих про море" } },
+  { name: "video/amend-after-voice-failure", kind: "video-plan", prompt: adjustment, history: failed,
+    expected: { prompt: subject + "\nУточнение озвучки: " + adjustment, duration: 12 } },
+  { name: "video/voice-query-is-not-consent", kind: "video-plan", prompt: "Какая озвучка доступна?", history: failed, expected: null },
+  { name: "video/voice-edit-stops-at-topic-change", kind: "video-plan", prompt: "Без озвучки",
+    history: [...failed, turn("user", "Напиши стих про море"), turn("assistant", "Стих")], expected: null },
+)

@@ -544,8 +544,7 @@ function HomeComposer({
     folderInputRef.current?.setAttribute("directory", "")
   }, [])
 
-  // On the phone home a tap on the field opens the keyboard over a still design:
-  // the page never pans, only the composer rises above the keyboard.
+  // Keep native caret placement in existing drafts, including after a preset.
   useEffect(() => {
     const field = textareaRef.current
     if (!field) return
@@ -1136,7 +1135,7 @@ function MalikHybridHomeInner(props: MalikHybridHomeProps) {
     }
     // iOS opens the keyboard when focus is set during the tap; the page stays still.
     const field = button.closest(".thome-welcome")?.querySelector<HTMLTextAreaElement>(".thome-composer textarea")
-    if (field) focusWithoutPan(field, { rise: false })
+    if (field) focusWithoutPan(field)
   }
 
   const openSourcePlugin = (pluginPrompt: string) => {

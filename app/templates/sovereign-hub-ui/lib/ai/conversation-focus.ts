@@ -10,7 +10,7 @@
  */
 
 type Turn = { role?: unknown; content?: unknown }
-import { isBareContextTurn, isContextEdit, shortFollowUp } from "./short-follow-up"
+import { acceptsOffer, isBareContextTurn, isContextEdit, latestOffer, shortFollowUp } from "./short-follow-up"
 export { shortFollowUp, type ShortFollowUp } from "./short-follow-up"
 import { NO_WEB } from "./freshness-intent"
 import { isCasualConversationTurn, isConversationAcknowledgement, isConversationNudge, isConversationalReaction, isNumberReaction, isUnderstandingCheck, normalizeColloquial } from "./colloquial"
@@ -51,7 +51,15 @@ function words(text: string) {
 /** A discourse opener is not evidence of a follow-up when the clause names
  * the thing to define or make. Keep this narrow: "and how much?" still needs
  * its antecedent, and "what is it?" is not a standalone definition. */
-function hasStandaloneSubjectAfterOpener(clause: string): boolean {
+export function hasStandaloneSubjectAfterOpener(input: string): boolean {
+  const clause = input.replace(/^(?:(?:а|ну|и|теперь|пожалуйста|and|now|then|енді)[,\s]+)+/iu, "")
+  // A discourse opener alone cannot attach a self-contained request to the
+  // old task. Keep references and edits such as "а теперь сократи его".
+  if (!REFERENCE.test(clause) && !/(?:предыдущ|продолж|так же|то же|same|previous)/iu.test(clause) && (
+    /^(?:напиши|сделай|создай|подготовь|расскажи|объясни|write|make|create|tell me|explain)\s+.{0,45}(?<!\p{L})(?:про|об?|на тему|about|for)\s+\p{L}{2}/iu.test(clause) ||
+    /^(?:(?:найди|узнай|проверь|покажи|скажи)\s+)?(?:(?:какая|какую)\s+)?погод[ау]\s+в\s+\p{L}{2}/iu.test(clause) ||
+    /^(?:как (?:мне )?(?:приготовить|сварить|испечь)|how (?:can|do) i (?:cook|make))\s+\p{L}{2}/iu.test(clause)
+  )) return true
   const subject = /^(?:что\s+такое|как\s+(?:приготовить|сварить)|what\s+(?:is|are)|how\s+to\s+(?:cook|make))\s+(.+)$/iu.exec(clause)?.[1]
     || /^(.+?)\s+деген(?:іміз)?\s+не$/iu.exec(clause)?.[1]
   if (!subject || REFERENCE.test(subject)) return false
@@ -64,12 +72,13 @@ function hasStandaloneSubjectAfterOpener(clause: string): boolean {
 /** True when the message only makes sense together with the previous turn. */
 export function isContextDependent(prompt: string): boolean {
   const text = String(prompt || "").trim()
+  if (shortFollowUp(text)) return true
   if (!text || text.length > 140 || isConversationAcknowledgement(text)) return false
   const count = words(text).length
   if (count > 10) return false
   // “How’s it going?” contains a pronoun but is not about the previous topic.
   if (isCasualConversationTurn(text)) return isConversationalReaction(text)
-  if (isUnderstandingCheck(text) || shortFollowUp(text) || isContextEdit(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) return true
+  if (isUnderstandingCheck(text) || isContextEdit(text) || PREFERENCE_ONLY.test(text) || SEARCH_AGAIN.test(text) || NEWS_RECHECK.test(text)) return true
   if (TIME_ONLY.test(strip(text))) return true
   if (isBareContextTurn(text) || isNumberReaction(text) || RANK_FOLLOW_UP.test(normalizeColloquial(text))) return true
   if (CORRECTION.test(text)) {
@@ -151,14 +160,18 @@ function refineSubject(text: string, subject: string, rest: string): string | un
 export function conversationFocus(prompt: string, history: unknown): ConversationFocus {
   const text = String(prompt || "").trim()
   const plain: ConversationFocus = { followUp: false, anchor: "", searchText: text, shapeText: text }
-  if (!isConversationalReaction(text) && !isContextDependent(text)) return plain
+  const last = Array.isArray(history) ? history.at(-1) : null
+  const previous = Array.isArray(history) && last?.role === "user" && typeof last.content === "string" && last.content.trim() === text ? history.at(-2) : last
+  const confirmed = previous?.role === "assistant" && typeof previous.content === "string" &&
+    acceptsOffer(text, latestOffer(previous.content))
+  if (!confirmed && !isConversationalReaction(text) && !isContextDependent(text)) return plain
   const earlier = previousUserQuestions(text, history)
   // In a chain («про второго президента» → «а третий?» → «а четвёртый?») the
   // subject comes from the last question that made sense on its own.
   const index = earlier.findIndex(question => !isCasualConversationTurn(question) && !isContextDependent(question))
   const anchor = (index >= 0 ? earlier[index] : earlier.find(question => !isCasualConversationTurn(question))) || ""
   if (!anchor) return plain
-  if (isConversationalReaction(text) || isUnderstandingCheck(text)) return { ...plain, followUp: true, anchor }
+  if (confirmed || isConversationalReaction(text) || isUnderstandingCheck(text)) return { ...plain, followUp: true, anchor }
   const rest = strip(text)
   let subject = anchor.replace(/[?!.]+$/u, "")
   if (index > 0) {

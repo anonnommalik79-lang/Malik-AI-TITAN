@@ -444,5 +444,31 @@ check("task invitations are not public lookups", () => {
   }
   assert.equal(publicLookupRequest("кто такой Абай")?.kind, "person")
 })
+check("accept an offer without searching the command, even when Web is enabled", () => {
+  const messages = [
+    { role: "user", content: "Создай видео кодом про историю Казахстана" },
+    { role: "assistant", content: "Озвучка недоступна." },
+    { role: "user", content: "Ок озвучка какая доступна и том делай" },
+    { role: "assistant", content: "Дайте знать, и я подготовлю полностью готовый скрипт." },
+  ]
+  for (const prompt of ["Делай", "Просто делай!", "да", "Ок", "ну делац так", "Делай так, но без вступления"]) {
+    const history = [...messages, { role: "user", content: prompt }]
+    const { domain, intent, code } = planIntelligenceTurn({ prompt, messages: history })
+    assert.equal(code?.action, "generate", prompt)
+    assert.equal(intent.followUpAction, "accept", prompt)
+    assert.equal(domain.evidence.web, "off", prompt)
+    assert.equal(conversationFocus(prompt, history).anchor, messages[0].content, prompt)
+    assert.equal(publicLookupRequest(prompt), undefined, prompt)
+    assert.equal(shouldUseWeb(prompt, { history, research: true }), false, prompt)
+  }
+  for (const prompt of ["Не делай!", "Не продолжай", "Стоп"]) {
+    assert.equal(planIntelligenceTurn({ prompt, messages }).intent.action, "stop")
+    assert.equal(shouldUseWeb(prompt, { history: messages, research: true }), false)
+  }
+  for (const prompt of ["Что значит слово делай?", "А теперь найди погоду в Алматы"]) {
+    assert.equal(planIntelligenceTurn({ prompt, messages }).intent.followUp, false)
+    assert.equal(shouldUseWeb(prompt, { history: messages, research: true }), true)
+  }
+})
 console.log(failures ? `\n${failures} failing\n` : "\nall on-topic checks passed\n")
 process.exit(failures ? 1 : 0)

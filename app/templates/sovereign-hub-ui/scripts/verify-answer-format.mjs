@@ -82,6 +82,8 @@ const entities = loadPure("lib/ai/answer-entities.ts")
 new Function("require", "module", "exports", "React", js.replace(/require\("react"\)/g, "React"))(
   (name) => {
     if (name === "lucide-react") return lucide
+    if (name === "@/lib/ui/chat-clipboard") return loadPure("lib/ui/chat-clipboard.ts")
+    if (name === "@/hooks/use-chat-copy") return loadPure("hooks/use-chat-copy.ts")
     if (name === "@/lib/business/project-zip") return { downloadProjectZip() {} }
     if (name === "@/lib/canvas-preview") return { buildCanvasSrcDoc: (code) => code, buildCanvasProjectSrcDoc: (files, filename) => files.find((file) => file.name === filename)?.content || "", createCanvasBlobUrl: () => "blob:test" }
     if (name === "./malik-tex") return texBox.exports
