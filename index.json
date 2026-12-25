@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
-  "lastAttemptAt": "2026-12-25T00:41:09.112Z",
-  "lastSuccessAt": "2026-12-25T00:41:09.112Z",
-  "runId": "51695715602",
+  "lastAttemptAt": "2026-12-25T09:27:51.504Z",
+  "lastSuccessAt": "2026-12-25T09:27:51.504Z",
+  "runId": "51762940282",
   "items": [
     {
       "id": "034c2462b05d2238837f8c8b",
@@ -12,7 +12,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-07T04:42:31.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -25,7 +25,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Introducing Gemini 4 Live & Gemini 4 Live Translate",
       "publishedAt": "2026-11-18T21:35:43.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -38,7 +38,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-14T15:00:11.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -51,7 +51,7 @@
       "domain": "deepmind.google",
       "snippet": "Mass Spec Skills empowers scientists using Google Antigravity to interpret tandem mass spectra.",
       "publishedAt": "2026-11-24T13:07:53.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -64,7 +64,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: token-classification. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-04-22T16:50:17.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -77,7 +77,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-14T12:43:46.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -90,7 +90,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-07-04T03:15:12.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -103,7 +103,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-09-01T09:22:10.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -116,7 +116,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-20T06:46:39.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -129,7 +129,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-06-28T12:38:12.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -142,7 +142,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-16T10:44:52.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -155,7 +155,7 @@
       "domain": "openai.com",
       "snippet": "Enterprise AI use more than doubled in 2026, and agents spread across industries. See how frontier firms work with AI and how to prepare for agentic enterprises in 2027.",
       "publishedAt": "2026-12-15T06:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -168,7 +168,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-07T04:46:47.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -181,7 +181,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-12-12T07:36:26.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -194,7 +194,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2024-02-29T10:57:50.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -207,7 +207,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI models sped up inference on Etched chips. In 28 hours, they built and optimized a Kimi-K3 kernel to reach 97% of its estimated performance ceiling.",
       "publishedAt": "2026-12-18T00:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -220,7 +220,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-20T06:45:50.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -232,7 +232,7 @@
       "url": "https://www.anthropic.com/news/updating-claudes-constitution",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
@@ -245,7 +245,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: feature-extraction. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-17T16:52:04.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -258,7 +258,7 @@
       "domain": "deepmind.google",
       "snippet": "CANOS-PST and CANOS-Switch help grid operators relieve power grid congestion in milliseconds.",
       "publishedAt": "2026-12-11T14:59:34.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -271,7 +271,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2024-08-12T10:20:10.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -284,7 +284,7 @@
       "domain": "deepmind.google",
       "snippet": "An early assessment of Google DeepMind’s built-in security oversight agent.",
       "publishedAt": "2026-12-22T14:02:46.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -297,7 +297,7 @@
       "domain": "deepmind.google",
       "snippet": "Using agent teams and formal verification to improve quantum algorithms for fusion and chemistry.",
       "publishedAt": "2026-11-23T16:59:40.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -310,7 +310,7 @@
       "domain": "openai.com",
       "snippet": "In two preprints, physicists describe how GPT-Ada helped them model an accelerating universe and move closer to simulating the Standard Model in real time.",
       "publishedAt": "2026-12-21T06:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -323,7 +323,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: CellGemma: Predicting cell responses to help accelerate cancer research",
       "publishedAt": "2026-12-01T17:01:46.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -336,7 +336,7 @@
       "domain": "deepmind.google",
       "snippet": "AlphaFold Kinome uses 3D protein structure to map how cells send signals across six species.",
       "publishedAt": "2026-12-10T13:59:25.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -349,7 +349,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-06-18T23:49:26.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -361,7 +361,7 @@
       "url": "https://www.anthropic.com/news/policy",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
@@ -374,7 +374,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-08T06:25:25.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -387,7 +387,7 @@
       "domain": "openai.com",
       "snippet": "Explore the new ChatGPT for Financial Services with GPT-6.3 Astra: stronger financial reasoning, improved financial search, company screening tools, and expanded financial data.",
       "publishedAt": "2026-12-22T19:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -400,7 +400,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: audio-to-audio. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-07T17:06:51.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -413,7 +413,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-04-29T18:14:44.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -426,7 +426,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:23:58.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -438,7 +438,7 @@
       "url": "https://www.anthropic.com/news/joint-statement-cryptography",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
@@ -451,7 +451,7 @@
       "domain": "openai.com",
       "snippet": "Hemanth Asirvatham and Elliott Mokski explore why the cost of taking advice leaves room for human judgement, even with superintelligent AI.",
       "publishedAt": "2026-12-15T18:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -464,7 +464,7 @@
       "domain": "openai.com",
       "snippet": "Built with GPT‑6.1 Sol and the Codex SDK, Meesho’s code review system checks for proven bugs and flags higher-risk changes for human review.",
       "publishedAt": "2026-12-15T08:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -477,7 +477,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-16T14:07:27.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -490,7 +490,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI investigates unexpected creative and social behaviors in teams of AI agents and explores the implications for alignment and control.",
       "publishedAt": "2026-12-23T00:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -503,7 +503,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-08-26T17:25:47.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -515,7 +515,7 @@
       "url": "https://www.anthropic.com/news/announcements",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
@@ -528,7 +528,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-06-18T23:49:51.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -541,7 +541,7 @@
       "domain": "openai.com",
       "snippet": "GPT-Live-1.2 brings full-duplex video to ChatGPT and the OpenAI API. It can see what you share while listening and responding to you in real time.",
       "publishedAt": "2026-12-18T08:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -554,7 +554,7 @@
       "domain": "openai.com",
       "snippet": "Abundance Wealth Counselors leverages AI to automate paperwork, build custom tools, and catch issues before they become problems.",
       "publishedAt": "2026-12-18T00:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -567,7 +567,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2024-02-29T10:57:42.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -580,7 +580,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-10-16T09:27:28.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -593,7 +593,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-05-22T23:46:03.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -606,7 +606,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Gemini Decision 2: A frontier decision model",
       "publishedAt": "2026-12-15T09:55:26.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -619,7 +619,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-07T04:42:53.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -632,7 +632,7 @@
       "domain": "openai.com",
       "snippet": "Brex is testing Daybreak in application security. Its Head of Trust shares what engineers learned about prioritizing alerts during early reviews.",
       "publishedAt": "2026-12-16T00:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -645,7 +645,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-03T17:49:43.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -658,7 +658,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-05-22T23:46:12.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -671,7 +671,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:22:43.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -684,7 +684,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Accurate, robust transcription for real-world audio",
       "publishedAt": "2026-12-10T17:06:40.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -697,7 +697,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Lyria 4: Evolving music generation into co-production",
       "publishedAt": "2026-12-15T18:01:30.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -710,7 +710,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Gemini 4 Carbon is now available",
       "publishedAt": "2026-11-10T16:03:47.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -722,7 +722,7 @@
       "url": "https://www.anthropic.com/news/features",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
@@ -735,7 +735,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI used GPT-Ada to build two games in two weeks. We adapted CRITTERZ with the filmmakers and built Bite Size Town from scratch.",
       "publishedAt": "2026-12-21T05:44:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -748,7 +748,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-20T06:46:35.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -761,7 +761,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-08T06:26:25.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -774,7 +774,7 @@
       "domain": "openai.com",
       "snippet": "Meet GPT-6.2 Cyber, OpenAI’s newest cybersecurity model for vulnerability research and binary reverse engineering, with early access through Daybreak Red.",
       "publishedAt": "2026-12-21T00:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -787,7 +787,7 @@
       "domain": "openai.com",
       "snippet": "A deeper preview of how artists can use AI to create and refine fully editable animations.",
       "publishedAt": "2026-12-23T00:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -800,7 +800,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-06-28T12:36:18.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -813,7 +813,7 @@
       "domain": "deepmind.google",
       "snippet": "Predicting how DNA sequences and their variations impact specific human cell types and disease.",
       "publishedAt": "2026-11-11T15:00:15.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -826,7 +826,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-18T17:04:41.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -839,7 +839,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI reviews how ChatGPT helped voters find reliable information in 2026. The report covers efforts to curb AI misuse and protect election systems.",
       "publishedAt": "2026-12-17T17:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -852,7 +852,7 @@
       "domain": "openai.com",
       "snippet": "Learn how OpenAI built Intelligent UI in ChatGPT using a new response format, server-side compiler, client runtime, and platform-native renderers.",
       "publishedAt": "2026-12-18T08:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -865,7 +865,7 @@
       "domain": "deepmind.google",
       "snippet": "Our most capable vision-language-action model enhances robot dexterity, reliability, and safety",
       "publishedAt": "2026-11-09T19:51:47.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -878,7 +878,7 @@
       "domain": "deepmind.google",
       "snippet": "New Scientific Literature customizations to turn papers into datasets and verified manuscripts.",
       "publishedAt": "2026-12-01T16:58:29.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -891,7 +891,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI measures human oversight in AI research, tracking the decisions Codex makes when designing experiments and how often researchers can identify them.",
       "publishedAt": "2026-12-18T11:30:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -904,7 +904,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-11T14:22:05.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -917,7 +917,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-01-14T18:38:05.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -930,7 +930,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-05-22T23:44:50.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -943,7 +943,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-06-28T12:37:15.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -956,7 +956,7 @@
       "domain": "openai.com",
       "snippet": "With GPT-6.3 Astra, Hebbia helps deal teams spend less time piecing together numbers and more time weighing what they mean.",
       "publishedAt": "2026-12-21T00:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -969,7 +969,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:23:48.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -982,7 +982,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2024-02-29T10:57:46.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -995,7 +995,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Introducing Gemini 4 Neon",
       "publishedAt": "2026-11-18T21:35:43.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1008,7 +1008,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI Voyager is a new program giving companies and researchers access to the next major leaps in AI capabilities to solve longstanding problems and achieve previously impossible results.",
       "publishedAt": "2026-12-21T14:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1021,7 +1021,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-classification. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-11-12T21:27:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -1034,7 +1034,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-08-01T03:07:41.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -1047,7 +1047,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:23:13.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1060,7 +1060,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-06-28T12:35:27.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -1073,7 +1073,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-01T09:33:07.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1086,7 +1086,7 @@
       "domain": "openai.com",
       "snippet": "Discover how PerfectTed uses ChatGPT, Codex and the OpenAI API to unlock creativity, automate workflows and empower its team to scale a global matcha brand.",
       "publishedAt": "2026-12-17T00:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1099,7 +1099,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:22:55.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1112,7 +1112,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2024-02-29T10:57:38.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -1125,7 +1125,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-05-10T15:08:32.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -1138,7 +1138,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-04-09T10:41:47.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -1151,7 +1151,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-11T14:22:07.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -1164,7 +1164,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-08-13T16:28:28.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -1177,7 +1177,7 @@
       "domain": "openai.com",
       "snippet": "Discover how Deutsche Telekom uses OpenAI models and Codex to build real-time AI translation into phone calls, breaking language barriers and accelerating innovation.",
       "publishedAt": "2026-12-16T00:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1190,7 +1190,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:23:04.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1203,7 +1203,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-16T14:32:07.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -1216,7 +1216,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Nano Banana 3 brings precise creative control to your images",
       "publishedAt": "2026-12-08T14:20:38.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1229,7 +1229,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI uses safety cases to decide when to start or pause a training run. We explain how teams assess alignment, containment, and monitoring.",
       "publishedAt": "2026-12-22T12:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1242,7 +1242,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Introducing Gemini 4 Hydrogen",
       "publishedAt": "2026-11-12T18:00:50.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1255,7 +1255,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-24T10:24:20.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1268,7 +1268,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-04-09T10:41:20.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -1281,7 +1281,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-10T02:22:56.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -1294,7 +1294,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Genie 4 is now available",
       "publishedAt": "2026-11-18T18:13:42.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1307,7 +1307,7 @@
       "domain": "openai.com",
       "snippet": "GPT-5.6 speeds up reviews and cuts token use compared with GPT-5.5, while GPT-6 raises the share of bug findings users act on by 20%.",
       "publishedAt": "2026-12-18T00:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1320,7 +1320,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-07-04T03:14:46.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-deepseek-ai"
@@ -1333,7 +1333,7 @@
       "domain": "deepmind.google",
       "snippet": "Foundational precipitation and geostationary satellite datasets to observe the planet clearly.",
       "publishedAt": "2026-11-10T11:13:04.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1346,7 +1346,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-21T21:24:26.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -1359,7 +1359,7 @@
       "domain": "openai.com",
       "snippet": "Use ChatGPT for Marketing to turn customer research into campaign briefs, on-brand emails, ads, and videos with the new Marketing plugin.",
       "publishedAt": "2026-12-18T00:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1372,7 +1372,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-to-audio. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-07T16:31:55.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -1385,7 +1385,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: feature-extraction. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-01T16:42:58.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1398,7 +1398,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-20T06:46:42.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -1411,7 +1411,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: any-to-any. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-03T17:29:36.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -1424,7 +1424,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Introducing Gemini Helium",
       "publishedAt": "2026-12-08T14:20:38.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1436,7 +1436,7 @@
       "url": "https://www.anthropic.com/news/piloting-a-speed-limit",
       "domain": "www.anthropic.com",
       "snippet": "Official news listing; publication date not established",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "unknown",
       "authority": "primary",
       "provider": "anthropic"
@@ -1449,7 +1449,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-classification. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-04-29T15:47:24.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -1462,7 +1462,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-20T06:46:32.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -1475,7 +1475,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI used GPT-6 Cyber and dynamic weird machine programming to assess an NGINX HTTP/2 vulnerability. Some flaws may be more reliably exploitable than previously thought.",
       "publishedAt": "2026-12-15T18:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1488,7 +1488,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-10-29T11:13:59.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -1501,7 +1501,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: How Gemini 4 is helping scientists accelerate their research",
       "publishedAt": "2026-12-15T17:53:30.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1514,7 +1514,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-07T04:42:40.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -1527,7 +1527,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Advancing frontier cyber defense with Gemini Titanium",
       "publishedAt": "2026-12-16T16:00:35.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1540,7 +1540,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: image-text-to-text. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-21T09:41:08.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-mistralai"
@@ -1553,7 +1553,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: not supplied. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-12-16T14:32:55.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-google"
@@ -1566,7 +1566,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Gemini Omni 1.2 Flash: Fast and cost-effective with longer clips",
       "publishedAt": "2026-11-05T17:05:16.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1579,7 +1579,7 @@
       "domain": "openai.com",
       "snippet": "OpenAI is opening an office in Toronto and hiring locally. See how Canadian companies use AI to manage inventory and review financial documents.",
       "publishedAt": "2026-12-22T00:00:00.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "openai"
@@ -1592,7 +1592,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: automatic-speech-recognition. Repository modification is NOT announcement or availability.",
       "updatedAt": "2024-10-04T14:51:11.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -1605,7 +1605,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2026-11-07T04:46:52.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-Qwen"
@@ -1618,7 +1618,7 @@
       "domain": "deepmind.google",
       "snippet": "Feed headline only; article text not fetched: Pushing the frontier of natural conversations with Gemini Live 1 and Gemini Live Duplex 1",
       "publishedAt": "2026-12-16T20:03:38.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1631,7 +1631,7 @@
       "domain": "deepmind.google",
       "snippet": "AlphaProof Code agents wrote three  million lines of proofs in Lean to verify Signal’s core encryption.",
       "publishedAt": "2026-11-10T12:02:28.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "publication",
       "authority": "primary",
       "provider": "deepmind"
@@ -1644,7 +1644,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-classification. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-04-29T15:59:55.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-meta-llama"
@@ -1657,7 +1657,7 @@
       "domain": "huggingface.co",
       "snippet": "Model repository. Pipeline: text-generation. Repository modification is NOT announcement or availability.",
       "updatedAt": "2025-08-26T17:25:03.000Z",
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "dateKind": "repository-update",
       "authority": "primary",
       "provider": "hf-openai"
@@ -5947,7 +5947,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.8-27B-FP8"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -5971,7 +5971,7 @@
         "https://deepmind.google/blog/developing-gemini-4-argon-responsibly-and-safely/",
         "https://deepmind.google/blog/introducing-gemini-4-argon/"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "release-announcement"
     },
     {
@@ -5988,7 +5988,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6005,7 +6005,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/privacy-filter"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6022,7 +6022,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/gnm-v3"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6039,7 +6039,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash-DSpark"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6056,7 +6056,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash-Vision-Exp"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6073,7 +6073,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.6-27B"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6090,7 +6090,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/eagle3_gemma4_12b_ttt7"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6114,7 +6114,7 @@
         "https://huggingface.co/mistralai/Voxtral-Mini-4B-Realtime-Arabic",
         "https://huggingface.co/mistralai/Ministral-3-14B-Instruct-2512-BF16"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6131,7 +6131,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.8-2.4T-A95B"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6148,7 +6148,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/circuit-sparsity"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6165,7 +6165,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/whisper-large-v2"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6182,7 +6182,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen2-1.5B-Instruct"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6199,7 +6199,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/embeddinggemma-biomed"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6216,7 +6216,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/whisper-large-v3"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6233,7 +6233,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Meta-Llama-3-70B-Instruct"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6250,7 +6250,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen4-35B-A3B"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6268,7 +6268,7 @@
         "https://openai.com/index/chatgpt-financial-services-updates",
         "https://openai.com/business/customer-stories/hebbia-gpt-6-3-astra"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6285,7 +6285,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/magenta-realtime-3"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6302,7 +6302,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-Guard-4-12B"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6319,7 +6319,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/gnm-expression-mapper-v4"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6336,7 +6336,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/gpt-oss-20b"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6353,7 +6353,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Meta-Llama-3-8B-Instruct"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6370,7 +6370,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/whisper-medium"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6387,7 +6387,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6404,7 +6404,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-4-Maverick-17B-128E-Instruct-FP8"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6421,7 +6421,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.8-Flash-Next-FP8"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6438,7 +6438,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/medgemma-2-26B-A4B-it"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6455,7 +6455,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-4-Maverick-17B-128E-Instruct"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6472,7 +6472,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.5-27B"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6489,7 +6489,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6506,7 +6506,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/eagle3_qwen3_8b_ttt7"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6523,7 +6523,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/datagemma-rag-27b-it"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6540,7 +6540,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/gpt-oss-safeguard-20b"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6557,7 +6557,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-4-Scout-17B-16E-Instruct"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6574,7 +6574,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/eagle3_qwen3_14b_ttt7"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6591,7 +6591,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/whisper-large"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6608,7 +6608,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Prompt-Guard-86M"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6625,7 +6625,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4-Flash-0731"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6642,7 +6642,7 @@
       "sourceUrls": [
         "https://huggingface.co/mistralai/Mistral-Large-3-675B-Instruct-2512-NVFP4"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6659,7 +6659,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/eagle3_qwen3_4b_ttt7"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6676,7 +6676,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/whisper-small"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6693,7 +6693,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-4-Maverick-17B-128E-Instruct-Original"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6710,7 +6710,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-4-Maverick-17B-128E"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6727,7 +6727,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/datagemma-rig-27b-it"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6744,7 +6744,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro-0813"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6761,7 +6761,7 @@
       "sourceUrls": [
         "https://huggingface.co/mistralai/Mistral-Large-3-675B-Instruct-2512-Eagle"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6778,7 +6778,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/gmr-v4"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6795,7 +6795,7 @@
       "sourceUrls": [
         "https://huggingface.co/mistralai/Mistral-Small-4-119B-2603-eagle"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6812,7 +6812,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-4-Scout-17B-16E"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6829,7 +6829,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6846,7 +6846,7 @@
       "sourceUrls": [
         "https://huggingface.co/deepseek-ai/DeepSeek-V4-Pro-DSpark"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6863,7 +6863,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/gnm-v4"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6880,7 +6880,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/magenta-realtime-2"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6897,7 +6897,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen2-VL-2B-Instruct"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6914,7 +6914,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/medgemma-2-E4B-it"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6931,7 +6931,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-22M"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6948,7 +6948,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.5-35B-A3B"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6965,7 +6965,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/gpt-oss-safeguard-120b"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6982,7 +6982,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.8-Flash-Next"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -6999,7 +6999,7 @@
       "sourceUrls": [
         "https://huggingface.co/google/glr-v4"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -7016,7 +7016,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/whisper-large-v3-turbo"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -7033,7 +7033,7 @@
       "sourceUrls": [
         "https://huggingface.co/Qwen/Qwen3.8-2.4T-A95B-FP8"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -7050,7 +7050,7 @@
       "sourceUrls": [
         "https://huggingface.co/meta-llama/Llama-Prompt-Guard-2-86M"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -7067,7 +7067,7 @@
       "sourceUrls": [
         "https://huggingface.co/openai/gpt-oss-120b"
       ],
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "status": "primary-mention"
     },
     {
@@ -7887,132 +7887,132 @@
   ],
   "feeds": {
     "openai": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
-      "lastSuccessAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
+      "lastSuccessAt": "2026-12-25T09:27:51.504Z",
       "count": 25
     },
     "anthropic": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
-      "lastSuccessAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
+      "lastSuccessAt": "2026-12-25T09:27:51.504Z",
       "count": 6
     },
     "deepmind": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
-      "lastSuccessAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
+      "lastSuccessAt": "2026-12-25T09:27:51.504Z",
       "count": 25,
-      "etag": "\"8tDrKg\""
+      "etag": "\"m2pPpw\""
     },
     "mistral": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "xai": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "HTTP_403"
     },
     "hf-google": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
-      "lastSuccessAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
+      "lastSuccessAt": "2026-12-25T09:27:51.504Z",
       "count": 12,
-      "etag": "W/\"353e-jKpZzb3kolEIba0JggrfQhwiMB8\""
+      "etag": "W/\"353e-6rEv5vNRsjB8RaFcpQL2yRcMn/s\""
     },
     "hf-openai": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
-      "lastSuccessAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
+      "lastSuccessAt": "2026-12-25T09:27:51.504Z",
       "count": 12,
-      "etag": "W/\"4b59-9aaAbOtYMH1fEe0p1ovcZN5DDwM\""
+      "etag": "W/\"4b59-dO+Jfd+0rK+rg5lbvfyUtm4eiec\""
     },
     "hf-deepseek-ai": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
-      "lastSuccessAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
+      "lastSuccessAt": "2026-12-25T09:27:51.504Z",
       "count": 12,
-      "etag": "W/\"9373-8/8o8RQJXU49kDFz6zMAM0PDwoQ\""
+      "etag": "W/\"9373-7pHu3jvNryBdgCvtrGfCUiEiWic\""
     },
     "hf-meta-llama": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
-      "lastSuccessAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
+      "lastSuccessAt": "2026-12-25T09:27:51.504Z",
       "count": 12,
-      "etag": "W/\"7798-C0DEHG8nSAuSBfxWT7zsZ0iPvEk\""
+      "etag": "W/\"7798-5waPBCY5my7yUAS35qQti9KtfMg\""
     },
     "hf-Qwen": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
-      "lastSuccessAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
+      "lastSuccessAt": "2026-12-25T09:27:51.504Z",
       "count": 12,
-      "etag": "W/\"d5e0-vO650iVf6jlSZ08gpnbpRaj+EtA\""
+      "etag": "W/\"d5e0-LoqWXMgG8CX895BvYJw3ERNFkPA\""
     },
     "hf-mistralai": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
-      "lastSuccessAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
+      "lastSuccessAt": "2026-12-25T09:27:51.504Z",
       "count": 12,
-      "etag": "W/\"7470-gLt4fJ/OKAow89vjcJa/cNsDN2w\""
+      "etag": "W/\"7470-B94FqA2dyyS9UcMc2Q4TBPMmTRA\""
     },
     "react": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "kazakhstan": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "nextjs": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": "2026-12-23T09:03:11.567Z",
       "count": 1,
       "error": "NO_USABLE_ENTRIES",
       "etag": "W/\"e9be6745364be6b42350ba61427cd3737482352d69e22ceaba6f3cd48f10c548\""
     },
     "science": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "world": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "space": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "business": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "products": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "international": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "apis": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
     },
     "technology": {
-      "checkedAt": "2026-12-25T00:41:09.112Z",
+      "checkedAt": "2026-12-25T09:27:51.504Z",
       "lastSuccessAt": null,
       "count": 0,
       "error": "FETCH_OR_PARSE_FAILED"
@@ -8021,71 +8021,6 @@
   "errors": [
     {
       "feed": "nextjs",
-      "at": "2026-12-24T00:46:16.699Z",
-      "reason": "HTTP_403"
-    },
-    {
-      "feed": "react",
-      "at": "2026-12-24T00:46:16.699Z",
-      "reason": "HTTP_403"
-    },
-    {
-      "feed": "kazakhstan",
-      "at": "2026-12-24T00:46:16.699Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "world",
-      "at": "2026-12-24T00:46:16.699Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "space",
-      "at": "2026-12-24T00:46:16.699Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "science",
-      "at": "2026-12-24T00:46:16.699Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "business",
-      "at": "2026-12-24T00:46:16.699Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "international",
-      "at": "2026-12-24T00:46:16.699Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "products",
-      "at": "2026-12-24T00:46:16.699Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "apis",
-      "at": "2026-12-24T00:46:16.699Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "technology",
-      "at": "2026-12-24T00:46:16.699Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "xai",
-      "at": "2026-12-24T09:17:36.515Z",
-      "reason": "HTTP_403"
-    },
-    {
-      "feed": "mistral",
-      "at": "2026-12-24T09:17:36.515Z",
-      "reason": "FETCH_OR_PARSE_FAILED"
-    },
-    {
-      "feed": "nextjs",
       "at": "2026-12-24T09:17:36.515Z",
       "reason": "NO_USABLE_ENTRIES"
     },
@@ -8267,6 +8202,71 @@
     {
       "feed": "technology",
       "at": "2026-12-25T00:41:09.112Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "mistral",
+      "at": "2026-12-25T09:27:51.504Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "xai",
+      "at": "2026-12-25T09:27:51.504Z",
+      "reason": "HTTP_403"
+    },
+    {
+      "feed": "react",
+      "at": "2026-12-25T09:27:51.504Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "nextjs",
+      "at": "2026-12-25T09:27:51.504Z",
+      "reason": "NO_USABLE_ENTRIES"
+    },
+    {
+      "feed": "kazakhstan",
+      "at": "2026-12-25T09:27:51.504Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "world",
+      "at": "2026-12-25T09:27:51.504Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "science",
+      "at": "2026-12-25T09:27:51.504Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "space",
+      "at": "2026-12-25T09:27:51.504Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "business",
+      "at": "2026-12-25T09:27:51.504Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "international",
+      "at": "2026-12-25T09:27:51.504Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "products",
+      "at": "2026-12-25T09:27:51.504Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "apis",
+      "at": "2026-12-25T09:27:51.504Z",
+      "reason": "FETCH_OR_PARSE_FAILED"
+    },
+    {
+      "feed": "technology",
+      "at": "2026-12-25T09:27:51.504Z",
       "reason": "FETCH_OR_PARSE_FAILED"
     }
   ]
