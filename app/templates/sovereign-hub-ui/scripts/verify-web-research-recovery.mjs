@@ -214,13 +214,17 @@ await check("contextual search commands with colloquial spelling keep the prior 
     resolveUsage(); resolveHistory(); await finish
     assert.equal(saved, true)
   })
-  await check("missing PDF streams a reupload error without rescue or retry", async () => {
+  const { fetchRecoverableChat, canRetryChat } = load("lib/ai/chat-stream-recovery.ts")
+  await check("missing PDF reaches the chat client with reupload instructions and no recovery", async () => {
     const { MalikPdfAttachmentMissingError } = load("lib/server/multimodal-router.ts")
     let calls = 0
     modelRun = async () => { calls++; throw new MalikPdfAttachmentMissingError(["expired.pdf"]) }
-    const response = liveSseResponse({
-      prompt: "Read the PDF", attachments: [{ kind: "document", name: "expired.pdf" }],
-    }, null, { userId: "offline-test", plan: "owner" })
+    const body = { prompt: "Read the PDF", attachments: [{ kind: "document", name: "expired.pdf" }] }
+    let recoveryNotices = 0
+    const response = await fetchRecoverableChat("/api/stream", { method: "POST", body: JSON.stringify(body) }, {
+      onRecovery: () => { recoveryNotices++ },
+      fetcher: async () => liveSseResponse(body, null, { userId: "offline-test", plan: "owner" }),
+    })
     let timeout
     const text = await Promise.race([
       response.text(),
@@ -229,6 +233,7 @@ await check("contextual search commands with colloquial spelling keep the prior 
     const frame = text.split("\n\n").find(item => item.startsWith("event: error\n"))
     assert.ok(frame, text)
     const error = JSON.parse(frame.split("\ndata: ")[1])
+    assert.equal(recoveryNotices, 0)
     assert.equal(error.code, "PDF_ATTACHMENT_MISSING")
     assert.equal(error.retryable, false)
     assert.match(error.message, /загрузите PDF повторно.*expired\.pdf/i)
@@ -242,11 +247,48 @@ await check("contextual search commands with colloquial spelling keep the prior 
     assert.equal(modelSignal.aborted, true)
     await Promise.resolve()
   })
-  const { fetchRecoverableChat, canRetryChat } = load("lib/ai/chat-stream-recovery.ts")
   const event = (type, rest = {}) => `event: ${type}\ndata: ${JSON.stringify({ type, ...rest })}\n\n`
   const sse = (text, headers = {}) => new Response(text, { headers: { "content-type": "text/event-stream", ...headers } })
   const request = { method: "POST", body: JSON.stringify({ originalQuestion: "Сравни два телефона", workspaceMode: "chat" }) }
   const recoveryOptions = { pollMs: 1, recoveryMs: 100, firstTextMs: 80, idleMs: 80 }
+  const { detectScheduleIntent } = load("lib/ai/schedule-intent.ts")
+  await check("explicit local reminder clocks survive Russian and English chat", () => {
+    const now = Date.parse("2026-12-29T09:00:00Z")
+    const detect = prompt => detectScheduleIntent(prompt, "Asia/Almaty", now)?.schedule
+    for (const prompt of ["Напомни завтра в 18:30 проверить урок", "Remind me tomorrow at 18:30 to study"]) {
+      assert.deepEqual(detect(prompt), { kind: "once", runAt: "2026-12-30T13:30:00.000Z" })
+    }
+    assert.equal(detect("Напомни каждый день в 21:45 проверить урок").time, "21:45")
+    assert.equal(detect("Напомни каждую пятницу в 8 проверить урок").time, "08:00")
+    assert.equal(detect("Напомни каждый день утром проверить урок").time, "08:00")
+  })
+  await check("a monitor as a subject is not an instruction to start hourly monitoring", () => {
+    for (const prompt of ["Что такое монитор?", "Покажи, чем монитор отличается от телевизора",
+      "Explain what a monitor is.", "Is a monitor useful?", "Explain why monitoring is useful", "I'd like to buy a monitor"]) {
+      assert.equal(detectScheduleIntent(prompt), null, prompt)
+    }
+    for (const prompt of ["Мониторь цену билета", "Запусти мониторинг цены билета", "Please monitor flight prices", "Monitor flight prices", "Every day monitor flight prices", "Каждый день мониторь цену билета"]) {
+      assert.equal(detectScheduleIntent(prompt)?.mode, "condition", prompt)
+    }
+  })
+  await check("losing a reminder confirmation never creates a second task", async () => {
+    let writes = 0
+    const { scheduledCommandAnswer } = functionsFrom("app/api/stream/route-impl.ts", ["coderPrompt", "scheduledCommandAnswer"], {
+      routePetroleum: () => ({}), resolveWorkspaceMode: () => "chat", detectScheduleIntent, scheduledTasksStatus: () => ({ configured: true }),
+      createScheduledTask: async ({ schedule }) => ({ id: "offline-" + ++writes, schedule, nextRunAt: schedule.runAt }),
+    })
+    const body = { prompt: "Напомни через 5 минут проверить расписание", model: "malik-max", metadata: { timeZone: "Asia/Almaty" } }
+    const result = await fetchRecoverableChat("/api/stream", { method: "POST", body: JSON.stringify(body) }, {
+      fetcher: async () => {
+        assert.match(await scheduledCommandAnswer(body, { authenticated: true, userId: "offline" }), /Task ID/)
+        return sse("") // The write succeeded, but the acknowledgement was lost.
+      },
+    })
+    const receipt = await result.text()
+    assert.match(receipt, /Перед повтором проверьте список задач/)
+    assert.doesNotMatch(receipt, /продолжаю ответ|перегенерировать/iu)
+    assert.equal(writes, 1)
+  })
   await check("a cut before text automatically retries once and completes without photo dependencies", async () => {
     const calls = []
     const response = await fetchRecoverableChat("/api/stream", request, { ...recoveryOptions, fetcher: async (_url, init) => {

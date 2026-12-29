@@ -3,35 +3,15 @@
 import { useId, useMemo, useState } from "react"
 import { ChartNoAxesColumnIncreasing, CircleCheck, RotateCcw } from "lucide-react"
 import type { CalculatorBlock } from "@/lib/visual/schema"
-import { CALCULATOR_MODELS, calculatorInputs, clamp, computeCalculator, type CalculatorInputState, type CalculatorOutput } from "@/lib/visual/calculators"
-import { formatCurrency, formatNumber, formatPercent, plural, type VisualCurrency } from "@/lib/visual/format"
+import { CALCULATOR_MODELS, calculatorInputs, clamp, computeCalculator, type CalculatorInputState } from "@/lib/visual/calculators"
+import type { VisualCurrency } from "@/lib/visual/format"
+import { formatAssumption, formatOutput, inputText } from "@/lib/visual/calculator-format"
 import { Fullscreen, VisualCard, isIndex, useVisualField } from "./shared"
 import { scienceCurve } from "@/lib/visual/science-charts"
 import { ChartView } from "./VisualChart"
 
 const isValues = (value: unknown): value is Record<string, number> => Boolean(value && typeof value === "object" && !Array.isArray(value)
   && Object.values(value as object).every((item) => typeof item === "number" && Number.isFinite(item)))
-
-export function formatOutput(item: CalculatorOutput, currency: VisualCurrency) {
-  if (item.value === null) return item.empty || "—"
-  const locale = currency === "USD" || currency === "EUR" ? "en-US" : "ru-RU"
-  if (item.format === "currency") return formatCurrency(item.value, currency)
-  if (item.format === "decimal") return formatNumber(item.value, "ru-RU", 3)
-  if (item.format === "percent") return formatPercent(item.value, locale)
-  if (item.format === "months") return `${formatNumber(item.value, "ru-RU", 1)} ${plural(item.value, "месяц", "месяца", "месяцев")}`
-  if (item.format === "years") return `${formatNumber(item.value, "ru-RU", 1)} ${plural(item.value, "год", "года", "лет")}`
-  if (item.format === "ratio") return `${formatNumber(item.value, "ru-RU", 1)}×`
-  return `${formatNumber(Math.round(item.value), "ru-RU", 0)}${item.noun ? ` ${plural(item.value, ...item.noun)}` : ""}`
-}
-
-function inputText(input: CalculatorInputState, value: number, currency: VisualCurrency) {
-  if (input.kind === "money") return formatCurrency(value, currency)
-  if (input.kind === "decimal") return formatNumber(value, "ru-RU", 3)
-  if (input.kind === "percent") return `${formatNumber(value, "ru-RU", 1)}%`
-  if (input.kind === "years") return `${formatNumber(value)} ${plural(value, "год", "года", "лет")}`
-  if (input.kind === "months") return `${formatNumber(value)} мес.`
-  return formatNumber(value, "ru-RU", 0)
-}
 
 function Slider({ input, value, currency, onChange }: { input: CalculatorInputState; value: number; currency: VisualCurrency; onChange: (value: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null)
@@ -81,10 +61,7 @@ function CalculatorBody({ block, storeKey, persist }: { block: CalculatorBlock; 
     setScenario(at)
   }
   const reset = () => { resetValues(); resetScenario() }
-  const fill = (text: string) => text.replace(/\{(\w+)\}/g, (_, key: string) => {
-    const input = inputs.find((item) => item.key === key)
-    return input ? inputText(input, current[key], currency) : ""
-  })
+  const fill = (line: string) => formatAssumption(line, inputs, current, currency)
   const changed = inputs.some((input) => current[input.key] !== defaults[input.key])
   return <>
     <div className="mv-hero" aria-live="polite">

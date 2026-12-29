@@ -17,14 +17,13 @@ function formatter(locale: string, options: Intl.NumberFormatOptions) {
 /** Up to two decimals, trailing zeros dropped; whole numbers stay whole. */
 export function formatNumber(value: number, locale = "ru-RU", digits = 2) {
   if (!Number.isFinite(value)) return "—"
-  const decimals = Math.abs(value) >= 1000 ? 0 : digits
-  return formatter(locale, { maximumFractionDigits: decimals }).format(value)
+  return formatter(locale, { maximumFractionDigits: digits }).format(value)
 }
 
 export function formatCurrency(value: number, currency: VisualCurrency = "USD", digits?: number) {
   if (!Number.isFinite(value)) return "—"
   const locale = LOCALE[currency]
-  const decimals = digits ?? (Math.abs(value) >= 100 || Number.isInteger(value) ? 0 : 2)
+  const decimals = digits ?? (Number.isInteger(value) ? 0 : 2)
   const number = formatter(locale, { minimumFractionDigits: decimals, maximumFractionDigits: decimals }).format(Math.abs(value))
   const sign = value < 0 ? "−" : ""
   return locale === "en-US" ? `${sign}${SYMBOL[currency]}${number}` : `${sign}${number} ${SYMBOL[currency]}`
@@ -32,7 +31,7 @@ export function formatCurrency(value: number, currency: VisualCurrency = "USD", 
 
 export function formatPercent(value: number, locale = "ru-RU") {
   if (!Number.isFinite(value)) return "—"
-  return `${formatter(locale, { maximumFractionDigits: Math.abs(value) >= 100 ? 0 : 1 }).format(value)}%`
+  return `${formatter(locale, { maximumFractionDigits: 1 }).format(value)}%`
 }
 
 /** 1 329 → 1,3 тыс.; for axis ticks. */

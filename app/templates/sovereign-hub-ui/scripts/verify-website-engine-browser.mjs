@@ -84,6 +84,53 @@ let browser
 try {
   browser = await chromium.launch({ headless: true, ...(process.env.MALIK_QA_CHROMIUM_EXECUTABLE ? { executablePath: process.env.MALIK_QA_CHROMIUM_EXECUTABLE } : {}) })
   const base = `http://127.0.0.1:${server.address().port}`
+  // A saved project can still exist even if returning to the chat briefly
+  // fails to load its metadata or source. A retry here must be read-only.
+  const recoveryAnswer = await websiteChatTurn({ prompt: "Build a cosmic website with a gallery", owner, modelId: "malik-max" })
+  const recoveryId = JSON.parse(recoveryAnswer.match(/```malik-project\s+([\s\S]*?)```/)[1]).id
+  const recoveryPage = await browser.newPage({ viewport: { width: 390, height: 844 } })
+  let projectReads = 0, fileReads = 0, projectWrites = 0, loseFiles = false
+  const recoveryShot = async name => {
+    if (!process.env.MALIK_QA_OUTPUT) return
+    fs.mkdirSync(process.env.MALIK_QA_OUTPUT, { recursive: true })
+    await recoveryPage.screenshot({ path: path.join(process.env.MALIK_QA_OUTPUT, `website-recovery-${name}-390.png`) })
+  }
+  try {
+    await recoveryPage.route("**/api/website/projects/*", route => {
+      const req = route.request()
+      if (req.method() === "POST") projectWrites++
+      else if (new URL(req.url()).searchParams.has("files")) {
+        fileReads++
+        if (loseFiles) { loseFiles = false; return route.abort("failed") }
+      } else if (++projectReads === 1) return route.abort("failed")
+      return route.continue()
+    })
+    const url = base + "/?id=" + recoveryId + "&deferred=1"
+    await recoveryPage.goto(url)
+    await recoveryPage.getByRole("button", { name: "Повторить загрузку проекта" }).click({ timeout: 4000 })
+    await recoveryPage.getByText("Malik AI · В очереди", { exact: true }).waitFor()
+    assert.equal(projectReads, 2, "one retry of the existing project GET")
+    assert.equal(projectWrites, 0, "reading the inactive card never starts generation")
+    // Generate once through the normal entry point before re-opening the
+    // saved project with a transient failure fetching the source snapshot.
+    await recoveryPage.evaluate(() => window.__activateProject())
+    await recoveryPage.getByText("Malik AI · Приостановлено", { exact: true }).waitFor({ timeout: 45000 })
+    await recoveryPage.frameLocator(".wcs iframe").getByRole("heading", { name: "Cosmic", exact: true }).waitFor()
+    fileReads = 0; loseFiles = true
+    await recoveryPage.goto(url)
+    await recoveryPage.getByRole("button", { name: "Повторить загрузку исходников" }).waitFor()
+    await recoveryShot("source-unavailable")
+    const writesBeforeRetry = projectWrites, metadataBeforeRetry = projectReads
+    await recoveryPage.getByRole("button", { name: "Повторить загрузку исходников" }).click()
+    await recoveryPage.frameLocator(".wcs iframe").getByRole("heading", { name: "Cosmic", exact: true }).waitFor()
+    await recoveryPage.frameLocator(".wcs iframe").getByRole("heading", { name: "Cosmic", exact: true }).scrollIntoViewIfNeeded()
+    await recoveryShot("preview-restored")
+    assert.equal(fileReads, 2)
+    assert.equal(projectReads, metadataBeforeRetry)
+    assert.equal(projectWrites, writesBeforeRetry, "file recovery must not rerun the model or enqueue work")
+    assert.equal(await recoveryPage.getByRole("alert").count(), 0)
+    console.log("PASS 390px transient metadata and source read failures: retry restores the existing real preview without a new generation.")
+  } finally { await recoveryPage.close() }
   for (const [width, theme, prompt] of [[1440, "Cosmic", "Создай космический сайт с 3D, фото и видео"], [390, "Automotive", "Build a hypercar website with configurator"], [768, "Hotel", "Build a hotel website with demo booking"]]) {
     const answer = await websiteChatTurn({ prompt, owner, modelId: "malik-max" })
     const id = JSON.parse(answer.match(/```malik-project\s+([\s\S]*?)```/)[1]).id

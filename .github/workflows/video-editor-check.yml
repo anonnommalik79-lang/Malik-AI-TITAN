@@ -1,0 +1,72 @@
+name: Video editor regression
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/templates/sovereign-hub-ui/app/api/media/video/edit/**'
+      - 'app/templates/sovereign-hub-ui/lib/media/video-editor*.ts'
+      - 'app/templates/sovereign-hub-ui/lib/media/motion-runtime.ts'
+      - 'app/templates/sovereign-hub-ui/lib/media/request.ts'
+      - 'app/templates/sovereign-hub-ui/lib/server/request-safety.ts'
+      - 'app/templates/sovereign-hub-ui/lib/server/render-bandwidth.ts'
+      - 'app/templates/sovereign-hub-ui/scripts/video-editor/**'
+      - 'app/templates/sovereign-hub-ui/scripts/verify-video-editor.mjs'
+      - 'app/templates/sovereign-hub-ui/scripts/ts-resolve-hooks.mjs'
+      - 'app/templates/sovereign-hub-ui/scripts/stubs/**'
+      - 'app/templates/sovereign-hub-ui/scripts/procedural-video/requirements.txt'
+      - 'app/templates/sovereign-hub-ui/scripts/procedural-video/render.py'
+      - 'app/templates/sovereign-hub-ui/package.json'
+      - '.github/workflows/video-editor-check.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'app/templates/sovereign-hub-ui/app/api/media/video/edit/**'
+      - 'app/templates/sovereign-hub-ui/lib/media/video-editor*.ts'
+      - 'app/templates/sovereign-hub-ui/lib/media/motion-runtime.ts'
+      - 'app/templates/sovereign-hub-ui/lib/media/request.ts'
+      - 'app/templates/sovereign-hub-ui/lib/server/request-safety.ts'
+      - 'app/templates/sovereign-hub-ui/lib/server/render-bandwidth.ts'
+      - 'app/templates/sovereign-hub-ui/scripts/video-editor/**'
+      - 'app/templates/sovereign-hub-ui/scripts/verify-video-editor.mjs'
+      - 'app/templates/sovereign-hub-ui/scripts/ts-resolve-hooks.mjs'
+      - 'app/templates/sovereign-hub-ui/scripts/stubs/**'
+      - 'app/templates/sovereign-hub-ui/scripts/procedural-video/requirements.txt'
+      - 'app/templates/sovereign-hub-ui/scripts/procedural-video/render.py'
+      - 'app/templates/sovereign-hub-ui/package.json'
+      - '.github/workflows/video-editor-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  real-ffmpeg:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    defaults:
+      run:
+        working-directory: app/templates/sovereign-hub-ui
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install FFmpeg and FFprobe for sample creation and validation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+      - name: Prepare editor-only fixture runtime
+        run: |
+          python -m venv .malik-motion
+          requirement="$(grep '^imageio-ffmpeg[<>=!~]' scripts/procedural-video/requirements.txt)"
+          .malik-motion/bin/python -m pip install --disable-pip-version-check "$requirement"
+          .malik-motion/bin/python -c 'import imageio_ffmpeg; print(imageio_ffmpeg.get_ffmpeg_version())'
+          # The editor uses the same runtime marker as Skia, but only needs FFmpeg.
+          # This isolated test fixture does not assert or install Skia readiness.
+          printf 'skia-runtime-v1\n' > .malik-motion/ready
+      - name: Verify real upload, trim, reorder, audio and WebM seek without model calls
+        run: node --experimental-strip-types --disable-warning=ExperimentalWarning scripts/verify-video-editor.mjs

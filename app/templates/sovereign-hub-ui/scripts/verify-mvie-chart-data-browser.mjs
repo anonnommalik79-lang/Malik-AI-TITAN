@@ -1,4 +1,4 @@
-// Real chart paths + downloaded files; all observations are local test data.
+// Real chart paths, financial tables and downloaded files; all observations are local test data.
 import assert from "node:assert/strict"
 import { createServer } from "node:http"
 import { createRequire } from "node:module"
@@ -10,12 +10,13 @@ const require = createRequire(resolve(app, "package.json"))
 const qa = process.env.MALIK_BROWSER_QA_DEPS
 const dep = name => require(require.resolve(name, { paths: qa ? [qa, app] : [app] }))
 const { build } = dep("esbuild")
-const { chromium } = dep("playwright")
+const { chromium } = dep(process.env.MALIK_QA_PLAYWRIGHT_PATH || "playwright")
 const bundle = await build({
   stdin: { resolveDir: app, loader: "tsx", contents: `
     import React from "react"
     import { createRoot } from "react-dom/client"
     import { VisualChart } from "./components/sovereign/visual-engine/VisualChart"
+    import { VisualTable } from "./components/sovereign/visual-engine/VisualTable"
     import { VisualDashboard } from "./components/sovereign/visual-engine/VisualDashboard"
     import "./components/sovereign/visual-engine/visual-engine.css"
     const root = createRoot(document.getElementById("root"))
@@ -26,6 +27,11 @@ const bundle = await build({
       const base = {version:2, dataKind:"example", title:"Local QA"}
       const props = {key:mode,storeKey:mode,persist:false}
       const seriesData = {chart:mode,labels,series}
+      if (mode === "table") {
+        root.render(<VisualTable {...props} block={{...base,type:"table",columns:[{label:"Payment",kind:"text"},{label:"Amount",kind:"currency",currency:"USD"}],
+          rows:[["Missing",null],["Paid",1099.95],["Flat",4000],["Refund",-108.25]]}}/>)
+        return
+      }
       root.render(mode === "dashboard"
         ? <VisualDashboard {...props} block={{...base,type:"dashboard",periods:[{label:"Period",metrics:[{label:"Metric",value:1}],chart:{...seriesData,chart:"line"}}]}}/>
         : <VisualChart {...props} block={{...base,type:"chart",...(mode === "bubble" || mode === "scatter" ? {chart:mode, xLabel:"X", yLabel:"Y", scatter} : seriesData)}}/>)
@@ -68,6 +74,21 @@ try {
     assert.deepEqual(lines,["series,X,Y,label",'S-1,-1,0,"A,1"',"S-1,2,3,B","S-1,3,4,"].map((v,i)=>v+tail[i]),mode+" export must retain observations and shape")
     console.log("PASS",mode,"CSV header and",lines.length-1,"exact observations")
   }
+  await page.evaluate(() => window.show("table"))
+  const tbody = page.locator(".mv-table tbody")
+  const names = tbody.locator("tr > td:first-child")
+  const amountHeader = page.getByRole("button", {name:"Amount"})
+  await amountHeader.click()
+  assert.deepEqual(await names.allTextContents(),["Flat","Paid","Refund","Missing"])
+  await amountHeader.click()
+  assert.deepEqual(await names.allTextContents(),["Refund","Paid","Flat","Missing"])
+  const search = page.getByRole("searchbox")
+  for (const [amount, payment] of [["$4,000.00","Flat"],["−$108.25","Refund"],["$1,099.95","Paid"]]) {
+    await search.fill(amount)
+    assert.deepEqual(await names.allTextContents(),[payment])
+    assert.equal(await tbody.locator("td").last().textContent(),amount)
+  }
+  console.log("PASS financial table: 2 sort directions and 3 displayed-value searches")
   assert.deepEqual(errors,[])
 } finally {
   try { await browser?.close() } finally { server.close() }

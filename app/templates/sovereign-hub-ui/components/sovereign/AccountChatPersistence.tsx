@@ -11,6 +11,7 @@ import { CHAT_STOPPED_BY_USER } from "@/lib/ai/chat-stream-contract"
 
 const DASHBOARD_STORAGE_KEY = "malik_dashboard_state_v3"
 const ACCOUNT_PREFIX = `${DASHBOARD_STORAGE_KEY}:account:`
+const UNCLAIMED_LEGACY = "unclaimed:existing-account-history"
 const MIGRATION_MARKER = `${DASHBOARD_STORAGE_KEY}:account-migrated-v1`
 const BACKGROUND_TURN_PREFIX = "malik_background_chat_turns_v1:"
 const BACKGROUND_STREAM_PATH = "/api/stream/background"
@@ -302,8 +303,10 @@ function patchRecoveredTurn(
       state.messages = state.messages.map(patchMessage)
     }
 
-    runtime.rawSetItem.call(window.localStorage, key, JSON.stringify(state))
-    return true
+    const serialized = JSON.stringify(state)
+    runtime.rawSetItem.call(window.localStorage, key, serialized)
+    // The quota guard preserves the old snapshot instead of throwing.
+    return runtime.rawGetItem.call(window.localStorage, key) === serialized
   } catch {
     return false
   }
@@ -598,31 +601,58 @@ export function AccountChatPersistence({ accountId, children }: { accountId: str
     const backgroundRuntime = installBackgroundRuntime(scopedAccountKey, previousGetItem, previousSetItem, previousRemoveItem)
     backgroundRuntime.currentAccountKey = scopedAccountKey
 
-    // One-time migration for the account that owns the browser's pre-V7 state.
-    // After that, the unscoped key is never allowed to leak into another login.
+    // A guarded setItem can return without writing. Keep the only legacy copy
+    // until its new owner-scoped key has been read back, byte for byte.
+    let pendingMigration = false
+    const ownedLegacy = () => pendingMigration && previousGetItem.call(storage, MIGRATION_MARKER) === scopedKey
+      ? previousGetItem.call(storage, DASHBOARD_STORAGE_KEY) : null
+    const clearLegacy = (original: string) => {
+      if (ownedLegacy() === original) previousRemoveItem.call(storage, DASHBOARD_STORAGE_KEY)
+      pendingMigration = false
+    }
     try {
       const scoped = previousGetItem.call(storage, scopedKey)
       const legacy = previousGetItem.call(storage, DASHBOARD_STORAGE_KEY)
-      const migrated = previousGetItem.call(storage, MIGRATION_MARKER)
-      if (!scoped && legacy && !migrated) {
-        previousSetItem.call(storage, scopedKey, legacy)
-        previousSetItem.call(storage, MIGRATION_MARKER, scopedKey)
+      if (legacy !== null) {
+        if (!previousGetItem.call(storage, MIGRATION_MARKER)) {
+          // An already-upgraded browser may contain an orphan from another
+          // account. Preserve it for recovery; never guess who owns it.
+          let ambiguous = false
+          if (scoped !== legacy) {
+            for (let i = 0; i < storage.length; i++) {
+              if (storage.key(i)?.startsWith(ACCOUNT_PREFIX)) { ambiguous = true; break }
+            }
+          }
+          previousSetItem.call(storage, MIGRATION_MARKER, ambiguous ? UNCLAIMED_LEGACY : scopedKey)
+        }
+        pendingMigration = (scoped === null || scoped === legacy) && previousGetItem.call(storage, MIGRATION_MARKER) === scopedKey
+        if (pendingMigration) {
+          if (scoped === null) previousSetItem.call(storage, scopedKey, legacy)
+          if (previousGetItem.call(storage, scopedKey) === legacy) clearLegacy(legacy)
+        }
       }
-      previousRemoveItem.call(storage, DASHBOARD_STORAGE_KEY)
     } catch (error) {
       console.warn("[ACCOUNT CHAT PERSISTENCE] migration skipped", error)
     }
 
     const routedGetItem = function (this: Storage, key: string): string | null {
       if (this === storage && key === DASHBOARD_STORAGE_KEY) {
-        return previousGetItem.call(this, scopedKey)
+        return previousGetItem.call(this, scopedKey) ?? ownedLegacy()
       }
       return previousGetItem.call(this, key)
     }
 
     const routedSetItem = function (this: Storage, key: string, value: string): void {
       if (this === storage && key === DASHBOARD_STORAGE_KEY) {
+        const legacy = ownedLegacy()
         previousSetItem.call(this, scopedKey, value)
+        if (legacy !== null) {
+          const stored = previousGetItem.call(this, scopedKey)
+          if (stored === value) clearLegacy(legacy)
+          // The two copies may not fit together. If this account only has
+          // the legacy copy, allow edits in place until migration can finish.
+          else if (stored === null && ownedLegacy() === legacy) previousSetItem.call(this, DASHBOARD_STORAGE_KEY, value)
+        }
         return
       }
       previousSetItem.call(this, key, value)
@@ -630,7 +660,9 @@ export function AccountChatPersistence({ accountId, children }: { accountId: str
 
     const routedRemoveItem = function (this: Storage, key: string): void {
       if (this === storage && key === DASHBOARD_STORAGE_KEY) {
+        const legacy = ownedLegacy()
         previousRemoveItem.call(this, scopedKey)
+        if (legacy !== null) clearLegacy(legacy)
         return
       }
       previousRemoveItem.call(this, key)
@@ -758,6 +790,7 @@ export function AccountChatPersistence({ accountId, children }: { accountId: str
         }
         if (!response.ok) throw new Error("CHAT_HISTORY_CLOUD_READ_FAILED")
         const payload = await response.json()
+        if (disposed) return // an earlier account's GET must not hydrate the current account
         if (payload?.ok !== true) throw new Error("CHAT_HISTORY_CLOUD_READ_INVALID")
 
         remoteConfigured = payload?.configured !== false
@@ -779,22 +812,22 @@ export function AccountChatPersistence({ accountId, children }: { accountId: str
         hydrationFailures = 0
         remoteReady = true
         const cloudIsNewer = Boolean(remoteRaw && remoteSavedAt > localSavedAt)
-        if (cloudIsNewer) {
-          try { window.localStorage.setItem(savedAtKey, String(payload.savedAt || new Date().toISOString())) } catch {}
+        const needsWrite = Boolean(mergedRaw && mergedRaw !== localRaw)
+        if (needsWrite) window.localStorage.setItem(DASHBOARD_STORAGE_KEY, mergedRaw)
+        const storedLocally = !needsWrite || window.localStorage.getItem(DASHBOARD_STORAGE_KEY) === mergedRaw
+        if (cloudIsNewer && storedLocally) {
+          try { window.localStorage.setItem(savedAtKey, String(payload.savedAt)) } catch {}
         }
-        if (mergedRaw && mergedRaw !== localRaw && !disposed) {
-          // Preserve the merged chat history first, even when a refresh is
-          // suppressed to protect the browser from a hydration/reload loop.
-          window.localStorage.setItem(DASHBOARD_STORAGE_KEY, mergedRaw)
+        if (needsWrite && storedLocally) {
           if (cloudIsNewer) pendingRaw = ""
           if (claimAutomaticWorkspaceReload(accountKey)) {
             window.location.reload()
             return
           }
-          // When a different cloud snapshot disagrees again, keep the durable
-          // local merge and sync it without refreshing the whole application.
         }
-        const candidate = pendingRaw || mergedRaw || localRaw
+        // Even if local quota is exhausted, the in-memory merge includes
+        // both devices. Never replace it with an older pending snapshot.
+        const candidate = mergedRaw || pendingRaw || localRaw
         if (candidate && candidate !== remoteRaw) pushSnapshot(candidate)
       } catch {
         // Keep local state intact while remote freshness is unknown. Retry

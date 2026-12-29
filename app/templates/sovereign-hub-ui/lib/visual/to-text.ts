@@ -1,5 +1,6 @@
-import { CALCULATOR_MODELS, calculatorInputs, computeCalculator, type CalculatorOutput } from "./calculators"
-import { formatCurrency, formatDuration, formatNumber, formatPercent, plural, type VisualCurrency } from "./format"
+import { CALCULATOR_MODELS, calculatorInputs, computeCalculator } from "./calculators"
+import { formatCurrency, formatDuration, formatNumber, formatPercent } from "./format"
+import { formatAssumption, formatOutput, inputText } from "./calculator-format"
 import { CONTROL_CHARS, VISUAL_LIMITS, isVisualEngineType } from "./detect"
 import type { VisualBlock } from "./schema"
 
@@ -47,16 +48,6 @@ function heading(block: VisualBlock) {
   return `${block.title}${block.subtitle ? ` — ${block.subtitle}` : ""} (${DATA_KIND_TEXT[block.dataKind]})`
 }
 
-function output(item: CalculatorOutput, currency: VisualCurrency) {
-  if (item.value === null) return `${item.label}: ${item.empty || "—"}`
-  const value = item.format === "currency" ? formatCurrency(item.value, currency)
-    : item.format === "percent" ? formatPercent(item.value)
-      : item.format === "months" ? `${formatNumber(item.value, "ru-RU", 1)} мес.`
-        : item.format === "ratio" ? `${formatNumber(item.value, "ru-RU", 1)}×`
-          : `${formatNumber(item.value, "ru-RU", 0)}${item.noun ? ` ${plural(item.value, ...item.noun)}` : ""}`
-  return `${item.label}: ${value}`
-}
-
 const MAX_LINES = 60
 
 export function visualBlockToText(block: VisualBlock): string {
@@ -85,11 +76,12 @@ export function visualBlockToText(block: VisualBlock): string {
   }
   if (block.type === "calculator") {
     const inputs = calculatorInputs(block.model, block.inputs || {})
-    const result = computeCalculator(block.model, Object.fromEntries(inputs.map((input) => [input.key, input.value])))
+    const values = Object.fromEntries(inputs.map((input) => [input.key, input.value]))
+    const result = computeCalculator(block.model, values)
     lines.push(`Модель: ${CALCULATOR_MODELS[block.model].label}`)
-    for (const input of inputs) lines.push(`${input.label}: ${input.kind === "money" ? formatCurrency(input.value, block.currency) : input.kind === "percent" ? formatPercent(input.value) : formatNumber(input.value)}`)
-    for (const item of [result.headline, ...result.outputs, ...result.details]) lines.push(output(item, block.currency))
-    lines.push("Налоги не учтены.")
+    for (const input of inputs) lines.push(`${input.label}: ${inputText(input, input.value, block.currency)}`)
+    for (const item of [result.headline, ...result.outputs, ...result.details]) lines.push(`${item.label}: ${formatOutput(item, block.currency)}`)
+    for (const line of result.assumptions) lines.push(formatAssumption(line, inputs, values, block.currency))
   }
   if (block.type === "table") {
     lines.push(block.columns.map((column) => column.label).join(" | "))

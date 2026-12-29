@@ -5,6 +5,11 @@ import dynamic from "next/dynamic"
 import type { ProjectFile } from "@/lib/work/code/files"
 
 const CodeStudio = dynamic(() => import("./WorkCodeStudio").then(m => m.WorkCodeStudio), { ssr: false })
+type FailedRead = { part: "project" | "files"; detail: string }
+class ProjectReadError extends Error {}
+function failedRead(part: FailedRead["part"], error: unknown): FailedRead {
+  return { part, detail: error instanceof ProjectReadError ? error.message : "" }
+}
 type Check = { status: string; details: string[] }
 type Job = {
   id: string; title: string; state: string; checkpoint: string; revision: number; cursor: number; totalFiles: number; error?: string; retryAt?: number; updatedAt?: string
@@ -22,6 +27,9 @@ export function WebsiteProjectCard({ id, active = false, shared = false }: { id:
   const [job, setJob] = useState<Job | null>(null)
   const [files, setFiles] = useState<ProjectFile[] | null>(null)
   const [error, setError] = useState("")
+  const [readFailure, setReadFailure] = useState<FailedRead | null>(null)
+  const [projectAttempt, setProjectAttempt] = useState(0)
+  const [filesAttempt, setFilesAttempt] = useState(0)
   const [busy, setBusy] = useState(false)
   const [automatic, setAutomatic] = useState(active && !shared)
   const [networkRetryAt, setNetworkRetryAt] = useState(0)
@@ -37,15 +45,19 @@ export function WebsiteProjectCard({ id, active = false, shared = false }: { id:
   const get = useCallback(async (suffix = "", controller?: AbortController) => {
     const response = await fetch(endpoint + suffix, { credentials: "same-origin", cache: "no-store", signal: controller?.signal })
     const data = await response.json()
-    if (!response.ok || !data.ok) throw new Error(data.error || data.code || `HTTP ${response.status}`)
+    if (!response.ok || !data.ok) throw new ProjectReadError(
+      data.error || (response.status === 404 ? "Проект не найден." : data.code) || `HTTP ${response.status}`
+    )
     return data
   }, [endpoint])
   useEffect(() => {
     if (shared) return
     const controller = new AbortController()
-    get("", controller).then(data => setJob(data.job)).catch(e => { if (!controller.signal.aborted) setError(String(e.message)) })
+    get("", controller).then(data => {
+      if (!controller.signal.aborted) setJob(data.job)
+    }).catch(e => { if (!controller.signal.aborted) setReadFailure(failedRead("project", e)) })
     return () => { controller.abort(); request.current?.abort() }
-  }, [get, shared])
+  }, [get, projectAttempt, shared])
   const action = useCallback(async (action: string, prompt = "", revisionId = "") => {
     if (shared) return
     const controller = new AbortController()
@@ -90,12 +102,14 @@ export function WebsiteProjectCard({ id, active = false, shared = false }: { id:
   useEffect(() => {
     if (!job || files || !job.fileList.length || !["paused", "preview_ready", "completed", "failed"].includes(job.state) || shared) return
     const controller = new AbortController()
-    get("?files=1", controller).then(data => setFiles(data.job.files)).catch(e => { if (!controller.signal.aborted) setError(String(e.message)) })
+    get("?files=1", controller).then(data => {
+      if (!controller.signal.aborted) { setFiles(data.job.files); setReadFailure(null) }
+    }).catch(e => { if (!controller.signal.aborted) setReadFailure(failedRead("files", e)) })
     return () => controller.abort()
-  }, [files, get, job, shared])
+  }, [files, filesAttempt, get, job, shared])
   if (shared) return <p className="malik-md-p">Приватный исходный проект доступен только его владельцу.</p>
   return <section className="malik-md-codeblock" data-malik-website-project={id} aria-label="Проект Malik AI">
-    <div className="malik-md-codebar"><span>Malik AI · {job ? labels[job.state] || job.state : "Открываю проект…"}</span>
+    <div className="malik-md-codebar"><span>Malik AI · {job ? labels[job.state] || job.state : readFailure?.part === "project" ? "Проект не загружен" : "Открываю проект…"}</span>
       <div className="malik-md-codebar-actions">
         {job?.fileList.length ? <a href={`${endpoint}?export=zip`} download>Скачать ZIP</a> : null}
         {job?.execution?.status === "completed" && job.execution.previewUrl ? <a href={job.execution.previewUrl} target="_blank" rel="noopener noreferrer">Открыть собранный сайт</a> : null}
@@ -103,6 +117,15 @@ export function WebsiteProjectCard({ id, active = false, shared = false }: { id:
         {job && !["cancelled", "completed", "paused", "failed"].includes(job.state) ? <button type="button" onClick={() => { setAutomatic(false); request.current?.abort(); void action("pause") }}>Пауза</button> : null}
       </div>
     </div>
+    {readFailure ? <div className="malik-md-p" role="alert">
+      <p>{readFailure.part === "project" ? "Не удалось открыть сохранённый проект." : "Не удалось загрузить исходники для предпросмотра."} {readFailure.detail}</p>
+      <button type="button" onClick={() => {
+        // Retry only the failed GET; resuming generation is a separate action.
+        if (readFailure.part === "project") setProjectAttempt(n => n + 1)
+        else setFilesAttempt(n => n + 1)
+        setReadFailure(null)
+      }}>{readFailure.part === "project" ? "Повторить загрузку проекта" : "Повторить загрузку исходников"}</button>
+    </div> : null}
     {error ? <p className="malik-md-p" role="alert">{error}</p> : null}
     {job ? <>
       <details className="malik-md-details" open={!files || undefined}>

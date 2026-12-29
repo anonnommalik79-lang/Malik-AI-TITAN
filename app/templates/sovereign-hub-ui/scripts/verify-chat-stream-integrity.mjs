@@ -96,6 +96,32 @@ await check("empty/failed done is not reported as a successful answer or replaye
     assert.equal(events(text).at(-1)?.type, "error")
   }
 })
+await check("permanent errors keep the actionable reason without an extra POST or recovery status", async () => {
+  const message = "Прикрепите PDF заново."
+  const execution = { state: "failed" }
+  for (const model of ["malik-flash", "malik-max", "malik-turbo"]) {
+    for (const name of ["error", "done"]) {
+      for (const prefix of ["", "Начало ответа. "]) {
+        let posts = 0, recoveryNotices = 0
+        const result = await fetchRecoverableChat("/api/stream", { method: "POST",
+          body: JSON.stringify({ model, prompt: "Объясни вывод" }) }, {
+          onRecovery: () => { recoveryNotices++ },
+          fetcher: async () => {
+            posts++
+            const failure = { ...(name === "done" ? { ok: false } : {}), code: "PDF_ATTACHMENT_MISSING", retryable: false, message, execution }
+            return response((prefix ? frame("content", { content: prefix }) : "") + frame(name, failure))
+          },
+        })
+        const text = await result.text()
+        assert.equal(posts, 1, model + " must not replay a permanent rejection")
+        assert.equal(recoveryNotices, 0)
+        assert.equal(readText(text), prefix)
+        assert.deepEqual(events(text).map(e => e.type), prefix ? ["content", "error"] : ["error"])
+        assert.deepEqual(events(text).at(-1).payload, { type: "error", message, code: "PDF_ATTACHMENT_MISSING", retryable: false, execution })
+      }
+    }
+  }
+})
 await check("user abort while waiting for bytes cancels the reader; no repeat", async () => {
   let cancelled = false, posts = 0
   const stop = new AbortController()

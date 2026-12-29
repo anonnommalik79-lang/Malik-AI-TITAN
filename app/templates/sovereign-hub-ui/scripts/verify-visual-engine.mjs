@@ -260,7 +260,8 @@ await check("copy, speech and export read blocks as text with the same numbers",
   const text = answerVisualsToText(["До.", fence(calc), "После."].join("\n\n"))
   assert.match(text, /Прогнозируемая выручка \/ месяц: \$11,050/)
   assert.match(text, /Точка безубыточности: 74 клиента/)
-  assert.match(text, /Налоги не учтены/)
+  assert.match(text, /не учитывает налоги/i)
+  assert.doesNotMatch(text, /\{(?:users|price)\}/)
   assert.doesNotMatch(text, /malik-visual|"type"/)
   assert.match(visualFenceToText(JSON.stringify(graph)), /Quality Validation → Repair & Verify \(Retry\)/)
   assert.match(visualFenceToText(JSON.stringify(dashboard)), /Активные пользователи: 86 \(\+12,4%\)/)
@@ -317,6 +318,35 @@ await check("every block type renders in place, beside the old v1 visuals", asyn
   assert.ok(html.indexOf("Введение.") < html.indexOf("data-malik-visual-engine") && html.lastIndexOf("Итог.") > html.lastIndexOf("data-malik-visual-engine"), "blocks sit where the model put them")
   assert.doesNotMatch(html, /malik-visual\n|&quot;type&quot;/, "no raw JSON reaches the page")
   assert.match(html, /data-preserve-brand-color="true"/, "data colours are exempt from the interface's blue-removal pass")
+})
+
+await check("number formatting respects requested precision independently of sign and magnitude", () => {
+  const { formatNumber, formatPercent, formatCurrency } = load("lib/visual/format.ts")
+  assert.equal(formatNumber(-1024.1234, "en-US", 3), "-1,024.123")
+  assert.equal(formatPercent(101.5, "en-US"), "101.5%")
+  assert.equal(formatCurrency(-1000.25, "EUR"), "−€1,000.25")
+  assert.equal(formatCurrency(4000, "USD"), "$4,000")
+})
+
+await check("currency tables preserve cents even when every amount exceeds 100", () => {
+  const payments = { version: 2, type: "table", title: "Платежи", dataKind: "user",
+    columns: [{ label: "Операция", kind: "text" }, { label: "Сумма", kind: "currency", currency: "USD" }],
+    rows: [["Покупка", 1099.95], ["Возврат", -108.25], ["Перевод", 4000]] }
+  const html = render(fence(payments), "Покажи таблицу платежей")
+  for (const amount of ["$1,099.95", "−$108.25", "$4,000.00"]) assert.ok(html.includes(">" + amount + "</td>"), amount)
+})
+
+await check("copy and speech preserve scientific decimals, units and real model assumptions", () => {
+  const ohm = { version: 2, type: "calculator", title: "Ток в цепи", dataKind: "example", currency: "USD",
+    model: "ohms-law", inputs: { voltage: { value: 1.5 }, resistance: { value: 6 } } }
+  const html = render(fence(ohm), "Покажи калькулятор закона Ома")
+  const text = answerVisualsToText(fence(ohm))
+  for (const [label, value] of [["Сила тока (А)", "0,25"], ["Проводимость (См)", "0,167"]]) {
+    assert.ok(html.includes(">" + value + "<"), "rendered " + label)
+    assert.ok(text.includes(label + ": " + value), "exported " + label)
+  }
+  assert.match(text, /идеальный линейный резистор/)
+  assert.doesNotMatch(text, /налог/i)
 })
 
 await check("server-rendered numbers are the computed ones", async () => {
