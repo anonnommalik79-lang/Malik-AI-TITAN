@@ -42,3 +42,5 @@ assert.match(component, /remoteConfigured = payload\?\.configured !== false/, "t
 assert.match(component, /pushSnapshot\(raw\)/, "cloud writes remain connected")
 assert.match(component, /void hydrateCloud\(\)/, "cloud reads remain connected")
 console.log("PASS cloud-chat UX: no sync banner; cloud transport, retries and local persistence remain")
+
+await import("./verify-history-quota-receipts.mjs")

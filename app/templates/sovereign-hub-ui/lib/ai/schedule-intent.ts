@@ -20,7 +20,7 @@ const EN_WEEKDAYS: Record<string, number> = {
 }
 
 function clockFromPrompt(prompt: string, fallback = "09:00") {
-  const numeric = prompt.match(/(?:\bв\b|\bat\b)\s*([01]?\d|2[0-3])(?:[:.]([0-5]\d))?/iu)
+  const numeric = prompt.match(/(?<![\p{L}\p{N}_])(?:в|at)\s*([01]?\d|2[0-3])(?:[:.]([0-5]\d))?(?![\p{L}\p{N}_]|[:.]\d)/iu)
   if (numeric) return String(Number(numeric[1])).padStart(2, "0") + ":" + (numeric[2] || "00")
   if (/утром|morning/iu.test(prompt)) return "08:00"
   if (/дн[её]м|afternoon/iu.test(prompt)) return "15:00"
@@ -57,10 +57,14 @@ export function detectScheduleIntent(promptValue: string, timeZoneValue = "UTC",
   const prompt = String(promptValue || "").replace(/\s+/g, " ").trim()
   if (!prompt) return null
   const lower = prompt.toLowerCase()
-  const explicitAutomation = /(напом|уведом|сообщ|дай\s+знать|присыл|отправ|готовь|подготов|проверяй|проверить\s+по\s+расписанию|следи|отслеж|монитор|запланир|поставь\s+(?:задачу|напоминание)|кажд(?:ый|ую|ые).*\b(?:дай|делай|сделай|создавай|показывай)|remind|notify|let\s+me\s+know|schedule|send\s+me|prepare|check\s+every|monitor|watch\s+for|every\s+(?:day|week|hour).*\b(?:give|send|make|create|check))/iu.test(lower)
+  // "A monitor" is frequently the subject of a question, not permission
+  // to create an hourly job. Only the command form grants that intent.
+  const monitorDirective = lower.replace(/^(?:every (?:hour|day|week|monday|tuesday|wednesday|thursday|friday|saturday|sunday)|daily|каждый (?:день|час))[ ,]+/iu, "")
+  const monitoring = /^(?:(?:please|can you|could you|пожалуйста|можешь(?: ли)?(?: ты)?)[,\s]+)*(?:monitor|start monitoring|мониторь(?:те)?|(?:запусти(?:те)?|начни(?:те)?)\s+мониторинг)\s+(?!(?:vs|versus)(?!\p{L}))[\p{L}\p{N}]/iu.test(monitorDirective)
+  const explicitAutomation = monitoring || /(напом|уведом|сообщ|дай\s+знать|присыл|отправ|готовь|подготов|проверяй|проверить\s+по\s+расписанию|следи|отслеж|запланир|поставь\s+(?:задачу|напоминание)|кажд(?:ый|ую|ые).*\b(?:дай|делай|сделай|создавай|показывай)|remind|notify|let\s+me\s+know|schedule|send\s+me|prepare|check\s+every|watch\s+for|every\s+(?:day|week|hour).*\b(?:give|send|make|create|check))/iu.test(lower)
   if (!explicitAutomation) return null
   const timeZone = String(timeZoneValue || "UTC").trim() || "UTC"
-  const mode: "task" | "condition" = /(следи|отслеж|монитор|уведоми|сообщи.*когда|когда.*сообщ|когда.*уведом|дай\s+знать.*когда|напомни.*когда|notify.*when|when.*notify|let\s+me\s+know.*when|tell\s+me.*when|monitor|watch\s+for)/iu.test(lower)
+  const mode: "task" | "condition" = monitoring || /(следи|отслеж|уведоми|сообщи.*когда|когда.*сообщ|когда.*уведом|дай\s+знать.*когда|напомни.*когда|notify.*when|when.*notify|let\s+me\s+know.*when|tell\s+me.*when|watch\s+for)/iu.test(lower)
     ? "condition"
     : "task"
 
@@ -80,8 +84,14 @@ export function detectScheduleIntent(promptValue: string, timeZoneValue = "UTC",
   if (/(?:завтра|tomorrow)/iu.test(lower)) {
     const clock = clockFromPrompt(lower, "09:00")
     const tomorrow = new Date(nowMs + 24 * 60 * 60_000)
-    const localTomorrow = localDateParts(tomorrow, timeZone)
     const [hour, minute] = clock.split(":").map(Number)
+    // The transport only needs to classify the request in UTC. No timezone
+    // search is needed for UTC clients, either.
+    if (timeZone === "UTC") {
+      tomorrow.setUTCHours(hour, minute, 0, 0)
+      return { schedule: { kind: "once", runAt: tomorrow.toISOString() }, mode, title: shortTitle(prompt) }
+    }
+    const localTomorrow = localDateParts(tomorrow, timeZone)
     for (let offset = -18 * 60; offset <= 18 * 60; offset += 15) {
       const utc = Date.UTC(Number(localTomorrow.year), Number(localTomorrow.month) - 1, Number(localTomorrow.day), hour, minute) - offset * 60_000
       const candidate = new Date(utc)

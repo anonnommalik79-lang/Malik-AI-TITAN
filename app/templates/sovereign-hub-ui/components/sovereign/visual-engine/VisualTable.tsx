@@ -22,12 +22,12 @@ function display(value: Cell, column: TableBlock["columns"][number], digits?: nu
   return formatNumber(value)
 }
 
-function compare(a: Cell, b: Cell) {
+function compare(a: Cell, b: Cell, direction: number) {
   if (a === null && b === null) return 0
   if (a === null) return 1
   if (b === null) return -1
-  if (typeof a === "number" && typeof b === "number") return a - b
-  return String(a).localeCompare(String(b), "ru", { numeric: true, sensitivity: "base" })
+  if (typeof a === "number" && typeof b === "number") return direction * (a - b)
+  return direction * String(a).localeCompare(String(b), "ru", { numeric: true, sensitivity: "base" })
 }
 
 function TableBody({ block, storeKey, persist, big }: { block: TableBlock; storeKey: string; persist: boolean; big?: boolean }) {
@@ -37,10 +37,10 @@ function TableBody({ block, storeKey, persist, big }: { block: TableBlock; store
   const [page, setPage] = useState(0)
   const [toast, say] = useToast()
   const pageSize = big ? 50 : block.pageSize || 10
-  const numeric = block.columns.map((column) => column.kind !== "text" && column.kind !== "date")
+  const numeric = useMemo(() => block.columns.map((column) => column.kind !== "text" && column.kind !== "date"), [block.columns])
   // One decimal style per money column: $2.00 beside $2.50, never $2 beside $2.50.
   const digits = useMemo(() => block.columns.map((column, at) => column.kind === "currency"
-    ? (block.rows.some((row) => typeof row[at] === "number" && !Number.isInteger(row[at]) && Math.abs(row[at] as number) < 100) ? 2 : 0)
+    ? (block.rows.some((row) => typeof row[at] === "number" && !Number.isInteger(row[at])) ? 2 : 0)
     : undefined), [block])
 
   // Text columns with a handful of distinct values become filters.
@@ -53,14 +53,14 @@ function TableBody({ block, storeKey, persist, big }: { block: TableBlock; store
   const rows = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
     let list = block.rows.map((row, at) => ({ row, at }))
-    if (needle) list = list.filter(({ row }) => row.some((value, at) => display(value, block.columns[at]).toLocaleLowerCase().includes(needle)))
+    if (needle) list = list.filter(({ row }) => row.some((value, at) => display(value, block.columns[at], digits[at]).toLocaleLowerCase().includes(needle)))
     for (const [key, value] of Object.entries(filters)) if (value) list = list.filter(({ row }) => row[Number(key)] === value)
-    if (sort && sort.column < block.columns.length) {
+    if (sort && sort.column >= 0 && sort.column < block.columns.length) {
       const factor = sort.direction === "asc" ? 1 : -1
-      list = [...list].sort((a, b) => factor * compare(a.row[sort.column], b.row[sort.column]) || a.at - b.at)
+      list = [...list].sort((a, b) => compare(a.row[sort.column], b.row[sort.column], factor) || a.at - b.at)
     }
     return list
-  }, [block, query, filters, sort])
+  }, [block, query, filters, sort, digits])
 
   const best = useMemo(() => {
     if (!block.highlight) return null

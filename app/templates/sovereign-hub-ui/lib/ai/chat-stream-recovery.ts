@@ -7,6 +7,7 @@ import { resolveConversationIntent } from "./conversation-intent"
 import { usesMalikFlashBrowser } from "./malik-models"
 import { flashGoogleIntent } from "./malik-flash-intent"
 import { chatHttpErrorMessage } from "./errors"
+import { detectScheduleIntent } from "./schedule-intent"
 
 /** Recover a saved turn before repeating a read-only question. Never replay actions. */
 type RecoveryOptions = {
@@ -71,6 +72,9 @@ export function canRetryChat(body: unknown): boolean {
   if (Array.isArray(request.attachments) && request.attachments.length) return false
   if (request.actionPlan || request.toolCalls || request.superflow || request.isToolRequest) return false
   const prompt = String(request.originalQuestion || request.question || request.prompt || "")
+  // The scheduler commits before its acknowledgement is sent. Losing that
+  // stream is not permission to create the same task again.
+  if (detectScheduleIntent(prompt)) return false
   // A generated file/image/site is a charged side effect too. Recover its
   // stable turn; never replay the provider because a connection was lost.
   if (requiresCodeDelivery(prompt) || resolveConversationIntent({ prompt }).target !== "text") return false
@@ -174,6 +178,7 @@ export async function fetchRecoverableChat(input: RequestInfo | URL, init: Reque
   let content = ""
   let completed = false
   let finalError = ""
+  let permanentFailure: Record<string, unknown> | undefined
   const frame = (name: string, payload: Record<string, unknown>) => encoder.encode(`event: ${name}\ndata: ${JSON.stringify(payload)}\n\n`)
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
@@ -196,6 +201,15 @@ export async function fetchRecoverableChat(input: RequestInfo | URL, init: Reque
             const { type, payload } = event
             if (type === "error" || (type === "done" && chatCompletionError(payload))) {
               finalError = chatCompletionError(payload) || String(payload.message || payload.error || "") || CHAT_FAILURE_TEXT.cut
+              if (payload.retryable === false) {
+                // A server decision (e.g. reattach the PDF) is not a transport
+                // interruption. Preserve its public reason even after partial text.
+                permanentFailure = {
+                  type: "error", message: finalError, retryable: false,
+                  ...(typeof payload.code === "string" ? { code: payload.code } : {}),
+                  ...(payload.execution ? { execution: payload.execution } : {}),
+                }
+              }
               serverError = true
               terminal = true
               return
@@ -254,8 +268,7 @@ export async function fetchRecoverableChat(input: RequestInfo | URL, init: Reque
             if (isAbort(error, signal)) throw error
             finalError ||= CHAT_FAILURE_TEXT.cut
           } finally { void reader?.cancel().catch(() => {}); reader = undefined }
-          if (completed || cancelled) break
-          options.onRecovery?.()
+          if (completed || cancelled || permanentFailure) break
 
           // A disconnected client must reuse the server's work, including an
           // answer already partly streamed - the server keeps generating after
@@ -265,6 +278,7 @@ export async function fetchRecoverableChat(input: RequestInfo | URL, init: Reque
           const turnId = response.headers.get("x-malik-background-turn-id")
           let turnSettled = !turnId
           if (turnId && !serverError) {
+            options.onRecovery?.()
             status("Связь прервалась — ответ ещё готовится на сервере, жду его…")
             const deadline = Date.now() + recoveryMs
             let lastNotice = Date.now()
@@ -329,6 +343,7 @@ export async function fetchRecoverableChat(input: RequestInfo | URL, init: Reque
           // permission to launch another provider request or consume quota.
           // Only a request the server never registered is repeated, once.
           if (completed || cancelled || turnId || content || !retryable || attempt || body.chatRecovery || response.headers.get("x-malik-chat-durability") === "live-only") break
+          options.onRecovery?.()
           status("Продолжаю ответ…", { textOnly: true })
           try {
             response = await within(fetcher(input, { ...init, body: JSON.stringify({ ...body, chatRecovery: true }) }), headersMs, signal)
@@ -341,7 +356,14 @@ export async function fetchRecoverableChat(input: RequestInfo | URL, init: Reque
           }
           if ([401, 403, 429].includes(response.status)) { finalError = httpFailureText(response.status); break }
         }
-        if (!completed && !cancelled) emit(frame("error", { type: "error", message: content ? CHAT_FAILURE_TEXT.partial : finalError || CHAT_FAILURE_TEXT.cut }))
+        if (!completed && !cancelled) {
+          // A missing receipt does not prove that the scheduler failed to write.
+          const unconfirmedTask = !permanentFailure && !content && finalError === CHAT_FAILURE_TEXT.cut
+            && detectScheduleIntent(String(body.originalQuestion || body.question || body.prompt || ""))
+          const message = unconfirmedTask ? "Подтверждение создания задачи не получено. Перед повтором проверьте список задач."
+            : content ? CHAT_FAILURE_TEXT.partial : finalError || CHAT_FAILURE_TEXT.cut
+          emit(frame("error", permanentFailure ?? { type: "error", message }))
+        }
         if (!cancelled) controller.close()
       } catch (error) { if (!cancelled) controller.error(error) }
     },

@@ -41,9 +41,25 @@ def main():
         if demuxer == "mov":
             demux += ["-enable_drefs", "0"]
         filename = clip["name"]
-        info = subprocess.run([*base, "-v", "info", *demux, "-i", filename],
-                              capture_output=True, text=True, errors="replace").stderr
-        ts = re.search(r"^  Duration: (\d+):(\d+):(\d+\.\d+)", info, re.MULTILINE)
+        def inspect(path):
+            info = subprocess.run([*base, "-v", "info", *demux, "-i", path],
+                                  capture_output=True, text=True, errors="replace").stderr
+            duration_match = re.search(r"^  Duration: (\d+):(\d+):(\d+\.\d+)", info, re.MULTILINE)
+            return info, duration_match
+
+        info, ts = inspect(filename)
+        if not ts and demuxer == "matroska" and re.search(r"^  Duration: N/A", info, re.MULTILINE):
+            # Live WebM (e.g. MediaRecorder) need not contain duration or cues.
+            # Rebuild these by stream copy, never by decoding the full recording.
+            # The public API caps source end at 180s and all inputs at 12 MiB.
+            # Keep only the selected streams, then use the normal range checks
+            # and seek path; do not invent a duration from the requested cut.
+            seekable = f"seekable-{i}.mkv"
+            invoke([*base, "-v", "error", "-xerror", "-y", *demux, "-i", filename,
+                    "-map", "0:V:0", "-map", "0:a:0?", "-map_metadata", "-1", "-map_chapters", "-1",
+                    "-c", "copy", "-t", "181", "-f", "matroska", seekable], "EDIT_INPUT")
+            filename = seekable
+            info, ts = inspect(filename)
         if not ts:
             raise RuntimeError("EDIT_INPUT")
         if end > int(ts[1]) * 3600 + int(ts[2]) * 60 + float(ts[3]) + .03:

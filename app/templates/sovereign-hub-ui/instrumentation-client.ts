@@ -1,8 +1,3 @@
-/* Malik AI entry contract.
-   Preserve saved history, but every fresh page load opens the clean Home screen.
-   Selecting an item in the real Sidebar still opens that saved chat normally. */
-const MALIK_DASHBOARD_STORAGE_KEY = "malik_dashboard_state_v3"
-
 /*
  * Voice Mode is intentionally a lazy route-sized component because it owns the
  * orb, speech stack and audio runtime. The downside was that the first click
@@ -27,7 +22,6 @@ function preloadVoiceMode() {
 
 declare global {
   interface Window {
-    __malikHomeEntryPrepared?: boolean
     __malikVoiceShortcutPrepared?: boolean
   }
 }
@@ -59,29 +53,8 @@ if (typeof window !== "undefined") {
     .then(({ syncMalikImageHistoryFromAccount }) => syncMalikImageHistoryFromAccount())
     .catch(() => {})
 
-  if (!window.__malikHomeEntryPrepared) {
-    window.__malikHomeEntryPrepared = true
-    try {
-      const raw = window.localStorage.getItem(MALIK_DASHBOARD_STORAGE_KEY)
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        if (parsed && typeof parsed === "object") {
-          window.localStorage.setItem(
-            MALIK_DASHBOARD_STORAGE_KEY,
-            JSON.stringify({
-              ...parsed,
-              activeChatId: null,
-              messages: [],
-              generatedCode: "",
-              activeView: "home",
-            }),
-          )
-        }
-      }
-    } catch {
-      // Storage can be unavailable in private/locked browser contexts.
-    }
-  }
+  // Dashboard selects Home on a fresh navigation and restores the same-tab
+  // conversation on reload. Do not rewrite history before account scoping.
 }
 
 export {}

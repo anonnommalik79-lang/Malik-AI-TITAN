@@ -17,10 +17,10 @@ const ffargs = ["-nostdin", "-hide_banner", "-loglevel", "error"]
 const ffmpeg = (...args) => execFileSync("ffmpeg", [...ffargs, ...args])
 const spec = { clips: [{ start: 0.5, end: 1.5 }, { start: 0, end: 1 }], mute: false, layout: "portrait" }
 
-function request(options, files, headers) {
+function request(options, files, headers, mime = "video/mp4") {
   const body = new FormData()
   body.set("spec", JSON.stringify(options))
-  files.forEach((file, i) => body.append("clips", new Blob([file], { type: "video/mp4" }), `clip-${i}.mp4`))
+  files.forEach((file, i) => body.append("clips", new Blob([file], { type: mime }), `clip-${i}.${mime === "video/webm" ? "webm" : "mp4"}`))
   return new Request(target, { method: "POST", body, headers })
 }
 
@@ -67,7 +67,36 @@ try {
     assert.ok(first[2] - first[0] > 100, "the first clip must actually be blue")
     assert.ok(second[0] - second[2] > 100, "the second clip must actually be red")
   }
-  console.log("PASS upload API, exact cut, order, portrait/landscape, silence and AAC, output budget and access controls (real FFmpeg)")
+  // Browser recorders commonly finish a live WebM without a duration or seek index.
+  // This is a complete two-second file, not a fixture with a faked header.
+  const recording = ffmpeg("-f", "lavfi", "-i", "color=red:size=160x120:rate=24:duration=1",
+    "-f", "lavfi", "-i", "color=blue:size=160x120:rate=24:duration=1",
+    "-f", "lavfi", "-i", "sine=frequency=640:sample_rate=48000:duration=2",
+    "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]", "-map", "2:a", "-c:a", "libopus",
+    "-threads", "1", "-c:v", "libvpx", "-live", "1", "-f", "webm", "pipe:1")
+  const source = join(dir, "browser-recording.webm")
+  const { writeFile } = await import("node:fs/promises")
+  await writeFile(source, recording)
+  const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_format", "-of", "json", source]))
+  assert.equal(probe.format.duration, undefined)
+  const cut = { clips: [{ start: 1.25, end: 1.75 }], mute: false, layout: "landscape" }
+  const streamed = await POST(request(cut, [recording], undefined, "video/webm"))
+  if (!streamed.ok) assert.fail(`Durationless WebM cut returned HTTP ${streamed.status}: ${await streamed.text()}`)
+  const output = join(dir, "browser-cut.mp4")
+  await writeFile(output, Buffer.from(await streamed.arrayBuffer()))
+  const stream = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0",
+    "-show_streams", "-of", "json", output])).streams[0]
+  assert.equal(stream.codec_name, "h264")
+  assert.equal(Number(stream.nb_frames), 12)
+  const sample = ffmpeg("-ss", "0.2", "-i", output, "-vf", "crop=16:16:(iw-16)/2:(ih-16)/2,scale=1:1",
+    "-frames:v", "1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
+  assert.ok(sample[2] - sample[0] > 100, "trim must start in the blue second, not the red first second")
+  const pcm = ffmpeg("-i", output, "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-f", "s16le", "-")
+  assert.ok(pcm.length >= 7000 && pcm.some(b => b !== 0), "recorded audio must survive the trim")
+  const overrun = await POST(request({ ...cut, clips: [{ start: 0, end: 3 }] }, [recording], undefined, "video/webm"))
+  assert.equal(overrun.status, 422)
+  assert.equal((await overrun.json()).code, "VIDEO_EDIT_RANGE")
+  console.log("PASS upload API, exact cut, order, portrait/landscape, silence and AAC, output budget, access controls and durationless WebM seek/audio/EOF guard (real FFmpeg)")
 } finally {
   await rm(dir, { recursive: true, force: true })
 }
