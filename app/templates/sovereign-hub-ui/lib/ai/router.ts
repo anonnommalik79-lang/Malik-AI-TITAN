@@ -36,7 +36,14 @@ function normalize(input: AIRequest): AIRequest {
       const system = messages.filter((message) => message.role === "system")
       const configured = Number(process.env.CHAT_HISTORY_WINDOW || 12)
       const limit = Number.isFinite(configured) ? Math.max(1, Math.floor(configured)) : 12
-      const windowed = messages.filter((message) => message.role !== "system").slice(-limit)
+      // Some callers send only prompt, or history ending at the prior reply.
+      // Adapters prefer messages over prompt, including a system-only array.
+      // Keep a caller's final user message intact (it may include attachments).
+      const turns = messages.filter((message) => message.role !== "system")
+      if (input.prompt.trim() && turns.at(-1)?.role !== "user") {
+        turns.push({ role: "user", content: input.prompt })
+      }
+      const windowed = turns.slice(-limit)
       const baseSystem = system.length ? system : [{ role: "system" as const, content: strictSystemPrompt }]
       const powerSystem = superpowerPrompt ? [{ role: "system" as const, content: superpowerPrompt }] : []
       return [...baseSystem, ...powerSystem, ...windowed]

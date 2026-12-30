@@ -18,7 +18,7 @@ const scripts = Object.fromEntries(["ChatHistoryQuotaGuard","AccountChatPersiste
 
 // Mount the real layout effects, storage guard, scoped adapter, cloud hydration and
 // detached poller together. No network, real user state, DB or provider needed.
-function fixture({legacy, initial = {}, cloud} = {}) {
+function fixture({legacy, initial = {}, cloud, put} = {}) {
   const fail = new Set()
   class Storage {
     entries = new Map()
@@ -32,17 +32,21 @@ function fixture({legacy, initial = {}, cloud} = {}) {
     removeItem(k) { this.entries.delete(k) }
   }
   const timers = new Map(), calls = [], effects = []
-  let clock = 0, reloads = 0
+  let clock = 0, reloads = 0, now = Date.now()
+  const listeners = new Map()
+  const clockStart = now
+  class TestDate extends Date { static now() { return now } }
   const localStorage = new Storage(), sessionStorage = new Storage()
   const raw = k => localStorage.entries.get(k) ?? null
   if (legacy) localStorage.setItem(key,legacy)
   for(const [k,v] of Object.entries(initial)) localStorage.setItem(k,v)
   const win = { localStorage,sessionStorage,location:{href:"https://test.invalid/dashboard",pathname:"/dashboard",reload(){ reloads++ }},
-    setTimeout(fn,ms){timers.set(++clock,{fn,ms});return clock},clearTimeout(id){timers.delete(id)},
-    addEventListener(){},removeEventListener(){},
+    setTimeout(fn,ms){timers.set(++clock,{fn,ms,at:now+ms});return clock},clearTimeout(id){timers.delete(id)},
+    addEventListener(k,fn){listeners.set(k,fn)},removeEventListener(k,fn){if(listeners.get(k)===fn)listeners.delete(k)},
     fetch:async (url,init={})=>{
       calls.push([String(url),init.method])
       if (String(url).startsWith("/api/stream/background/")) return Response.json({turn:{status:"complete",content:"recovered"}})
+      if (put && init.method==="PUT") return put(JSON.parse(init.body).state, now-clockStart)
       if (cloud && init.method==="GET") return typeof cloud==="function" ? cloud() : Response.json(cloud)
       return new Response(null,{status:503})
     }
@@ -53,7 +57,7 @@ function fixture({legacy, initial = {}, cloud} = {}) {
     "@/lib/ai/account-chat-state-merge":{mergeAccountChatStates},"@/lib/ai/account-chat-sync-retry":retry,
     "@/lib/ai/chat-poll-transport":{},"@/lib/ai/chat-stream-contract":{}
   }
-  const ctx=vm.createContext({Storage,window:win,crypto,URL,Response,Date,fetch:win.fetch,
+  const ctx=vm.createContext({Storage,window:win,crypto,URL,Response,Date:TestDate,fetch:win.fetch,
     AbortController:class extends AbortController {}, console:{warn(){}},require:k=>{assert.ok(k in mods,k);return mods[k]}})
   const components={}
   for(const [name,js] of Object.entries(scripts)){
@@ -64,7 +68,18 @@ function fixture({legacy, initial = {}, cloud} = {}) {
   components.ChatHistoryQuotaGuard()
   const mount=owner=>{const i=effects.length; components.AccountChatPersistence({accountId:owner});return ()=>effects.splice(i).reverse().forEach(fn=>fn())}
   const advance=async ms=>{const t=[...timers].find(([,t])=>t.ms===ms);assert.ok(t,"timer "+ms);timers.delete(t[0]);await t[1].fn()}
-  return {fail,win,raw,mount,advance,calls,get reloads(){return reloads}}
+  const tick=async ms=>{
+    const end=now+ms
+    await new Promise(r=>setImmediate(r))
+    for (;;) {
+      const next=[...timers].filter(([,t])=>t.at<=end).sort((a,b)=>a[1].at-b[1].at)[0]
+      if (!next) break
+      timers.delete(next[0]);now=next[1].at;await next[1].fn();await new Promise(r=>setImmediate(r))
+    }
+    now=end
+  }
+  const save=state=>listeners.get("malik-dashboard-full-state-v1")?.({detail:JSON.stringify(state)})
+  return {fail,win,raw,mount,advance,tick,save,calls,get reloads(){return reloads}}
 }
 
 test("legacy migration retains an owner-bound readable snapshot when the guarded copy cannot fit", async()=>{
@@ -179,4 +194,54 @@ test("before the account is known, the client bootstrap never rewrites unscoped 
   })
   await new Promise(r=>setImmediate(r))
   assert.equal(rows.get(key),retained)
+})
+
+
+test("one-second autosaves during an outage respect backoff and finally store the newest chat",async()=>{
+  const attempts=[]
+  let online=false, confirmed
+  const h=fixture({cloud:{ok:true,configured:true,state:null},put:(state,at)=>{
+    attempts.push(at)
+    if (!online) return new Response(null,{status:503})
+    confirmed=state; return Response.json({ok:true,configured:true,stored:true,savedAt:"2026-01-01T01:00:00Z"})
+  }})
+  h.mount("alice")
+  await h.tick(0)
+  const snapshot=i=>({activeChatId:"c",chats:[{id:"c",messages:[{id:"a",role:"assistant",content:"step "+i}]}]})
+  for(let i=0;i<20;i++){h.save(snapshot(i));await h.tick(1000)}
+  assert.deepEqual(attempts,[850,2550,5950,12750],"new edits must not reset the retry deadline")
+  assert.equal(h.raw("malik_dashboard_remote_saved_at_v1:alice"),null)
+  online=true;h.save(snapshot("final"));await h.tick(9000)
+  assert.deepEqual(confirmed,snapshot("final"),"wait for recovery and write only the newest snapshot")
+  assert.equal(attempts.length,5)
+  assert.equal(h.raw("malik_dashboard_remote_saved_at_v1:alice"),"2026-01-01T01:00:00Z")
+})
+
+test("a late failed PUT postpones the already-queued newer write, never retries the obsolete body",async()=>{
+  let release
+  const first=new Promise(r=>{release=r}), requests=[]
+  const h=fixture({cloud:{ok:true,configured:true,state:null},put:(state,at)=>{
+    requests.push([state.edit,at])
+    return requests.length===1 ? first : Response.json({ok:true,configured:true,stored:true,savedAt:"2026-01-01T01:00:00Z"})
+  }})
+  h.mount("alice");await h.tick(0)
+  h.save({edit:"old"});await h.tick(1000);h.save({edit:"latest"});await h.tick(1000)
+  assert.deepEqual(requests,[["old",850]],"serialize overlapping writes")
+  release(new Response(null,{status:503}));await h.tick(1699)
+  assert.equal(requests.length,1,"queued continuation must honor the late failure")
+  await h.tick(1)
+  assert.deepEqual(requests,[["old",850],["latest",3700]])
+  h.save({edit:"healthy"});await h.tick(850)
+  assert.deepEqual(requests.at(-1),["healthy",4550],"normal edits regain the ordinary debounce after recovery")
+})
+
+test("switching accounts cancels a queued outage retry",async()=>{
+  const requests=[]
+  const h=fixture({cloud:{ok:true,configured:true,state:null},put:state=>{
+    requests.push(state.edit);return new Response(null,{status:503})
+  }})
+  const leave=h.mount("alice");await h.tick(0)
+  h.save({edit:"alice old"});await h.tick(1000);h.save({edit:"alice latest"})
+  leave();h.mount("bob");await h.tick(10000)
+  assert.deepEqual(requests,["alice old"],"Alice's queued data must not be submitted under Bob's session")
 })

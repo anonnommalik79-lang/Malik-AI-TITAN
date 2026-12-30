@@ -1179,8 +1179,11 @@ export const GAME_RUNTIME_3D_JS = String.raw`(function (root) {
     /* -- input: keyboard, mouse look (pointer lock or drag), touch */
     var KEYMAP = { KeyW: "up", ArrowUp: "up", KeyS: "down", ArrowDown: "down", KeyA: "left", ArrowLeft: "left", KeyD: "right", ArrowRight: "right", Space: "jump", ShiftLeft: "sprint", ShiftRight: "sprint", KeyC: "crouch", ControlLeft: "crouch", KeyR: "reload", KeyE: "interact", KeyF: "action", Enter: "action", KeyQ: "action2" };
     root.addEventListener("keydown", function (e) {
-      if (e.code === "Escape" || e.code === "KeyP") { if (api.state === "playing") pause(); else if (api.state === "paused") resume(); return; }
-      if (e.code === "KeyM") { mute(); return; }
+      if (e.code === "Escape" || e.code === "KeyP") { if (e.repeat) return; if (api.state === "playing") pause(); else if (api.state === "paused") resume(); return; }
+      if (e.code === "KeyM") { if (!e.repeat) mute(); return; }
+      // Enter/Space on a focused menu, quality or HUD button activate that
+      // control, not the gameplay action bound to the same key.
+      if ((e.code === "Enter" || e.code === "Space") && e.target && e.target.closest && e.target.closest("button[data-act],button[data-quality]")) return;
       var name = KEYMAP[e.code];
       if (name) { core.input.key(name, true); e.preventDefault(); }
       core.input.raw(e.code, true);
@@ -1320,6 +1323,9 @@ export const GAME_RUNTIME_3D_JS = String.raw`(function (root) {
     var STEP = 1 / 60, acc = 0, last = 0, frames = 0, slow = 0, bootSent = false, readySent = false;
     M.qa = function () { var s = core.stats(); s.state = api.state; s.score = api.score; s.frames = frames; s.drawCalls = renderer.info.render.calls; s.triangles = renderer.info.render.triangles; s.quality = quality; return s; };
     function frame(now) {
+      // Context loss may replace the stage between scheduling and running
+      // this callback. Do not touch the disposed renderer or detached HUD.
+      if (compatibleActive) return;
       var dt = last ? (now - last) / 1000 : 0; last = now;
       if (dt > 0.25) dt = 0.25;
       acc += dt;

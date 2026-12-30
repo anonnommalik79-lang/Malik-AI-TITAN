@@ -20,8 +20,13 @@ def main():
     video_rate = max(24000, rate - audio_rate)
     ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
     base = [ffmpeg, "-nostdin", "-hide_banner", "-max_alloc", "100663296"]
-    shape = (f"scale={width}:{height}:force_original_aspect_ratio=decrease:force_divisible_by=2,"
-             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=24,format=yuv420p")
+    # Fit the displayed picture, not the stored pixel grid. Resetting the SAR
+    # after fitting iw/ih would squeeze anamorphic footage. Use an even,
+    # bounded size so the square-pixel encode also fits extreme input ratios.
+    ratio = "if(gt(sar,0),dar,a)"
+    shape = (f"scale=w='max(2,2*round(min({width},{height}*{ratio})/2))':"
+             f"h='max(2,2*round(min({height},{width}/{ratio})/2))',setsar=1,"
+             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps=24,format=yuv420p")
 
     def invoke(args, marker):
         result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

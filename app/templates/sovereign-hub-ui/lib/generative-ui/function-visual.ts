@@ -155,6 +155,22 @@ function readParameter(line: string): PlotParameter | null {
   return { name: raw[1].toLowerCase(), initial, min, max, step, intervals }
 }
 
+/** Only insert multiplication *between* operands, never inside a name such as log10. */
+function explicitProducts(source: string, parameter?: string): string {
+  const tokens = source.match(/(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?|[a-z_][a-z0-9_]*|\s+|./gu) || []
+  const variable = (token: string) => token === "x" || token === parameter
+  let previous = "", output = ""
+  for (const token of tokens) {
+    if (/^\s/u.test(token)) { output += token; continue }
+    const numberOrGroup = /^[\d.]/u.test(previous) || previous === ")"
+    const factor = variable(token) || ["abs", "sin", "cos", "sqrt", "log", "log10", "pow", "pi"].includes(token)
+    if ((token === "(" && (numberOrGroup || variable(previous))) || (numberOrGroup && factor)) output += "*"
+    output += token
+    previous = token
+  }
+  return output
+}
+
 function parsePlot(question: string) {
   const request = normal(String(question || "").trim())
   if (!request || request.length > 440 || (plainVisualReason(request) || chartDeclinedByUser(request)) || CODE_ONLY.test(request) || NEGATED.test(request) || /(^|\n)\s*(?:>|\x60{3}|~{3})/u.test(request)) return null
@@ -177,13 +193,10 @@ function parsePlot(question: string) {
   if (rangeTail) rhs = rhs.slice(0, rangeTail.index).trim()
   rhs = rhs.replace(/[.!]$/u, "").trim()
   if (rhs.startsWith("`") && rhs.endsWith("`")) rhs = rhs.slice(1, -1).trim()
-  const impliedProduct = parameter ? new RegExp(String.raw`(?<=\d)\s*(?=[x${parameter.name}](?![\p{L}\p{N}_]))`, "giu") : /(?<=\d)\s*(?=x(?![\p{L}\p{N}_]))/giu
-  const formula = rhs
+  const formula = explicitProducts(rhs
     .replace(/×/gu, "*").replace(/÷/gu, "/")
     .replace(/[²³]/gu, char => char === "²" ? "^2" : "^3")
-    .replace(impliedProduct, "*")
-    .replace(/(?<=\d)(?=\()/gu, "*")
-    .toLowerCase()
+    .toLowerCase(), parameter?.name)
   if (!formula || formula.length > 100 || !ARITHMETIC.test(formula)) return null
   const language = kk || /(?:аралық|теңдеу|графиг|көрсет)/iu.test(prefix) ? "kk" : /^[^\p{Script=Cyrillic}]*$/u.test(prefix) ? "en" : "ru"
   return { formula, bounds, language, parameter }

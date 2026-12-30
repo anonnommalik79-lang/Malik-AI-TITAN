@@ -1,0 +1,34 @@
+name: Generated game player regression
+
+on:
+  pull_request:
+    paths:
+      - "app/templates/sovereign-hub-ui/lib/games/**"
+      - "app/templates/sovereign-hub-ui/lib/canvas-preview.ts"
+      - "app/templates/sovereign-hub-ui/scripts/verify-game-engine-browser.mjs"
+      - "app/templates/sovereign-hub-ui/scripts/game-acceptance-fixtures.mjs"
+      - ".github/workflows/game-player-browser.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app/templates/sovereign-hub-ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: app/templates/sovereign-hub-ui/package-lock.json
+      - run: npm ci --legacy-peer-deps
+      - run: npm install --no-save --legacy-peer-deps playwright@1.58.0
+      - run: npx --no-install playwright install --with-deps chromium
+      - name: Exercise generated games with real keyboard, touch, and WebGL
+        run: npm run test:game-engine-browser

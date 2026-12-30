@@ -133,6 +133,16 @@ try {
     await chart.screenshot({ path: resolve(process.env.MVIE_CHECKLIST_QA_OUTPUT, "mvie-function-real-gap.png") })
   }
   console.log("PASS real chat Markdown → computed 1/x graph; DOM path has two branches and a gap across zero")
+  const logQuestion = "Построй график y=log10(x) на [0; 10]"
+  await render([["Десятичный логарифм." + functionVisualSuffix(logQuestion, "Десятичный логарифм."), logQuestion, "log10-turn"]])
+  const logChart = turn(0).getByRole("figure", { name: /y = log10\(x\)/ })
+  await logChart.waitFor()
+  const label = await logChart.getAttribute("aria-label")
+  assert.match(label, /(?:^|; )1 — 0;/)
+  assert.match(label, /(?:^|; )10 — 1$/)
+  assert.match(label, /: 0 — —;/)
+  await logChart.locator("path.recharts-line-curve").waitFor()
+  console.log("PASS real chat Markdown → log10(x) has a curve with log10(1)=0 and log10(10)=1")
   const d1 = { type: "text", id: "position:text:1", text: "Первый блок" }
   const d2 = { type: "text", id: "position:text:1", text: "Второй блок" }
   const duplicate = raw({ v: 1, blocks: [d1, d2] })

@@ -105,20 +105,6 @@ export function videoModelConfigured(): boolean {
   )
 }
 
-export function modelsConfigured(): boolean {
-  return (
-    envPresent("BEDROCK_FAST_MODEL_ID") ||
-    envPresent("BEDROCK_DEEP_MODEL_ID") ||
-    envPresent("BEDROCK_PRO_MODEL_ID") ||
-    envPresent("BEDROCK_CODE_MODEL_ID") ||
-    envPresent("AWS_BEDROCK_TEXT_MODEL") ||
-    modelScopeConfigured() ||
-    aiHubMixConfigured() ||
-    cerebrasConfigured() ||
-    groqConfigured()
-  )
-}
-
 export function getSafeEnvSnapshot() {
   return {
     bedrockPrimaryConfigured: bedrockPrimaryConfigured(),
@@ -133,6 +119,5 @@ export function getSafeEnvSnapshot() {
     photoModelConfigured: photoModelConfigured(),
     videoModelConfigured: videoModelConfigured(),
     region: bedrockRegion(),
-    modelsConfigured: modelsConfigured(),
   }
 }

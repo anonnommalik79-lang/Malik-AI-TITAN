@@ -695,6 +695,7 @@ export function AccountChatPersistence({ accountId, children }: { accountId: str
     let timer = 0
     let writeRevision = 0
     let retryCount = 0
+    let writeNotBefore = 0
     let hydrationFailures = 0
     let hydrationTimer = 0
     let inFlight = Promise.resolve()
@@ -718,6 +719,12 @@ export function AccountChatPersistence({ accountId, children }: { accountId: str
         // newer local snapshot even when its request was already queued.
         inFlight = inFlight.catch(() => {}).then(async () => {
           if (sentRevision !== writeRevision || disposed) return
+          // A queued edit can outlive the request ahead of it. Respect the
+          // deadline established by that request, even if this timer ran first.
+          if (Date.now() < writeNotBefore) {
+            pushSnapshot(nextRaw)
+            return
+          }
           let state: unknown
           try { state = JSON.parse(nextRaw) } catch { return }
           const response = await fetch(ACCOUNT_CHAT_STATE_PATH, {
@@ -736,6 +743,7 @@ export function AccountChatPersistence({ accountId, children }: { accountId: str
             return
           }
           const payload = response?.ok ? await response.json().catch(() => null) : null
+          if (disposed) return
           if (payload?.configured === false) {
             remoteConfigured = false
             console.warn("[MALIK_CHAT_SYNC] account cloud storage is not configured; local history is retained")
@@ -744,21 +752,27 @@ export function AccountChatPersistence({ accountId, children }: { accountId: str
           if (!accountChatWriteConfirmed(payload)) {
             // Never acknowledge stored:false (e.g. temporary R2 outage).
             // A newer snapshot already queued locally always wins.
+            // Backoff belongs to the unavailable store, not to a particular
+            // snapshot. A fresh one-second streaming autosave is newer data,
+            // not evidence that the store has recovered.
+            retryCount += 1
+            const delay = accountChatRetryDelay(retryCount)
+            writeNotBefore = Date.now() + delay
+            if (retryCount === 3) console.warn("[MALIK_CHAT_SYNC] cloud write unavailable; local history is retained")
             if (shouldRetryAccountChatWrite(sentRevision, writeRevision, disposed)) {
-              retryCount += 1
-              if (retryCount === 3 && !disposed) console.warn("[MALIK_CHAT_SYNC] cloud write unavailable; local history is retained")
-              pushSnapshot(pendingRaw || nextRaw, accountChatRetryDelay(retryCount))
+              pushSnapshot(nextRaw, delay)
             }
             return
           }
           retryCount = 0
+          writeNotBefore = 0
           if (typeof payload.savedAt === "string") {
             try { window.localStorage.setItem(savedAtKey, payload.savedAt) } catch {}
           }
           // The last request may have been in flight while a newer edit arrived.
           if (pendingRaw && !disposed) pushSnapshot(pendingRaw)
         })
-      }, delayMs)
+      }, writeNotBefore > Date.now() ? writeNotBefore - Date.now() : delayMs)
     }
 
     const onFullSnapshot = (event: Event) => {

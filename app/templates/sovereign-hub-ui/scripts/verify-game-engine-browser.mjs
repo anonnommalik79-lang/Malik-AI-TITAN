@@ -223,6 +223,53 @@ await check("E — the real preview runs the compatible game when the CDN yields
 })
 await check("F — the real preview runs the compatible game with WebGL unavailable", checkCompatible, { noWebGL: true })
 
+// Use native keystrokes on the generated pages (not an artificial click).
+for (const [label, path, engine] of [["G", "/c.html", "2D"], ["H", "/b.html", "3D"]]) {
+  await check(label + " — keyboard players can start, pause, resume and return to the menu in " + engine, async tab => {
+    await tab.goto(base + path)
+    const button = name => tab.locator('#ui [data-act="' + name + '"]')
+    const pressButton = async (name, key) => {
+      const control = button(name)
+      await control.waitFor({ state: "visible", timeout: 10000 })
+      await control.focus()
+      await tab.keyboard.press(key)
+    }
+    const state = () => tab.evaluate(() => (window.MalikGame.core || window.__malikGame.core).api.state)
+    await pressButton("play", "Enter")
+    assert.equal(await state(), "playing", "Enter activates the focused Play button")
+    await tab.keyboard.press("KeyP")
+    assert.equal(await state(), "paused")
+    await pressButton("resume", "Space")
+    assert.equal(await state(), "playing", "Space activates the focused Resume button")
+    await tab.keyboard.down("KeyP")
+    try {
+      await tab.keyboard.down("KeyP") // Playwright marks repeat keydown with repeat=true.
+      assert.equal(await state(), "paused", "holding P must not unpause the game")
+    } finally { await tab.keyboard.up("KeyP") }
+    await pressButton("menu", "Enter")
+    assert.equal(await state(), "menu", "the selected Menu action is not a generic restart")
+  })
+}
+
+await check("I — a running 3D preview loses its WebGL context and the 2D replacement is playable", async tab => {
+  const outer = await preview(tab, pages["/b.html"])
+  const playControl = outer.locator("[data-act=play]")
+  await playControl.click()
+  const game = tab.frames().find(f => f.parentFrame() === tab.mainFrame())
+  await game.waitForFunction(() => window.MalikGame?.qa?.().state === "playing")
+  await game.evaluate(() => {
+    const canvas = document.querySelector("#view canvas")
+    const ctx = canvas.getContext("webgl2") || canvas.getContext("webgl")
+    const ext = ctx?.getExtension("WEBGL_lose_context")
+    if (!ext) throw new Error("Context-loss test is not supported by this browser")
+    ext.loseContext()
+  })
+  const replacement = outer.frameLocator("iframe[title]")
+  await replacement.locator("[data-act=play]").click()
+  await tab.waitForFunction(() => window.gameEvents.some(event => event.type === "malik-game-ready" && event.compatibility))
+  assert.ok(await replacement.locator("#hud").isVisible())
+})
+
 await browser.close()
 server.close()
 console.log(failures ? `\n${failures} browser check(s) failed` : "\nall browser game checks passed")
