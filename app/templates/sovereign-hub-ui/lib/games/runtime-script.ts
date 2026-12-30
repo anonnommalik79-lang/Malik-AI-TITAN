@@ -956,7 +956,7 @@ export const GAME_RUNTIME_JS = String.raw`(function (root) {
     }
     function togglePause() {
       if (api.state === "playing") { core.pause(); audio.music(false); pauseScreen(); }
-      else if (api.state === "paused") { ui.hidden = true; core.resume(); audio.music(true); }
+      else if (api.state === "paused") { ui.hidden = true; core.resume(); audio.music(true); if (canvas.focus) canvas.focus(); }
     }
     function toggleMute() {
       audio.setMuted(!audio.isMuted()); store.set("muted", audio.isMuted() ? "1" : "0");
@@ -975,8 +975,11 @@ export const GAME_RUNTIME_JS = String.raw`(function (root) {
 
     root.addEventListener("keydown", function (e) {
       var code = e.code || e.key;
-      if (code === "KeyP" || code === "Escape") { if (api.state === "playing" || api.state === "paused") { togglePause(); e.preventDefault(); } return; }
-      if (code === "KeyM") { toggleMute(); return; }
+      if (code === "KeyP" || code === "Escape") { if (e.repeat) return; if (api.state === "playing" || api.state === "paused") { togglePause(); e.preventDefault(); } return; }
+      if (code === "KeyM") { if (!e.repeat) toggleMute(); return; }
+      // Do not suppress the browser's native button click (Enter/Space). In
+      // particular Menu is not the same as Restart on the end screen.
+      if ((code === "Enter" || code === "Space") && e.target && e.target.closest && e.target.closest("button[data-act]")) return;
       if ((code === "Enter" || code === "Space") && (api.state === "menu" || api.state === "over" || api.state === "won") && !e.repeat) { start(); e.preventDefault(); return; }
       if (code === "KeyR" && (api.state === "over" || api.state === "won")) { start(); return; }
       var mapped = KEYMAP[code];

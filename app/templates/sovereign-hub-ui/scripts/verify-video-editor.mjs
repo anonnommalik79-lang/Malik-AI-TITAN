@@ -96,7 +96,45 @@ try {
   const overrun = await POST(request({ ...cut, clips: [{ start: 0, end: 3 }] }, [recording], undefined, "video/webm"))
   assert.equal(overrun.status, 422)
   assert.equal((await overrun.json()).code, "VIDEO_EDIT_RANGE")
-  console.log("PASS upload API, exact cut, order, portrait/landscape, silence and AAC, output budget, access controls and durationless WebM seek/audio/EOF guard (real FFmpeg)")
+  // A classic anamorphic recording has a different display and storage ratio.
+  // Measure the actual picture edges after decoding, not just the MP4 dimensions.
+  const failures = []
+  for (const [sar, layout, width, height, contentW, contentH] of [
+    ["2/1", "landscape", 960, 540, 960, 360],
+    ["1/2", "portrait", 540, 960, 540, 810],
+  ]) {
+    const anamorphic = join(dir, `anamorphic-${layout}.mp4`)
+    ffmpeg("-f", "lavfi", "-i", "color=white:size=160x120:rate=24:duration=1", "-vf", `setsar=${sar}`,
+      "-threads", "1", "-c:v", "libx264", anamorphic)
+    const result = await POST(request({ clips: [{ start: 0, end: 1 }], layout, mute: true }, [await readFile(anamorphic)]))
+    assert.equal(result.status, 200)
+    const product = join(dir, `picture-${layout}.mp4`)
+    await writeFile(product, Buffer.from(await result.arrayBuffer()))
+    const mono = ffmpeg("-i", product, "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-")
+    assert.equal(mono.length, width * height)
+    const row = mono.subarray((height >> 1) * width, ((height >> 1) + 1) * width)
+    const occupiedW = row.filter(luma => luma > 128).length
+    let occupiedH = 0
+    for (let y = 0; y < height; y++) if (mono[y * width + (width >> 1)] > 128) occupiedH++
+    // Centering on 4:2:0 chroma boundaries can move an edge by two pixels.
+    if (Math.abs(occupiedW - contentW) > 2 || Math.abs(occupiedH - contentH) > 2)
+      failures.push(`SAR ${sar} in ${layout}: wanted ${contentW}x${contentH} picture, got ${occupiedW}x${occupiedH}`)
+  }
+  // Exactly 500 ms in the public millisecond contract; binary float subtraction gives 0.49999999999999994.
+  const fractional = { ...spec, clips: [{ start: 0.07, end: 0.57 }] }
+  const halfSecond = await POST(request(fractional, [files[0]]))
+  if (!halfSecond.ok) failures.push(`500ms cut returned HTTP ${halfSecond.status}: ${await halfSecond.text()}`)
+  else {
+    const shortCut = join(dir, "half-second.mp4")
+    await writeFile(shortCut, Buffer.from(await halfSecond.arrayBuffer()))
+    const frames = execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0", "-show_entries", "stream=nb_frames",
+      "-of", "csv=p=0", shortCut], { encoding: "utf8" }).trim()
+    assert.equal(Number(frames), 12)
+  }
+  const tooShort = await POST(request({ ...fractional, clips: [{ start: 0.07, end: 0.569 }] }, [files[0]]))
+  assert.equal(tooShort.status, 400)
+  assert.deepEqual(failures, [])
+  console.log("PASS upload API, exact cut, order, portrait/landscape, silence and AAC, output budget, access controls, durationless WebM seek/audio/EOF guard, anamorphic picture geometry, exact 500ms cut and 499ms rejection (real FFmpeg)")
 } finally {
   await rm(dir, { recursive: true, force: true })
 }

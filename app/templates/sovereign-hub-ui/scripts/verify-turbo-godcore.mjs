@@ -179,3 +179,129 @@ test("cancellation during shared quota reservation never sends or charges infere
   assert.equal(reconciliations.length, 1)
   assert.deepEqual(reconciliations[0], [reservations[0][0], reservations[0][1], -reservations[0][2]])
 })
+
+const turboFrame = payload => "data: " + (typeof payload === "string" ? payload : JSON.stringify(payload)) + "\n\n"
+const turboSse = (...events) => new Response(events.map(turboFrame).join(""), {headers:{"content-type":"text/event-stream"}})
+const packet = (choices, id = "primary") => ({ object:"chat.completion.chunk", id, choices })
+const primaryDelta = content => ({index:0,delta:{content}})
+
+test("Turbo streams only choice zero, merges message snapshots and preserves usage before DONE", async () => {
+  const {runMalikTurbo} = load()("lib/server/malik-turbo-engine.ts")
+  let calls = 0
+  const chunks = [], usage = {prompt_tokens:12,completion_tokens:5,total_tokens:17}
+  const result = await runMalikTurbo({...base,onToken:s=>chunks.push(s)},build,async()=>{
+    calls++
+    return turboSse(
+      packet([{index:1,delta:{content:"alternative"}}]),
+      packet([{index:1,delta:{content:"other answer"}}, primaryDelta("Сә")]),
+      packet([{index:0,message:{content:"Сәлем"}}]),
+      packet([{index:0,message:{content:"Сәлем"}}]),
+      packet([primaryDelta([{type:"reasoning",text:"private"},{type:"output_text",text:" 🌍."}])]),
+      packet([{index:0,finish_reason:"stop"}]),
+      {choices:[],usage}, "[DONE]",
+      packet([primaryDelta("after DONE")], "different")
+    )
+  })
+  assert.equal(calls,1)
+  assert.equal(chunks.join(""),"Сәлем 🌍.")
+  assert.equal(result.content,chunks.join(""))
+  assert.equal(result.incomplete,undefined)
+  assert.deepEqual(result.usage,usage)
+})
+
+test("Turbo respects DONE while upstream leaves the connection open", async () => {
+  const {runMalikTurbo} = load()("lib/server/malik-turbo-engine.ts")
+  let cancelled = false, closeTimer
+  const result = await runMalikTurbo({...base,onToken:()=>{}},build,async()=>new Response(new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(turboFrame(packet([primaryDelta("Готово.")]))+turboFrame("[DONE]")))
+      // The old parser kept reading until EOF. End the fixture deterministically.
+      closeTimer = setTimeout(()=>controller.close(),100)
+    },
+    cancel() { cancelled = true; clearTimeout(closeTimer) },
+  }),{headers:{"content-type":"text/event-stream"}}))
+  assert.equal(cancelled,true,"must release the upstream as soon as it declares DONE")
+  assert.equal(result.content,"Готово.")
+  assert.equal(result.incomplete,undefined)
+})
+
+test("Turbo retains only the visible prefix on changed completion ID or late content", async () => {
+  const {runMalikTurbo} = load()("lib/server/malik-turbo-engine.ts")
+  for (const bad of [
+    [packet([primaryDelta("Чужой ответ.")],"different")],
+    [packet([{index:0,finish_reason:"stop"}]),packet([primaryDelta("Второй ответ.")])],
+    [packet([{index:0,message:{content:"Чужой снимок."}}])],
+  ]) {
+    let calls = 0
+    const chunks = []
+    const result=await runMalikTurbo({...base,onToken:s=>chunks.push(s)},build,async()=>{
+      calls++
+      return turboSse(packet([primaryDelta("Мой ответ.")]),...bad,"[DONE]")
+    })
+    assert.equal(calls,1)
+    assert.equal(chunks.join(""),"Мой ответ.")
+    assert.equal(result.content,chunks.join(""))
+    assert.equal(result.incomplete?.reason,"interrupted")
+  }
+})
+
+test("Turbo's negotiated JSON response also selects the primary completion and visible text", async () => {
+  const {runMalikTurbo} = load()("lib/server/malik-turbo-engine.ts")
+  let calls = 0
+  const chunks = []
+  const result=await runMalikTurbo({...base,onToken:s=>chunks.push(s)},build,async()=>{
+    calls++
+    if(calls===1) return new Response(null,{status:422})
+    return Response.json({choices:[
+      {index:1,message:{content:"Alternative"},finish_reason:"stop"},
+      {index:0,message:{content:[{type:"text",text:"Ответ."},{thought:true,text:"hidden"}]},finish_reason:"stop"},
+    ]})
+  })
+  assert.equal(calls,2)
+  assert.equal(result.content,"Ответ.")
+  assert.deepEqual(chunks,["Ответ."])
+})
+
+test("Turbo Stop releases the pending SSE read without a second inference", async () => {
+  const {runMalikTurbo} = load()("lib/server/malik-turbo-engine.ts")
+  const stop = new AbortController()
+  let calls = 0, cancelled = false, closed
+  const chunks = []
+  await assert.rejects(runMalikTurbo({...base,signal:stop.signal,onToken:s=>{chunks.push(s);stop.abort()}},build,async()=>{
+    calls++
+    return new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode(turboFrame(packet([primaryDelta("Часть.")]))+turboFrame(packet([primaryDelta("После остановки.")]))))
+        // Ignore the fetch signal like an already-open body behind a proxy.
+        closed = setTimeout(()=>controller.close(),100)
+      },
+      cancel() { cancelled = true; clearTimeout(closed) },
+    }),{headers:{"content-type":"text/event-stream"}})
+  }), e=>e.name==="AbortError")
+  assert.equal(calls,1)
+  assert.equal(cancelled,true)
+  assert.deepEqual(chunks,["Часть."])
+})
+
+test("the selected chat router delivers Turbo snapshots without falling back to MAX", async t => {
+  const {runStrictMalikModel} = workTestLoader({
+    "./durable-postgres":{durablePostgresConfigured:()=>false},
+    "@/lib/server/request-entitlement":{},
+    "@/lib/server/hidden-gemini-multimodal":{},
+  })("lib/server/malik-model-router.ts")
+  let calls = 0
+  t.mock.method(globalThis,"fetch",async(_,init)=>{
+    assert.equal(body(init).model,models.chat)
+    calls++
+    return turboSse(packet([{index:0,message:{content:"Гото"}}]),
+      packet([{index:0,message:{content:"Готово."},finish_reason:"stop"}]),"[DONE]")
+  })
+  const chunks = []
+  const result=await runStrictMalikModel({...base,onToken:s=>chunks.push(s)})
+  assert.equal(calls,1)
+  assert.equal(chunks.join(""),"Готово.")
+  assert.equal(result.content,chunks.join(""))
+  assert.equal(result.selectedModelId,"malik-turbo")
+  assert.equal(result.model,models.chat)
+  assert.equal(result.modelFallback,undefined)
+})

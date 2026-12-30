@@ -106,9 +106,21 @@ jobs:
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: npm run test:voice
 
-      - name: Verify stream integrity, account memory isolation and audit contract
+      - name: Verify user prompts reach the shared model router
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
-        run: npm run test:chat-stream-integrity && npm run test:memory-isolation && npm run test:chat-audit-contract
+        run: node scripts/verify-router-prompt-delivery.mjs && node scripts/verify-ai-configuration-status.mjs
+
+      - name: Verify stream integrity, Turbo completions, account memory isolation and audit contract
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: npm run test:chat-stream-integrity && npm run test:turbo-godcore && npm run test:memory-isolation && npm run test:chat-audit-contract
+
+      - name: Verify history retry and ownership regressions
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: npm run test:account-chat-sync && npm run test:background-survives && npm run test:background-ownership
+
+      - name: Verify generated plots and game runtime (offline fixtures)
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: npm run test:generative-ui && npm run test:game-engine
 
       - name: Live intelligence fixtures and router acceptance
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}

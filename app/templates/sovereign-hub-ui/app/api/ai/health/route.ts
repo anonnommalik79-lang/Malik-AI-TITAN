@@ -8,7 +8,8 @@ export async function GET() {
   const status = getSafeAIStatus()
   return Response.json({
     ok: status.ok,
-    healthy: status.bedrockPrimaryConfigured || status.groqConfigured,
+    healthy: status.modelsConfigured,
+    providerCheck: "configuration-only",
     stage: status.stage,
     modes: status.modes,
     webSearch: webSearchConfiguration(),

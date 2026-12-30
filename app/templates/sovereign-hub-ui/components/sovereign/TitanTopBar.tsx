@@ -143,7 +143,7 @@ function TitanTopBarInner({
         }
         setSignals([
           { label: "Ядро", value: data.ok ? "онлайн" : "недоступно", ok: Boolean(data.ok) },
-          { label: "Модели", value: data.groqConfigured || data.bedrockPrimaryConfigured ? "подключены" : "не настроены", ok: Boolean(data.groqConfigured || data.bedrockPrimaryConfigured) },
+          { label: "Модели", value: data.modelsConfigured ? "настроены" : "не настроены", ok: Boolean(data.modelsConfigured) },
           { label: "Изображения", value: data.photoModelConfigured ? "подключены" : "не настроены", ok: Boolean(data.photoModelConfigured) },
           { label: "Видео", value: data.videoModelConfigured ? "подключены" : "не настроены", ok: Boolean(data.videoModelConfigured) },
         ])

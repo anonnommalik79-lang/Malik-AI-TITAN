@@ -19,13 +19,15 @@ export function videoEditSpec(value: unknown): VideoEditSpec | null {
   let total = 0
   for (const clip of data.clips) {
     if (!clip || !Number.isFinite(clip.start) || !Number.isFinite(clip.end) ||
-        clip.start < 0 || clip.end > VIDEO_EDITOR_MAX_SOURCE_END ||
-        clip.end - clip.start < 0.5) return null
-    // Bound precision and keep just the editor's declared fields.
-    const start = Math.round(clip.start * 1000) / 1000
-    const end = Math.round(clip.end * 1000) / 1000
-    total += Math.round((end - start) * 1000)
-    clips.push({ start, end })
+        clip.start < 0 || clip.start > VIDEO_EDITOR_MAX_SOURCE_END ||
+        clip.end < 0 || clip.end > VIDEO_EDITOR_MAX_SOURCE_END) return null
+    // Compare and accumulate in the same milliseconds accepted by the UI.
+    const startMs = Math.round(clip.start * 1000)
+    const endMs = Math.round(clip.end * 1000)
+    const lengthMs = endMs - startMs
+    if (lengthMs < 500) return null
+    total += lengthMs
+    clips.push({ start: startMs / 1000, end: endMs / 1000 })
   }
   return total <= VIDEO_EDITOR_MAX_DURATION * 1000 ? { clips, layout: data.layout, mute: data.mute } : null
 }

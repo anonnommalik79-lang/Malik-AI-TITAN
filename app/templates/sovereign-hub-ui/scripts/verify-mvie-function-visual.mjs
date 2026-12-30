@@ -184,3 +184,25 @@ test("uncertain or unbounded slider information never becomes a guessed control"
     "Не рисуй график y=a*x\nПолзунок a: 1 [0;2] шаг 0.5",
   ]) assert.equal(compileFunctionVisual(question), null, question)
 })
+
+test("base-ten logarithm keeps its function name and domain in the final answer", () => {
+  const q = "Построй график y=log10(x) на [0; 10]"
+  const plot = block(q)
+  assert.ok(plot, "log10 must not become log10 * (x)")
+  assert.deepEqual([0, 1, 10].map(x => value(plot, x)), [null, 0, 1])
+  assert.equal(plot.title, "y = log10(x)")
+  assert.match(functionVisualSuffix(q, "Десятичный логарифм."), /```malik-ui/u)
+  assert.equal(value(block("Plot y=2log10(x) on [0,10]"), 10), 2)
+})
+test("unambiguous products retain complete tokens, including exponents and parameter names", () => {
+  for (const [formula, expected] of [["2 (x+1)", 6], ["x(x+1)", 6], ["(x+1)(x-1)", 3], ["(x+1)x", 6], ["1e2(x+1)", 300]]) {
+    const plot = block(`Plot y=${formula} on [0,4]`)
+    assert.ok(plot, formula)
+    assert.equal(value(plot, 2), expected, formula)
+  }
+  const doc = compileFunctionVisual("Plot y=a(x+1) on [0,4]\nSlider a: 2 [0,4] step 1")
+  assert.equal(value(doc.blocks[1], 2, { a: 3 }), 9)
+  for (const formula of ["log20(x)", "foo10(x)", "xylophone(x)", "2 3x", "sinx", "2.1.2(x)"]) {
+    assert.equal(block(`Plot y=${formula}`), undefined, `never guess an unknown identifier or broken number: ${formula}`)
+  }
+})

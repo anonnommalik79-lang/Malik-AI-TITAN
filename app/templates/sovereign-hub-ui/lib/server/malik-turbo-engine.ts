@@ -1,5 +1,6 @@
 import "server-only"
-import { ChatSseDecoder, ThinkFilter, sseFrameData, MAX_CHAT_RESULT_CHARS } from "@/lib/ai/chat-stream-contract"
+import { ChatSseDecoder, ThinkFilter, sseFrameData, providerTextDelta, MAX_CHAT_RESULT_CHARS } from "@/lib/ai/chat-stream-contract"
+import { primaryProviderChoice, providerCompletionId } from "@/lib/ai/provider-choice"
 import { isCodeRequest, isFastChatRequest } from "@/lib/ai/request-kind"
 import { normalizeProviderTokenUsage } from "@/lib/ai/token-telemetry"
 import { assessAnswerCompletion } from "@/lib/ai/answer-completion"
@@ -34,6 +35,13 @@ export type TurboInput = {
 }
 type Usage = { prompt_tokens: number; completion_tokens: number; total_tokens: number }
 type LaneResult = { content: string; finish: string; model: string; usage?: Usage }
+type CompletionChoice = { index?: number | string; delta?: { content?: unknown }; message?: { content?: unknown }; finish_reason?: unknown }
+function visibleProviderText(value: unknown): string {
+  if (typeof value === "string") return value
+  if (!Array.isArray(value)) return ""
+  return value.map(part => typeof part === "string" ? part
+    : part && part.thought !== true && (!part.type || part.type === "text" || part.type === "output_text") && typeof part.text === "string" ? part.text : "").join("")
+}
 type Build = (lane: PrivateLane, input: TurboInput) => ProviderMessage[]
 export class TurboError extends Error {
   constructor(public code: string, message: string, public status = 503) { super(message); this.name = "TurboError" }
@@ -187,30 +195,53 @@ async function callLane(lane: TurboLane, messages: ProviderMessage[], budget: nu
       const reader = response.body?.getReader()
       if (!reader) throw new TurboError("TURBO_EMPTY", "Пустой поток.")
       const decoder = new ChatSseDecoder()
+      let wireText = "", completionId: string | undefined, terminal = false
+      // Signal cancellation alone does not release every provider's body after headers.
+      const cancel = () => { void reader.cancel().catch(() => {}) }
+      controller.signal.addEventListener("abort", cancel, { once: true })
       try {
-        while (true) {
+        controller.signal.throwIfAborted()
+        while (!terminal) {
           const part = await reader.read()
+          controller.signal.throwIfAborted()
           for (const frame of decoder.frames(part.value, part.done)) {
-            const data = sseFrameData(frame)
-            if (!data || data === "[DONE]") continue
+            controller.signal.throwIfAborted()
+            const data = sseFrameData(frame)?.trim()
+            if (!data) continue
+            if (data === "[DONE]") { terminal = true; finish ||= "stop"; break }
             const payload = JSON.parse(data)
             if (payload.error) throw new TurboError("TURBO_STREAM_ERROR", "Ошибка потока провайдера.")
-            if (typeof payload.model === "string") model = payload.model
+            const c = primaryProviderChoice<CompletionChoice>(payload.choices)
+            const id = (c || payload.usage) ? providerCompletionId(payload) : undefined
+            if (id && completionId && id !== completionId) throw new TurboError("TURBO_STREAM_ERROR", "Провайдер сменил идентификатор ответа.")
+            completionId ||= id
             if (payload.usage) actual = usageOf(payload.usage)
-            const c = payload.choices?.[0]
-            if (typeof c?.delta?.content === "string") append(c.delta.content)
-            if (typeof c?.finish_reason === "string") finish = c.finish_reason
+            if (!c) continue // Alternatives and usage-only frames contain no primary answer text.
+            if (typeof payload.model === "string") model = payload.model
+            const value = c.delta?.content ?? c.message?.content
+            const piece = visibleProviderText(value)
+            if (piece) {
+              if (finish) throw new TurboError("TURBO_STREAM_ERROR", "Провайдер продолжил завершённый ответ.")
+              const normalized = providerTextDelta(wireText, piece, c.delta?.content == null ? "snapshot" : "delta")
+              wireText = normalized.content
+              append(normalized.delta)
+            }
+            if (typeof c.finish_reason === "string") finish = c.finish_reason
           }
           if (part.done) break
         }
-      } finally { await reader.cancel().catch(() => {}); reader.releaseLock() }
+      } finally {
+        controller.signal.removeEventListener("abort", cancel)
+        void reader.cancel().catch(() => {})
+        reader.releaseLock()
+      }
     } else {
       const payload = await response.json()
       if (payload.error) throw new TurboError("TURBO_UPSTREAM", "Ошибка ответа провайдера.")
       if (typeof payload.model === "string") model = payload.model
-      const c = payload.choices?.[0]
-      if (typeof c?.message?.content === "string") append(c.message.content)
-      finish = c?.finish_reason || ""
+      const c = primaryProviderChoice<CompletionChoice>(payload.choices)
+      append(visibleProviderText(c?.message?.content))
+      finish = typeof c?.finish_reason === "string" ? c.finish_reason : ""
       if (payload.usage) actual = usageOf(payload.usage)
     }
     const tail = filter.flush()
