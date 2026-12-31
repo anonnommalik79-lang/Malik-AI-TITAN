@@ -1,3 +1,4 @@
+import { MAX_WEBSITE_BRIEF_LENGTH } from "@/lib/website/engine/intent"
 import { NextResponse } from "next/server"
 import { routeAI } from "@/lib/ai/router"
 import { withCompute } from "@/lib/malik-compute/runtime"
@@ -71,7 +72,7 @@ async function handlePOST(request: Request) {
     if (!prompt) {
       return NextResponse.json({ error: "`prompt` is required" }, { status: 400 })
     }
-    if (prompt.length > 28_000) {
+    if (prompt.length > MAX_WEBSITE_BRIEF_LENGTH) {
       return NextResponse.json({ error: "Website brief is too long" }, { status: 413 })
     }
     if (previousHtml.length > 600_000) {

@@ -53,9 +53,10 @@ function blockText(block: Block, scope: ExprScope, out: string[]) {
       return
     }
     case "chart": {
-      const lines = block.labels.map((label, index) => `- ${label}: ${block.series.map((series) => `${block.series.length > 1 ? `${series.name} ` : ""}${plain(series.values[index], scope)}${block.unit ? ` ${block.unit}` : ""}`).join(", ")}`)
+      const unit = block.format === "percent" ? "%" : block.unit
+      const lines = block.labels.map((label, index) => `- ${label}: ${block.series.map((series) => `${block.series.length > 1 ? `${series.name} ` : ""}${plain(series.values[index], scope)}${unit ? ` ${unit}` : ""}`).join(", ")}`)
       const sources = block.sourceRefs?.length ? ` ${block.sourceRefs.map(ref => `[${ref}]`).join(" ")}` : ""
-      out.push([`**${block.title || "График"}**${block.origin === "illustrative" ? " (иллюстрация, не измеренные данные)" : ""}${sources}`, ...lines].join("\n"))
+      out.push([`**${block.title || "График"}**${block.origin === "illustrative" ? " (иллюстрация, не измеренные данные)" : ""}${sources}`, ...lines, ...(block.note ? [block.note] : [])].join("\n"))
       return
     }
     case "timeline": out.push(block.items.map((item) => `- **${item.date ? `${item.date} — ` : ""}${item.title}**${item.text ? `: ${item.text}` : ""}`).join("\n")); return

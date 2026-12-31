@@ -19,6 +19,21 @@ const CHAT_STREAM_PATH = "/api/stream"
 const ACCOUNT_CHAT_STATE_PATH = "/api/chat/state"
 const ACCOUNT_CHAT_STATE_EVENT = "malik-dashboard-full-state-v1"
 const ACCOUNT_REMOTE_SAVED_AT_PREFIX = "malik_dashboard_remote_saved_at_v1:"
+// The dashboard retains one-second partials locally. Sending each to the
+// cloud forces an entire previous account snapshot to be read for its merge.
+const CLOUD_PARTIAL_INTERVAL_MS = 10_000
+
+function streamingCheckpointKey(input: unknown): string | null {
+  if (!input || typeof input !== "object") return null
+  const state = input as Record<string, unknown>
+  const last = Array.isArray(state.messages) ? state.messages.at(-1) : null
+  if (typeof state.activeChatId !== "string" || !state.activeChatId ||
+      last?.role !== "assistant" || last.isStreaming !== true || typeof last.id !== "string" || !last.id) return null
+  // Real navigation, switching models, and explicit deletions are not a
+  // continuation of the prior checkpoint, even if the assistant ID survives.
+  return JSON.stringify([state.activeChatId, last.id, state.activeView, state.selectedModelId, state.deletedChatIds])
+}
+
 const MAX_PENDING_TURNS = 40
 const RECOVERY_POLL_MS = 1600
 const RECOVERY_OUTAGE_POLL_MS = 12_000
@@ -696,6 +711,8 @@ export function AccountChatPersistence({ accountId, children }: { accountId: str
     let writeRevision = 0
     let retryCount = 0
     let writeNotBefore = 0
+    let lastPartialKey: string | null = null
+    let nextPartialAt = 0
     let hydrationFailures = 0
     let hydrationTimer = 0
     let inFlight = Promise.resolve()
@@ -727,6 +744,13 @@ export function AccountChatPersistence({ accountId, children }: { accountId: str
           }
           let state: unknown
           try { state = JSON.parse(nextRaw) } catch { return }
+          const partialKey = streamingCheckpointKey(state)
+          if (partialKey !== null && partialKey === lastPartialKey && Date.now() < nextPartialAt) {
+            // Keep a trailing timer for a stream that stalls. Newer events
+            // replace it; a final answer or another turn bypasses this gate.
+            pushSnapshot(nextRaw, nextPartialAt - Date.now())
+            return
+          }
           const response = await fetch(ACCOUNT_CHAT_STATE_PATH, {
             method: "PUT",
             credentials: "same-origin",
@@ -764,6 +788,8 @@ export function AccountChatPersistence({ accountId, children }: { accountId: str
             }
             return
           }
+          lastPartialKey = partialKey
+          nextPartialAt = partialKey === null ? 0 : Date.now() + CLOUD_PARTIAL_INTERVAL_MS
           retryCount = 0
           writeNotBefore = 0
           if (typeof payload.savedAt === "string") {

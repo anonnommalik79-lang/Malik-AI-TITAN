@@ -79,3 +79,29 @@ test("slash-separated assigned observations retain kg while series separators st
   const chart = bar(["A"], [], { unit: "kg", series: [{ name: "Actual", values: [10] }, { name: "Forecast", values: [20] }] })
   assert.equal(kind(chart, { userText: "A / Actual: 10 kg; A / Forecast: 20 кг" }), "chart")
 })
+
+test("percentage pies and donuts do not invent shares; ordinary quantities remain proportional", () => {
+  const { uiToText } = workTestLoader()("lib/generative-ui/fallback.ts")
+  for (const shape of ["pie", "donut"]) {
+    for (const fields of [{ unit: "%" }, { format: "percent" }, { unit: "пайыз" }]) {
+      for (const values of [[20, 30], [80, 90], [50, 49.49], [50, 50.51]]) {
+        const { doc } = validate(bar(["A", "B"], values, { kind: shape, ...fields, origin: "illustrative" }))
+        assert.equal(doc.blocks[1].kind, "bar")
+        assert.deepEqual(doc.blocks[1].series[0].values, values)
+        assert.deepEqual(doc.blocks[1].labels, ["A", "B"])
+        assert.match(doc.blocks[1].note, /100%/u)
+        assert.match(uiToText(doc), /100%/u)
+        assert.ok(uiToText(doc).includes(String(values[0]) + " " + (fields.unit ?? "%")))
+      }
+      for (const values of [[25, 75], [33.3, 66.6], [50, 49.5], [50, 50.5]]) {
+        assert.equal(validate(bar(["A", "B"], values, { kind: shape, ...fields, origin: "illustrative" })).doc.blocks[1].kind, shape)
+      }
+    }
+    assert.equal(validate(bar(["A", "B"], [20, 30], { kind: shape, unit: "kg", origin: "illustrative" })).doc.blocks[1].kind, shape)
+    // A longer series must not silently lose its final slice. Likewise, a 2nd series
+    // isn't the rest of the same whole; there is no unambiguous circular rendering.
+    for (const series of [[{ name: "A", values: [25, 75, 50] }], [{ name: "A", values: [25, 75] }, { name: "B", values: [50, 50] }]]) {
+      assert.equal(validate(bar(["Jan", "Feb"], [], { kind: shape, series, origin: "illustrative" })).doc.blocks.length, 1)
+    }
+  }
+})

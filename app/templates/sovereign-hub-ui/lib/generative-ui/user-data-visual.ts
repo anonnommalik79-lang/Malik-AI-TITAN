@@ -40,7 +40,7 @@ export function compileUserDataChart(question: string) {
   const block: ChartBlock = { type: "chart", id: "user-data-chart", kind, labels: records.map(point => point.label),
     series: [{ name: "", values }], ...(unit ? { unit } : {}), origin: "user" }
   const check = validateUi({ v: 1, blocks: [block] }, { userText: input, allowImages: false })
-  return check.doc?.blocks.some(item => item.type === "chart" && item.origin === "user") ? { v: 1, blocks: [block] } : null
+  return check.doc?.blocks.some(item => item.type === "chart" && item.origin === "user") ? check.doc : null
 }
 
 export function userDataVisualSuffix(question: string, answer: string) {

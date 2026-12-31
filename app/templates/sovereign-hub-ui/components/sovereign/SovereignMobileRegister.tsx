@@ -106,7 +106,7 @@ export function SovereignMobileRegister() {
         muted
         loop
         playsInline
-        preload="metadata"
+        preload="none"
         poster={WATER_STILL}
         aria-hidden="true"
         tabIndex={-1}

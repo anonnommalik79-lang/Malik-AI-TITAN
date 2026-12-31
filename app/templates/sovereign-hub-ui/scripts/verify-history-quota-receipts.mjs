@@ -245,3 +245,63 @@ test("switching accounts cancels a queued outage retry",async()=>{
   leave();h.mount("bob");await h.tick(10000)
   assert.deepEqual(requests,["alice old"],"Alice's queued data must not be submitted under Bob's session")
 })
+
+const confirmedWrite = () => Response.json({ok:true, configured:true, stored:true, savedAt:"2026-01-02T00:00:00Z"})
+function checkpointFixture() {
+  const puts=[]
+  const h=fixture({cloud:{ok:true,configured:true,state:null},put:(state,at)=>{
+    puts.push({at,state,bytes:Buffer.byteLength(JSON.stringify({state}))});return confirmedWrite()
+  }})
+  return {...h,puts}
+}
+function checkpointState(i, {chat="c",turn="a",streaming=true,archive=""}={}) {
+  const messages=[{id:"question",role:"user",content:"hello"},
+    {id:turn,role:"assistant",content:"step "+i,isStreaming:streaming}]
+  return {activeChatId:chat,chats:[{id:chat,messages},{id:"history",messages:[{id:"old",role:"user",content:"X".repeat(65536)}]}],
+    messages,deletedChatIds:archive?[archive]:[]}
+}
+
+test("healthy streaming keeps cloud checkpoints bounded without delaying the final answer",async()=>{
+  const h=checkpointFixture()
+  h.mount("alice");await h.tick(0)
+  for(let i=0;i<30;i++){h.save(checkpointState(i));await h.tick(1000)}
+  const active=h.puts.length
+  h.save(checkpointState(30,{streaming:false}));await h.tick(850)
+  console.log("healthy history fixture:",active,"partial PUTs;",h.puts.length,"total PUTs;",h.puts.reduce((n,v)=>n+v.bytes,0),"HTTP request body bytes")
+  assert.equal(h.puts[0].at,850,"first partial promptly saved")
+  assert.ok(active>=3 && active<=4,"30 seconds should retain periodic recovery points instead of sending the entire history 30 times")
+  assert.ok(h.puts.slice(1,active).every((p,i)=>p.at-h.puts[i].at<=11_000),"continuous edits must not starve the checkpoint")
+  assert.deepEqual(h.puts.at(-1).state,checkpointState(30,{streaming:false}),"terminal snapshot must bypass the partial budget")
+  assert.equal(h.puts.at(-1).at,30_850)
+  await h.tick(20000)
+  assert.equal(h.puts.length,active+1,"a superseded partial must not follow the final")
+})
+
+test("a different turn, navigation and chat deletion are not held behind an earlier partial",async()=>{
+  const h=checkpointFixture();h.mount("alice");await h.tick(0)
+  for(const [i,params] of [[1,{}],[2,{turn:"another"}],[3,{turn:"another",chat:"other"}],[4,{turn:"another",chat:"other",archive:"deleted"}]]){
+    h.save(checkpointState(i,params));await h.tick(1000)
+    assert.equal(h.puts.length,i)
+    assert.deepEqual(h.puts.at(-1).state,checkpointState(i,params))
+  }
+})
+
+test("a quiet partial is eventually flushed with no further autosave event",async()=>{
+  const h=checkpointFixture();h.mount("alice");await h.tick(0)
+  h.save(checkpointState(1));await h.tick(1000)
+  h.save(checkpointState(2));await h.tick(1000)
+  assert.equal(h.puts.length,1)
+  await h.tick(10_000)
+  assert.equal(h.puts.length,2)
+  assert.deepEqual(h.puts.at(-1).state,checkpointState(2))
+})
+
+test("unmount cancels the held partial and another account starts its own checkpoint budget",async()=>{
+  const h=checkpointFixture();const leaveAlice=h.mount("alice");await h.tick(0)
+  h.save(checkpointState("Alice 1"));await h.tick(1000)
+  h.save(checkpointState("Alice 2"));await h.tick(1000)
+  leaveAlice();h.mount("bob");await h.tick(0)
+  h.save(checkpointState("Bob"));await h.tick(1000)
+  await h.tick(20000)
+  assert.deepEqual(h.puts.map(p=>p.state.messages.at(-1).content),["step Alice 1","step Bob"])
+})

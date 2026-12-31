@@ -1,3 +1,4 @@
+import { completePercentageTotal, isPercentageUnit } from "../visual/percentage-total"
 import { chartDeclinedByUser } from "./presentation-policy"
 import { coordinateMapRequest } from "./coordinate-map-visual"
 import { validateCoordinateMapPoints } from "./coordinate-map"
@@ -269,13 +270,19 @@ function block(raw: unknown, ctx: Ctx, depth: number, where: string): Block | nu
       let origin = oneOf(data.origin, ORIGINS)
       if (!origin) { origin = "illustrative"; ctx.fixes.push(`${at("origin")}: data origin not stated — labelled as an illustration, not measured data`) }
       const pie = kind === "pie" || kind === "donut"
-      const shownSeries = pie ? fixedSeries.slice(0, 1) : fixedSeries
-      const observations = shownSeries.flatMap(item => item.values)
+      // Trimming a part-to-whole dataset changes the denominator and the meaning
+      // of every slice. Unlike ordinary charts it is not safe to repair by truncation.
+      if (pie && (series.length !== 1 || series[0].raw.length !== labels.length
+        || arr(data.labels).length > labels.length || (!arr(data.series).length && arr(data.data).length > labels.length))) {
+        ctx.issues.push(`${at("series")}: a pie requires one full series aligned to its labels`)
+        return null
+      }
+      const observations = fixedSeries.flatMap(item => item.values)
       const numeric = observations.filter((entry): entry is number => typeof entry === "number")
       const hasExpressions = observations.some(entry => entry !== null && typeof entry === "object")
       const chartUnit = data.format === "percent" ? "%" : str(data.unit, 16)
-      const points = shownSeries.flatMap(item => item.values.flatMap((entry, index) => typeof entry === "number"
-        ? [{ label: labels[index], ...(shownSeries.length > 1 ? { series: item.name } : {}), value: entry, unit: chartUnit }] : []))
+      const points = fixedSeries.flatMap(item => item.values.flatMap((entry, index) => typeof entry === "number"
+        ? [{ label: labels[index], ...(fixedSeries.length > 1 ? { series: item.name } : {}), value: entry, unit: chartUnit }] : []))
       // The generic composition has category labels, not distinct paired observation IDs.
       // Source-backed scatter uses the legacy chart contract with explicit x/y pairs.
       const refs = origin === "sources" && !hasExpressions && kind !== "scatter" ? chartSourceEvidence(points, data.sourceRefs, ctx.sources) : []
@@ -290,12 +297,24 @@ function block(raw: unknown, ctx: Ctx, depth: number, where: string): Block | nu
         ctx.issues.push(`${at("series")}: a part-to-whole chart needs complete, non-negative data and a positive total`)
         return null
       }
+      const note = str(data.note, 200)
+      const comparePercentages = pie && isPercentageUnit(chartUnit) && !completePercentageTotal(numeric.reduce((sum, n) => sum + n, 0))
+      // 20% and 30% must not become 40% and 60%. Keep the evidenced values,
+      // compare them directly, and never invent a third "remainder" category.
+      const request = ctx.userText?.trim().split("\n", 1)[0] || ""
+      const comparisonNote = !comparePercentages ? "" : /[әғқңөұүһі]/iu.test(request)
+        ? "Пайыздардың қосындысы 100% емес. Бағандар бастапқы мәндерді көрсетеді."
+        : request && !/\p{Script=Cyrillic}/u.test(request)
+          ? "The percentages do not add up to 100%. Bars show the original values."
+          : "Сумма процентов не равна 100%. Столбцы показывают исходные значения."
+      if (comparePercentages) ctx.fixes.push(`${at("kind")}: percentages do not form a whole; showing original values as bars`)
+      const chartNote = [comparisonNote, note].filter(Boolean).join(" ").slice(0, 200)
       return {
-        ...base, type, kind, labels, series: shownSeries, origin,
+        ...base, type, kind: comparePercentages ? "bar" : kind, labels, series: fixedSeries, origin,
         ...(refs.length ? { sourceRefs: refs } : {}),
         ...(str(data.title, 120) ? { title: str(data.title, 120) } : {}), ...(str(data.unit, 16) ? { unit: str(data.unit, 16) } : {}),
         ...(oneOf(data.format, FORMATS) ? { format: oneOf(data.format, FORMATS) } : {}), ...(finite(data.digits) !== null ? { digits: Math.max(0, Math.min(6, finite(data.digits)!)) } : {}),
-        ...(str(data.xLabel, 60) ? { xLabel: str(data.xLabel, 60) } : {}), ...(str(data.yLabel, 60) ? { yLabel: str(data.yLabel, 60) } : {}), ...(str(data.note, 200) ? { note: str(data.note, 200) } : {}),
+        ...(str(data.xLabel, 60) ? { xLabel: str(data.xLabel, 60) } : {}), ...(str(data.yLabel, 60) ? { yLabel: str(data.yLabel, 60) } : {}), ...(chartNote ? { note: chartNote } : {}),
       }
     }
     case "timeline": {

@@ -1,5 +1,6 @@
 ﻿import type { AIProvider, AIRequest, AIResponse } from "../types"
 import { modelFor } from "../models"
+import { primaryProviderChoice } from "../provider-choice"
 import { hasEnv, health, providerFetch, responseType } from "./base"
 
 /**
@@ -35,7 +36,9 @@ function geminiCandidates(task: string, override?: string) {
 
 /** A missing or renamed model is worth trying the next candidate for; a bad key is not. */
 function modelMissing(status: number, message: string) {
-  return status === 404 || status === 400 || /not found|not supported|unknown model|deprecated|retired/i.test(message)
+  if (status === 404) return true
+  // Invalid input, rejected keys and quotas are not model discovery signals.
+  return status === 400 && /\bunknown model\b|\bmodels?(?:\/[\w.-]+|\s+[\w.-]+)?\s+(?:(?:is|was|has been)\s+)?(?:not found|retired|deprecated|not supported for generateContent)\b/i.test(message)
 }
 
 function geminiContents(input: AIRequest) {
@@ -96,8 +99,17 @@ export const geminiProvider: AIProvider = {
         throw Object.assign(new Error(lastError), { status: response.status })
       }
 
-      workingGeminiModel.set(lane, model)
-      const output = payload?.candidates?.[0]?.content?.parts?.map((p: any) => p.thought && input.metadata?.motionJson ? "" : p.text || "").join("") || ""
+      type Part = { thought?: boolean; text?: unknown }
+      type Candidate = { index?: number; content?: { parts?: Array<Part | null> } }
+      const primary = primaryProviderChoice<Candidate>(payload?.candidates)
+      const parts = primary?.content?.parts
+      const output = Array.isArray(parts)
+        ? parts.map(part => part && part.thought !== true && typeof part.text === "string" ? part.text : "").join("")
+        : ""
+      if (!output.trim()) throw new Error("Empty primary Gemini response")
+      // Explicit per-request/environment overrides are not discoveries. Never
+      // change the default for the next caller as a side effect of an override.
+      if (candidates.length > 1) workingGeminiModel.set(lane, model)
       return {
         success: true,
         provider: "gemini",

@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { completePercentageTotal, isPercentageUnit } from "./percentage-total"
 import { CALCULATOR_MODELS, PENDULUM_LIMITS, type CalculatorModelId } from "./calculators"
 import { CONTROL_CHARS, VISUAL_ENGINE_TYPES, VISUAL_LIMITS, isVisualEngineType, sniffPendingVisual, type VisualEngineType } from "./detect"
 
@@ -92,7 +93,7 @@ function checkDataset(data: ChartDataset, chart: ChartKind, ctx: z.RefinementCtx
     const values = data.series[0]?.values || []
     if (values.some((value) => value !== null && value < 0)) ctx.addIssue({ code: "custom", path, message: "pie values must be non-negative" })
     if (values.some(value => value === null)) ctx.addIssue({ code: "custom", path, message: "pie cannot imply unknown shares are zero" })
-    if (unit === "%" && Math.abs(values.reduce<number>((sum, value) => sum + (value ?? 0), 0) - 100) > 0.5) {
+    if (isPercentageUnit(unit) && !completePercentageTotal(values.reduce<number>((sum, value) => sum + (value ?? 0), 0))) {
       ctx.addIssue({ code: "custom", path, message: "pie percentages must add to 100 (allowing rounding)" })
     }
     if (!values.some((value) => (value || 0) > 0)) ctx.addIssue({ code: "custom", path, message: "pie needs a positive total" })

@@ -6,10 +6,13 @@ import ts from "typescript"
 const savedEnvironment = { NODE_ENV: process.env.NODE_ENV, RENDER: process.env.RENDER }
 process.env.NODE_ENV = "production"
 process.env.RENDER = "true"
-let configured = true, sdkCalls = [], verifiers = []
+let configured = true, sdkCalls = [], verifiers = [], viewer = null
+const dashboardFixture = Symbol("business dashboard")
 const mocks = {
-  "@/lib/auth/server": { isWorkOSConfigured: () => configured },
-  "next/navigation": { redirect(location) { throw Object.assign(new Error("test-redirect"), { location }) } },
+  "@/lib/auth/server": { isWorkOSConfigured: () => configured, getOptionalWorkOSAuth: async () => ({ user: viewer }) },
+  "@/components/sovereign/business/BusinessDashboardClient": { BusinessDashboardClient: dashboardFixture },
+  "react/jsx-runtime": { jsx: (type) => type },
+  "next/navigation": { notFound() { throw new Error("not-found") }, redirect(location) { throw Object.assign(new Error("test-redirect"), { location }) } },
   "@workos-inc/authkit-nextjs": { async getSignInUrl(options) {
     sdkCalls.push(options)
     verifiers.push("fixture-pkce-cookie")
@@ -22,7 +25,7 @@ function load(file) {
   if (cache.has(file)) return cache.get(file).exports
   const module = { exports: {} }
   cache.set(file, module)
-  const code = ts.transpileModule(fs.readFileSync(file, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText
+  const code = ts.transpileModule(fs.readFileSync(file, "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText
   new Function("require", "module", "exports", code)((id) => {
     if (id in mocks) return mocks[id]
     const target = id.startsWith("@/") ? path.resolve(id.slice(2)) : path.resolve(path.dirname(file), id)
@@ -70,6 +73,39 @@ try {
     const second = await destination(target.href, { host: "malikaiworld.world" })
     assert.equal(second.origin, "https://api.workos.com", "A canonical host change takes exactly one hop")
   }
+  // A page that asked the visitor to sign in should be the destination after
+  // that sign-in. Check the actual options passed across the AuthKit boundary.
+  for (const returnTo of ["/taxi", "/taxi/native", "/business/dashboard", "/founder/history", "/shorts/library", "/shorts/history?sort=new"]) {
+    sdkCalls = []
+    await destination("https://malikaiworld.world/sign-in?returnTo=" + encodeURIComponent(returnTo))
+    assert.equal(sdkCalls[0].returnTo, returnTo, "Preserve requested internal destination: " + returnTo)
+  }
+  for (const returnTo of ["/taxi/missing", "/business/dashboard/extra", "/api/internal", "//example.org", "/dashboard"]) {
+    sdkCalls = []
+    await destination("https://malikaiworld.world/sign-in?returnTo=" + encodeURIComponent(returnTo))
+    assert.equal(sdkCalls[0].returnTo, "/dashboard")
+  }
+  const business = load("app/business/dashboard/page.tsx").default
+  await assert.rejects(business, (error) => error.location === "/sign-in?returnTo=/business/dashboard")
+  viewer = { email: "ordinary@example.invalid", emailVerified: true }
+  await assert.rejects(business, /not-found/)
+  const { malikOwnerEmail } = load("lib/auth/admin-policy.ts")
+  viewer = { email: malikOwnerEmail(), emailVerified: false }
+  await assert.rejects(business, /not-found/)
+  viewer.emailVerified = true
+  assert.equal(await business(), dashboardFixture)
+  const health = load("app/api/health/auth/route.ts").GET
+  for (const available of [false, true]) {
+    configured = available
+    const response = await health()
+    const status = await response.json()
+    assert.equal(status.configured, available)
+    assert.equal(status.providerCheck, "local-configuration-only")
+    assert.equal(response.headers.get("cache-control"), "no-store")
+    assert.deepEqual(status.oauthProviders.map((p) => p.id), ["google", "apple", "microsoft"])
+    for (const p of status.oauthProviders) assert.equal(p.enabled, available)
+  }
+  configured = true
   assert.equal(canonicalSignInRedirect(new Request("https://malikaiworld.world/sign-in")), null)
   sdkCalls = []
   const externalReturn = await destination("https://malikaiworld.world/sign-in?returnTo=https%3A%2F%2Fevil.example")
@@ -79,7 +115,7 @@ try {
   const disconnected = await destination("http://localhost:10000/sign-in?provider=google", { host: "malikaiworld.world" })
   assert.equal(disconnected.href, "https://malikaiworld.world/auth?error=workos_not_configured")
   assert.equal(sdkCalls.length, 0)
-  console.log("PASS auth redirects: all four providers behind Render, canonical aliases in one hop, PKCE preservation, no open redirects and unconfigured recovery")
+  console.log("PASS auth redirects: all four providers behind Render, canonical aliases in one hop, PKCE preservation, safe destination restore, owner-only dashboard, direct provider health and unconfigured recovery")
 } finally {
   for (const [key, value] of Object.entries(savedEnvironment)) {
     if (value === undefined) delete process.env[key]

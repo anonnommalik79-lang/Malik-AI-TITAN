@@ -24,9 +24,13 @@ def main():
     # after fitting iw/ih would squeeze anamorphic footage. Use an even,
     # bounded size so the square-pixel encode also fits extreme input ratios.
     ratio = "if(gt(sar,0),dar,a)"
-    shape = (f"scale=w='max(2,2*round(min({width},{height}*{ratio})/2))':"
+    # Seek to the prior keyframe and let the CFR filter choose the frame
+    # active at time zero. FFmpeg's default accurate input seek discards that
+    # earlier picture even if it is still on screen (e.g. a held slide).
+    # Round a transition up to the first output frame at or after its time.
+    shape = (f"fps=24:start_time=0:round=up,scale=w='max(2,2*round(min({width},{height}*{ratio})/2))':"
              f"h='max(2,2*round(min({height},{width}/{ratio})/2))',setsar=1,"
-             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,fps=24,format=yuv420p")
+             f"pad={width}:{height}:(ow-iw)/2:(oh-ih)/2,format=yuv420p")
 
     def invoke(args, marker):
         result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
@@ -75,7 +79,7 @@ def main():
             raise RuntimeError("EDIT_INPUT")
         audio = re.search(r"^\s*Stream #[^\n]+Audio:", info, re.MULTILINE)
         trim = [*base, "-v", "error", "-xerror", "-y", "-threads", "1", *demux,
-                "-ss", f"{start:.3f}", "-i", filename]
+                "-noaccurate_seek", "-ss", f"{start:.3f}", "-i", filename]
         if not spec["mute"] and not audio:
             trim += ["-f", "lavfi", "-i", "anullsrc=r=48000:cl=stereo"]
         trim += ["-t", length, "-map", "0:V:0", "-map_metadata", "-1", "-map_chapters", "-1",
@@ -85,7 +89,8 @@ def main():
         if spec["mute"]:
             trim += ["-an"]
         else:
-            trim += ["-map", "0:a:0" if audio else "1:a:0", "-af", "apad",
+            # Keep the original audio clock but discard negative seek preroll.
+            trim += ["-map", "0:a:0" if audio else "1:a:0", "-af", "atrim=start=0,apad",
                      "-ar", "48000", "-ac", "2", "-c:a", "aac", "-b:a", str(audio_rate)]
         trim += [f"cut-{i}.mp4"]
         invoke(trim, "EDIT_INPUT")

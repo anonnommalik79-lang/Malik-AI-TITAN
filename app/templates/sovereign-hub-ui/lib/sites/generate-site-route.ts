@@ -1,3 +1,4 @@
+import { MAX_WEBSITE_BRIEF_LENGTH } from "../website/engine/intent"
 import { forgeSiteWithRouter } from "./forge/server"
 import { FORGE_VERSION } from "./forge/plan"
 import { buildPlannerPrompt, fallbackWebsitePlan, renderWebsiteFromPlan } from "./skill-engine"
@@ -18,7 +19,7 @@ type SiteRequestBody = {
   userId?: string
 }
 
-function text(value: unknown, max = 12_000) {
+function text(value: unknown, max: number) {
   return String(value || "")
     .split("")
     .filter((char) => {
@@ -53,7 +54,8 @@ function json(payload: Record<string, unknown>, status = 200) {
 export async function handleSkillWebsiteGenerationRequest(request: Request) {
   const startedAt = Date.now()
   const body = await readBody(request)
-  const prompt = text(body.prompt || body.message)
+  const prompt = text(body.prompt || body.message, MAX_WEBSITE_BRIEF_LENGTH + 1)
+  if (prompt.length > MAX_WEBSITE_BRIEF_LENGTH) return json({ ok: false, error: "brief_too_long", message: "Website brief is too long" }, 413)
   const template = text(body.template || "adaptive", 120)
 
   if (!prompt) {

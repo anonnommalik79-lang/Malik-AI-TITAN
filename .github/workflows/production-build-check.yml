@@ -90,6 +90,10 @@ jobs:
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: npm run test:website-engine
 
+      - name: Verify Site Forge planning and auth screen regressions (offline fixtures)
+        if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
+        run: npm run test:site-forge && node scripts/verify-desktop-auth.mjs && npm run test:auth-audio
+
       - name: Verify presentation layouts
         if: ${{ !cancelled() && steps.dependencies.outcome == 'success' }}
         run: npm run test:presentations
