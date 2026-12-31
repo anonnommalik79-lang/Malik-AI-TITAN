@@ -1,3 +1,4 @@
+import { MAX_WEBSITE_BRIEF_LENGTH } from "../../website/engine/intent"
 import { BLUEPRINTS, ICONS, blueprintById, pickBlueprint, type Blueprint, type BookingKind, type DirectionId, type ForgeLocale, type IconId } from "./blueprints"
 import { plannerSkillRules } from "./skills"
 
@@ -37,6 +38,8 @@ export type ForgePlan = {
   contacts: { city: string; address: string; phone: string; email: string; whatsapp: string; telegram: string; instagram: string; hours: Hours[] }
   /** Contact fields that are examples because the request did not give them. */
   samples: string[]
+  /** Normalized WhatsApp number explicitly supplied by the user, never the planner's guess. */
+  providedWhatsapp?: string
   seo: { title: string; description: string }
 }
 
@@ -87,18 +90,16 @@ export function parseDays(label: string): number[] {
   for (const part of text.split(/[,;/]+/)) {
     const [from, to] = part.split(/[–—-]|\s+до\s+|\s+to\s+/).map((word) => dayIndex(word))
     if (from >= 0 && to >= 0) {
-      const order = [1, 2, 3, 4, 5, 6, 0]
-      const start = order.indexOf(from), end = order.indexOf(to)
-      for (let at = start; at <= (end >= start ? end : start); at++) days.add(order[at])
+      for (let offset = 0; offset <= (to - from + 7) % 7; offset++) days.add((from + offset) % 7)
     } else if (from >= 0) days.add(from)
   }
   return [...days]
 }
 
-const TIME = /^(?:[01]?\d|2[0-4]):[0-5]\d$/
-function time(value: unknown, fallback: string) {
+const TIME = /^(?:(?:[01]?\d|2[0-3]):[0-5]\d|24:00)$/
+function time(value: unknown, fallback: string, closing = false) {
   const text = clean(value, 5).replace(".", ":")
-  return TIME.test(text) ? text.padStart(5, "0") : fallback
+  return TIME.test(text) && (text !== "24:00" || closing) ? text.padStart(5, "0") : fallback
 }
 
 /* ------------------------------------------------------------- fallback */
@@ -263,7 +264,7 @@ export function mergePlan(raw: unknown, base: ForgePlan): ForgePlan {
     const label = clean(entry.label ?? entry.days, 30)
     const days = Array.isArray(entry.days) ? (entry.days as unknown[]).map(Number).filter((day) => day >= 0 && day <= 6) : parseDays(label)
     if (!label || !days.length) return null
-    return { label, days, open: time(entry.open, "09:00"), close: time(entry.close, "21:00") }
+    return { label, days, open: time(entry.open, "09:00"), close: time(entry.close, "21:00", true) }
   }, 4)
 
   const pairs = (value: unknown, a: string, b: string, max: number, min: number, fallback: Array<Record<string, string>>) => {
@@ -354,24 +355,57 @@ function stripFiller(value: Record<string, unknown>): Record<string, unknown> {
   return walk(value) as Record<string, unknown>
 }
 
+// Explicit removal must not restore a prior contact from history. Missing
+// destinations retain the existing clearly marked sample-field behavior.
+const REMOVE_CONTACT = /(?:убери|удали|скрой|remove|delete|hide)\s+(?:(?:the|my|наш|мой|мой старый|со страницы)\s+)?(телефон|номер|phone|почт|e-?mail|адрес|address|whats[ -]?app|ватсап)/giu
+const CONTACT_NOUN = { phone: /телефон|номер|phone/iu, email: /почт|e-?mail/iu, address: /адрес|address/iu, whatsapp: /whats[ -]?app|ватсап/iu }
+export function savedUserWhatsapp(previous?: ForgePlan) {
+  const wa = previous?.providedWhatsapp
+  return typeof wa === "string" && /^\d{9,15}$/.test(wa) && typeof previous?.contacts?.whatsapp === "string" && wa === previous.contacts.whatsapp.replace(/\D/g, "") ? wa : undefined
+}
+
 /** Contacts the request did not give become clearly editable examples, and are listed. */
-export function withSampleContacts(plan: ForgePlan, prompt: string): ForgePlan {
+export function withSampleContacts(plan: ForgePlan, prompt: string, previous?: ForgePlan): ForgePlan {
   const samples: string[] = []
   const contacts = { ...plan.contacts }
-  const phoneInPrompt = prompt.match(/(?:\+?\d[\d\s()-]{8,}\d)/)?.[0]
-  if (phoneInPrompt) contacts.phone = phoneInPrompt.trim()
+  const removed = [...prompt.matchAll(REMOVE_CONTACT)].map(match => match[1])
+  // On a revision, the saved plan is the source for unchanged contact fields,
+  // not the new model response. Missing provenance is not proof of a real field.
+  function retained(key: "phone" | "email" | "address", max: number): string {
+    if (!previous || !Array.isArray(previous.samples) || previous.samples.includes(key) || removed.some(word => CONTACT_NOUN[key].test(word))) return ""
+    const value = previous.contacts?.[key]
+    if (typeof value !== "string") return ""
+    const text = clean(value, max)
+    if (key === "phone" && (!/^\+?[\d ()-]{9,24}$/.test(text) || ["15550100000", "77000000000"].includes(text.replace(/\D/g, "")))) return ""
+    if (key === "email" && (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(text) || /^hello@example\.com$/i.test(text))) return ""
+    if (key === "address" && ["12 Market Street", "Абай даңғылы, 10", "пр. Абая, 10"].includes(text)) return ""
+    return text
+  }
+  const waField = /(?:whats[ -]?app|ватсап|уатсап)\s*[:–-]?\s*(\+?\d(?:[ ()-]{0,3}\d){8,14})(?!\d)/iu
+  const suppliedWa = prompt.match(waField)?.[1]?.replace(/\D/g, "")
+  const phoneInPrompt = prompt.replace(waField, " ").match(/(?:\+?\d[\d\s()-]{8,}\d)/)?.[0]?.trim()
   const emailInPrompt = prompt.match(/[^\s@]+@[^\s@]+\.[a-z]{2,}/i)?.[0]
-  if (emailInPrompt) contacts.email = emailInPrompt
-  // A phone or address the model wrote without the user giving one is invented: it becomes a marked example.
-  if (!phoneInPrompt) { contacts.phone = plan.locale === "en" ? "+1 555 010 0000" : "+7 700 000 00 00"; samples.push("phone") }
-  // example.com is reserved for examples: an order can never reach a stranger's inbox.
-  if (!emailInPrompt) { contacts.email = "hello@example.com"; samples.push("email") }
-  if (!contacts.whatsapp) contacts.whatsapp = contacts.phone.replace(/[^\d]/g, "")
-  if (!/(?:ул\.|улица|пр\.|проспект|мкр|street|st\.|avenue|ave\.|көшесі|даңғылы)\s*\S+/iu.test(prompt)) {
-    contacts.address = plan.locale === "en" ? "12 Market Street" : plan.locale === "kk" ? "Абай даңғылы, 10" : "пр. Абая, 10"
-    samples.push("address")
-  } else contacts.address = contacts.address || prompt.match(/(?:ул\.|улица|пр\.|проспект|мкр|street|st\.|avenue|ave\.|көшесі|даңғылы)\s*[^,\n]{2,60}/iu)?.[0] || ""
-  return { ...plan, contacts, samples }
+  contacts.phone = phoneInPrompt || retained("phone", 24)
+  contacts.email = emailInPrompt || retained("email", 80)
+  if (!contacts.phone) { contacts.phone = plan.locale === "en" ? "+1 555 010 0000" : "+7 700 000 00 00"; samples.push("phone") }
+  if (!contacts.email) { contacts.email = "hello@example.com"; samples.push("email") }
+  const digits = (value: unknown) => typeof value === "string" ? value.replace(/\D/g, "") : ""
+  // Older plans let the model fill this field, so their separate number
+  // cannot be retained as user-supplied on the strength of its value alone.
+  const providedWhatsapp = suppliedWa || (removed.some(word => CONTACT_NOUN.whatsapp.test(word)) ? undefined : savedUserWhatsapp(previous))
+  contacts.whatsapp = providedWhatsapp || digits(contacts.phone)
+  const street = prompt.match(/(?:ул\.|улица|пр\.|проспект|мкр|street|st\.|avenue|ave\.|көшесі|даңғылы)\s*[^,;\n]{2,60}(?:,\s*\d+[\p{L}\d/-]*)?/iu)?.[0]
+  if (street) {
+    // Prefer the formatted model address only if it actually occurs in the brief.
+    if (!contacts.address || !prompt.toLowerCase().includes(contacts.address.toLowerCase())) contacts.address = clean(street, 120).replace(/[.,;]+$/, "")
+  } else {
+    contacts.address = retained("address", 120)
+    if (!contacts.address) {
+      contacts.address = plan.locale === "en" ? "12 Market Street" : plan.locale === "kk" ? "Абай даңғылы, 10" : "пр. Абая, 10"
+      samples.push("address")
+    }
+  }
+  return { ...plan, contacts, samples, providedWhatsapp }
 }
 
 /* -------------------------------------------------------------- prompting */
@@ -419,7 +453,7 @@ export function plannerPrompt(prompt: string, base: ForgePlan, feedback: string[
     ...(feedback.length ? ["", "YOUR PREVIOUS PLAN WAS REJECTED. Fix exactly this:", ...feedback.map((line) => `- ${line}`)] : []),
     "",
     "USER REQUEST:",
-    prompt.slice(0, 4000),
+    prompt.slice(0, MAX_WEBSITE_BRIEF_LENGTH),
     "",
     "Return JSON only.",
   ].join("\n")

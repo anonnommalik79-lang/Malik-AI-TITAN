@@ -288,10 +288,29 @@ export const SITE_RUNTIME = String.raw`(function () {
 
   /* booking */
   var booking = $("[data-booking]");
-  function hoursFor(date) {
-    var dow = date.getDay();
-    for (var i = 0; i < DATA.hours.length; i++) if (DATA.hours[i].days.indexOf(dow) >= 0) return DATA.hours[i];
-    return null;
+  // Shifts in minutes relative to the selected civil date. A previous
+  // day's late shift can supply the early slots even on a normally closed day.
+  function shiftsFor(day) {
+    var rows = [];
+    // One full week ahead resolves adjacent shifts (including those crossing
+    // midnight). Later shifts repeat and cannot reveal another weekly break.
+    for (var offset = -1; offset <= 7; offset++) {
+      DATA.hours.forEach(function (h) {
+        if (h.days.indexOf((day + offset + 7) % 7) < 0) return;
+        var start = minutes(h.open), end = minutes(h.close);
+        if (end === 0) end = 1440;
+        else if (end < start) end += 1440;
+        start += offset * 1440; end += offset * 1440;
+        if (end > 0 && start < end) rows.push({ start: start, end: end });
+      });
+    }
+    var windows = [];
+    rows.sort(function (a, b) { return a.start - b.start; }).forEach(function (row) {
+      var prev = windows[windows.length - 1];
+      if (prev && row.start <= prev.end) prev.end = Math.max(prev.end, row.end);
+      else windows.push(row);
+    });
+    return windows.filter(function (row) { return row.start < 1440; });
   }
   function minutes(hhmm) { var p = String(hhmm).split(":"); return Number(p[0]) * 60 + Number(p[1]); }
   function hhmm(m) { var h = Math.floor(m / 60), mm = m % 60; return (h < 10 ? "0" : "") + h + ":" + (mm < 10 ? "0" : "") + mm; }
@@ -304,14 +323,17 @@ export const SITE_RUNTIME = String.raw`(function () {
     if (outInput) { var tomorrow = new Date(today.getTime() + 864e5); outInput.min = iso(tomorrow); if (!outInput.value) outInput.value = iso(tomorrow); }
     function fillSlots() {
       if (!timeSelect || !dateInput) return;
-      var d = parseDate(dateInput.value), h = d && hoursFor(d);
-      var options = [];
-      if (h) {
-        var start = minutes(h.open), end = minutes(h.close === "00:00" ? "24:00" : h.close), step = DATA.slotStep, length = DATA.slotLength;
-        var now = new Date(), isToday = d && iso(d) === iso(now), soonest = now.getHours() * 60 + now.getMinutes() + 30;
-        for (var m = start; m + length <= end; m += step) if (!isToday || m >= soonest) options.push(hhmm(m));
-      }
-      timeSelect.innerHTML = options.length ? options.map(function (o) { return '<option value="' + o + '">' + o + "</option>"; }).join("") : '<option value="">' + esc(h ? T.noSlotsToday : T.closedThatDay) + "</option>";
+      var d = parseDate(dateInput.value), rows = d ? shiftsFor(d.getDay()) : [];
+      var now = new Date(), step = DATA.slotStep, length = DATA.slotLength;
+      var earliest = new Date(now.getTime() + 30 * 60000);
+      var startAt = !d || iso(d) < iso(earliest) ? 1440 : iso(d) === iso(earliest) ? earliest.getHours() * 60 + earliest.getMinutes() : 0;
+      var slots = new Set();
+      rows.forEach(function (row) {
+        var first = row.start + Math.max(0, Math.ceil((startAt - row.start) / step)) * step;
+        for (var m = first; m < 1440 && m + length <= row.end; m += step) slots.add(m);
+      });
+      var options = Array.from(slots).sort(function (a, b) { return a - b; }).map(hhmm);
+      timeSelect.innerHTML = options.length ? options.map(function (o) { return '<option value="' + o + '">' + o + "</option>"; }).join("") : '<option value="">' + esc(rows.length ? T.noSlotsToday : T.closedThatDay) + "</option>";
       timeSelect.disabled = !options.length;
       renderSlots();
     }
@@ -393,11 +415,19 @@ export const SITE_RUNTIME = String.raw`(function () {
 
   /* opening hours */
   function openState() {
-    var now = new Date(), h = hoursFor(now), m = now.getHours() * 60 + now.getMinutes();
-    if (h) { var close = minutes(h.close === "00:00" ? "24:00" : h.close); if (m >= minutes(h.open) && m < close) return { open: true, text: close >= 1440 ? T.openAllDay : T.openUntil + " " + h.close }; }
+    var now = new Date(), day = now.getDay(), m = now.getHours() * 60 + now.getMinutes();
+    var todayRows = shiftsFor(day);
+    var active = todayRows.find(function (row) { return row.start <= m && m < row.end; });
+    if (active) {
+      if (active.start <= 0 && active.end >= 1440) return { open: true, text: T.openAllDay };
+      var closingDay = Math.floor(active.end / 1440);
+      var label = closingDay > 1 ? DATA.dayNames[(day + closingDay) % 7] + " " : "";
+      return { open: true, text: T.openUntil + " " + label + hhmm(active.end % 1440) };
+    }
     for (var i = 0; i < 8; i++) {
-      var d = new Date(now.getTime() + i * 864e5), hh = hoursFor(d);
-      if (hh && (i > 0 || m < minutes(hh.open))) return { open: false, text: T.closedNow + " · " + T.opensAt + " " + (i === 0 ? "" : i === 1 ? T.tomorrow + " " : DATA.dayNames[d.getDay()] + " ") + hh.open };
+      var dow = (day + i) % 7, rows = i === 0 ? todayRows : shiftsFor(dow);
+      var next = rows.find(function (row) { return row.start >= 0 && (i > 0 || row.start > m); });
+      if (next) return { open: false, text: T.closedNow + " · " + T.opensAt + " " + (i === 0 ? "" : i === 1 ? T.tomorrow + " " : DATA.dayNames[dow] + " ") + hhmm(next.start) };
     }
     return { open: false, text: T.closedNow };
   }

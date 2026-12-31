@@ -5,8 +5,19 @@ import { UnbreakableCircuitBreaker } from "../malik-unbreakable-ai/circuit-break
 type ProviderRunner = (provider: AIProvider, input: AIRequest) => Promise<AIResponse>
 const circuits = new Map<AIProviderId, UnbreakableCircuitBreaker>()
 
-async function wait(ms: number) {
-  await new Promise((resolve) => setTimeout(resolve, ms))
+function wait(ms: number, signal?: AbortSignal) {
+  signal?.throwIfAborted()
+  return new Promise<void>((resolve, reject) => {
+    const onAbort = () => {
+      clearTimeout(timer)
+      reject(signal?.reason)
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    signal?.addEventListener("abort", onAbort, { once: true })
+  })
 }
 
 function circuitFor(provider: AIProvider) {
@@ -35,6 +46,7 @@ async function runAttempt(provider: AIProvider, input: AIRequest, run: ProviderR
 }
 
 export async function runWithFallback(providers: AIProvider[], input: AIRequest, run: ProviderRunner): Promise<AIResponse> {
+  input.signal?.throwIfAborted()
   const started = Date.now()
   const chain: AIProviderId[] = []
   const errors: Array<ReturnType<typeof safeErrorMessage>> = []
@@ -52,9 +64,11 @@ export async function runWithFallback(providers: AIProvider[], input: AIRequest,
     }
 
     for (let attempt = 0; attempt < 2; attempt += 1) {
+      input.signal?.throwIfAborted()
       try {
         chain.push(provider.id)
         const result = await runAttempt(provider, input, run)
+        input.signal?.throwIfAborted()
 
         if (!result.success || !result.output) {
           throw new Error(result.error || "empty response")
@@ -63,12 +77,15 @@ export async function runWithFallback(providers: AIProvider[], input: AIRequest,
         circuit.success()
         return { ...result, fallbackChain: chain, fallbackUsed: chain.length > 1, latencyMs: result.latencyMs || Date.now() - started }
       } catch (error) {
+        // Stop/disconnect is local to one caller. It is not an upstream
+        // failure and must not trip the shared circuit for other users.
+        input.signal?.throwIfAborted()
         circuit.fail()
         const normalized = normalizeProviderError(provider.id, error)
         errors.push(safeErrorMessage(normalized))
 
         if (!normalized.retryable || attempt === 1) break
-        await wait(450 * Math.pow(2, attempt) + Math.random() * 150)
+        await wait(450 * Math.pow(2, attempt) + Math.random() * 150, input.signal)
       }
     }
   }

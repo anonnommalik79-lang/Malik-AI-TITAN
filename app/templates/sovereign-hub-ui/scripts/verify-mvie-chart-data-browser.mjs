@@ -15,6 +15,7 @@ const bundle = await build({
   stdin: { resolveDir: app, loader: "tsx", contents: `
     import React from "react"
     import { createRoot } from "react-dom/client"
+    import { MalikMarkdown } from "./components/sovereign/MalikMarkdown"
     import { VisualChart } from "./components/sovereign/visual-engine/VisualChart"
     import { VisualTable } from "./components/sovereign/visual-engine/VisualTable"
     import { VisualDashboard } from "./components/sovereign/visual-engine/VisualDashboard"
@@ -23,6 +24,7 @@ const bundle = await build({
     const labels = ["Mon","Tue","Wed","Thu","Fri"]
     const series = [{name:"Sensor",values:[-2,0,null,4,5]}, {name:"Reference",values:[1,2,3,4,5]}]
     const scatter = [{name:"S-1",points:[{label:"A,1",x:-1,y:0,size:2.5},{label:"B",x:2,y:3,size:0},{x:3,y:4}]}]
+    window.showTurn = (text, question) => root.render(<MalikMarkdown text={text} allowImages={false} referencePhotos={false} visualContext={{question,messageId:"qa-shares"}} />)
     window.show = mode => {
       const base = {version:2, dataKind:"example", title:"Local QA"}
       const props = {key:mode,storeKey:mode,persist:false}
@@ -89,6 +91,23 @@ try {
     assert.equal(await tbody.locator("td").last().textContent(),amount)
   }
   console.log("PASS financial table: 2 sort directions and 3 displayed-value searches")
+  // Old transcripts contain the original pie fence, not the validated one.
+  // Verify the chat reader itself repairs it both initially and after reload.
+  for (const [kind, values, expected] of [["pie",[20,30],"bar"],["donut",[80,90],"bar"],["pie",[20,80],"pie"]]) {
+    const question = "Построй круговую диаграмму\nA: " + values[0] + "%\nB: " + values[1] + "%"
+    const block = {type:"chart", kind, labels:["A","B"], format:"percent", series:[{name:"Доли",values}], origin:"user"}
+    const text = "Исходные данные:\n\n```malik-ui\n" + JSON.stringify({v:1,blocks:[block]}) + "\n```"
+    await page.reload()
+    await page.evaluate(([text,question])=>window.showTurn(text,question),[text,question])
+    const figure = page.locator("figure.mgu-chart")
+    await figure.locator(expected === "bar" ? ".recharts-bar-rectangle" : ".recharts-pie-sector").first().waitFor()
+    const mark = expected === "bar" ? ".recharts-bar-rectangle" : ".recharts-pie-sector"
+    assert.equal(await figure.locator(mark).count(),2,kind+" expected two marks")
+    assert.ok((await figure.getAttribute("aria-label")).includes("A — "+values[0]+"%; B — "+values[1]+"%"))
+    assert.equal(await figure.getByText(/Сумма процентов не равна 100%/u).count(),expected === "bar" ? 1 : 0)
+    if (expected === "bar") assert.equal(await figure.locator(".recharts-pie-sector").count(),0)
+    console.log("PASS real MalikMarkdown",kind,values,"=>",expected)
+  }
   assert.deepEqual(errors,[])
 } finally {
   try { await browser?.close() } finally { server.close() }

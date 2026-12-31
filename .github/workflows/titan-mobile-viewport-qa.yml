@@ -55,6 +55,9 @@ jobs:
           MALIK_QA_BROWSER_ENGINE: ${{ matrix.engine }}
           MALIK_TEST_SCREENSHOT_DIR: /tmp/titan-mobile-screenshots
         run: node scripts/verify-home-cinematic-live.mjs
+      - name: Verify responsive sign-in media and Back recovery
+        if: matrix.engine == 'chromium'
+        run: node scripts/verify-auth-media-browser.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:

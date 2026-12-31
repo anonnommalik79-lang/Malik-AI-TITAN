@@ -8,6 +8,10 @@ import { canonicalSignInRedirect } from "@/lib/auth/canonical-sign-in"
 
 export const dynamic = "force-dynamic"
 
+// Only user-facing pages with their own access checks can be resumed here.
+// Never turn a returnTo parameter into a general redirect or API action.
+const resumePages = new Set(["/taxi", "/taxi/native", "/business/dashboard", "/founder/history"])
+
 export const GET = async (request: Request) => {
   if (!isWorkOSConfigured()) redirect(getPublicUrl("/auth?error=workos_not_configured"))
 
@@ -21,7 +25,7 @@ export const GET = async (request: Request) => {
   if (canonical) redirect(canonical)
 
   const requested = requestUrl.searchParams.get("returnTo") || ""
-  const returnTo = requested === "/founder/history" ? requested : requested.startsWith("/shorts") ? shortsPath(requested) : "/dashboard"
+  const returnTo = resumePages.has(requested) ? requested : requested.startsWith("/shorts") ? shortsPath(requested) : "/dashboard"
 
   const authorizationUrl = await getSignInUrl({
     returnTo,

@@ -152,6 +152,13 @@ test("plan: names, cities, hours and days are read from the request", () => {
   assert.deepEqual(parseDays("Сб, Вс").sort(), [0, 6])
   assert.deepEqual(parseDays("Ежедневно").length, 7)
   assert.deepEqual(parseDays("Mon-Sat").sort(), [1, 2, 3, 4, 5, 6])
+  for (const wrapped of ["Пт–Пн", "Fri to Mon", "Жм–Дс"]) assert.deepEqual(parseDays(wrapped), [5, 6, 0, 1])
+  assert.deepEqual(parseDays("Tue–Tue"), [2])
+  const hours = [
+    { label: "Mon", open: "24:00", close: "24:00" },
+    { label: "Tue", open: "10:00", close: "24:15" },
+  ]
+  assert.deepEqual(mergePlan({ contacts: { hours } }, fallbackPlan("сайт кофейни")).contacts.hours.map(h => [h.open, h.close]), [["09:00", "24:00"], ["10:00", "21:00"]])
 })
 
 test("plan: a model plan is merged safely onto the blueprint", () => {
@@ -362,6 +369,89 @@ test("the Sites studio route works: forge for businesses, a provider-agnostic ed
   assert.match(other.data.html, /edited/)
   assert.ok(routed.every((input) => !input.model && !input.provider), "no model is pinned")
   assert.doesNotMatch(fs.readFileSync("app/api/generate/website/route.ts", "utf8"), /runStrictMalikModel\(|malik-coder-32b/, "MalikCoder cannot be run through the strict router")
+})
+
+test("Sites studio: a full accepted brief and its revision reach the planner and the resulting page", async () => {
+  const seen = []
+  const studio = workTestLoader({
+    "@/lib/ai/router": { routeAI: async input => {
+      seen.push(input.prompt.split("USER REQUEST:\n").at(-1).split("\n\nReturn JSON only.")[0])
+      const title = /Заголовок: ([^\n]+)\.$/u.exec(seen.at(-1))?.[1] || "Без указания"
+      return { success: true, provider: "fixture", model: "fixture", output: JSON.stringify({ ...PLAN, hero: { ...PLAN.hero, title } }) }
+    } },
+    "@/lib/server/presentation-photos": { findPhoto: async () => null },
+    "@/lib/malik-compute/runtime": { withCompute: handler => handler },
+  })
+  const post = async body => studio("app/api/generate/website/route.ts").POST(new Request("http://fixture/api/generate/website", { method: "POST", body: JSON.stringify(body) }))
+  const brief = (start, title) => {
+    const tail = "\nПочта: studio@example.org.\nЗаголовок: " + title + "."
+    return start.padEnd(28_000 - tail.length, "Требования к оформлению. ") + tail
+  }
+  const original = brief("Создай сайт кофейни. ", "Светлая кофейня Алматы")
+  const created = await post({ prompt: original })
+  assert.equal(created.status, 200)
+  const first = await created.json()
+  assert.equal(seen[0]?.length, original.length, "the accepted new-site brief is not shortened before the model")
+  assert.equal(seen[0], original)
+  assert.equal(readForgeSite(first.html).plan.hero.title, "Светлая кофейня Алматы")
+  assert.equal(readForgeSite(first.html).plan.contacts.email, "studio@example.org")
+  const revision = brief("Измени заголовок. ", "Новая кофейня Алматы")
+  const edited = await post({ prompt: revision, previousHtml: first.html })
+  assert.equal(edited.status, 200)
+  const next = await edited.json()
+  assert.equal(seen.at(-1)?.length, revision.length, "the accepted edit is sent in full")
+  assert.equal(seen.at(-1), revision)
+  assert.equal(readForgeSite(next.html).plan.hero.title, "Новая кофейня Алматы")
+  assert.equal(seen.length, 2, "one planner call per request, no extra retries")
+  assert.equal((await post({ prompt: original + "!" })).status, 413)
+  assert.equal(seen.length, 2, "oversized requests do not call the planner")
+})
+
+test("Sites studio: a design edit preserves supplied contacts, not invented contacts or sample values", async () => {
+  const studio = workTestLoader({
+    "@/lib/ai/router": { routeAI: async () => ({ success: true, provider: "fixture", model: "fixture", output: JSON.stringify({ ...PLAN, direction: "edge", contacts: { ...PLAN.contacts, whatsapp: "77001110000" } }) }) },
+    "@/lib/server/presentation-photos": { findPhoto: async () => null },
+    "@/lib/malik-compute/runtime": { withCompute: handler => handler },
+  })
+  const post = async body => {
+    const result = await studio("app/api/generate/website/route.ts").POST(new Request("http://fixture/api/generate/website", { method: "POST", body: JSON.stringify(body) }))
+    assert.equal(result.status, 200)
+    const data = await result.json()
+    return { html: data.html, plan: readForgeSite(data.html).plan }
+  }
+  const first = await post({ prompt: "Создай сайт кофейни, телефон +7 700 221 55 11, почта desk@example.org, адрес ул. Садовая, 27." })
+  const edited = await post({ previousHtml: first.html, prompt: "Измени цвет меню" })
+  assert.equal(edited.plan.contacts.phone, "+7 700 221 55 11")
+  assert.equal(edited.plan.contacts.email, "desk@example.org")
+  assert.equal(first.plan.contacts.address, "ул. Садовая, 27")
+  assert.equal(edited.plan.contacts.address, first.plan.contacts.address)
+  assert.deepEqual(edited.plan.samples, [])
+  assert.match(edited.html, /href="tel:\+77002215511"/)
+  assert.match(edited.html, /href="mailto:desk@example.org"/)
+  const next = await post({ previousHtml: edited.html, prompt: "Замени почту на orders@example.org" })
+  assert.equal(next.plan.contacts.email, "orders@example.org")
+  assert.equal(next.plan.contacts.phone, edited.plan.contacts.phone)
+  assert.match(next.html, /href="https:\/\/wa\.me\/77002215511"/)
+  const phoneEdit = await post({ previousHtml: next.html, prompt: "Телефон теперь +7 700 322 44 66" })
+  assert.equal(phoneEdit.plan.contacts.whatsapp, "77003224466", "the WhatsApp fallback follows the new phone")
+  assert.equal(phoneEdit.plan.contacts.email, "orders@example.org")
+  const legacy = { ...first.plan, providedWhatsapp: undefined, contacts: { ...first.plan.contacts, whatsapp: "77008889900" } }
+  const safe = await post({ previousHtml: renderSite(legacy, {}).html, prompt: "Измени цвет меню" })
+  assert.equal(safe.plan.contacts.whatsapp, "77002215511", "an old unverified destination is not upgraded")
+  const withoutEmail = await post({ previousHtml: safe.html, prompt: "Удали почту" })
+  assert.ok(withoutEmail.plan.samples.includes("email"))
+  assert.doesNotMatch(withoutEmail.html, /desk@example\.org/)
+  const separate = await post({ previousHtml: safe.html, prompt: "WhatsApp: +7 700 222 33 44" })
+  assert.equal(separate.plan.contacts.phone, safe.plan.contacts.phone, "a WhatsApp-only edit does not replace the phone")
+  assert.equal(separate.plan.contacts.whatsapp, "77002223344")
+  const published = load("lib/sites/forge/publish.ts").preparePublishedSite(separate.html)
+  assert.equal(published.ok, true)
+  const reopened = await post({ previousHtml: published.html, prompt: "Измени цвет меню" })
+  assert.equal(reopened.plan.contacts.whatsapp, separate.plan.contacts.whatsapp, "user-supplied destination survives publishing and editing")
+  const bare = await post({ prompt: "Создай сайт кофейни" })
+  const stillBare = await post({ previousHtml: bare.html, prompt: "Измени цвет меню" })
+  assert.deepEqual(stillBare.plan.samples.sort(), ["address", "email", "phone"])
+  assert.equal(stillBare.plan.contacts.email, "hello@example.com", "planner's invented email was not promoted")
 })
 
 test("quality: forge sites pass; a typical model site's faults are named", async () => {

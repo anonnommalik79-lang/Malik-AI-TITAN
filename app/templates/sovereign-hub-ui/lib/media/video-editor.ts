@@ -54,6 +54,29 @@ export async function readVideoEdit(req: Request, signal: AbortSignal) {
   return { spec, input }
 }
 
+// QuickTime predates the ftyp atom. Recognize a classic MOV only when its
+// top-level index AND media atoms exist; a filename, MIME, or "wide" prefix
+// alone cannot select a demuxer. Walk declared sizes without scanning payloads.
+function isClassicQuickTime(bytes: Buffer) {
+  let index = false, media = false, offset = 0
+  for (let count = 0; count < 64 && offset + 8 <= bytes.length; count++) {
+    const type = bytes.toString("latin1", offset + 4, offset + 8)
+    let size = bytes.readUInt32BE(offset), header = 8
+    if (size === 1) {
+      header = 16
+      // Inputs are capped at 12 MiB; a nonzero high word cannot fit.
+      if (offset + header > bytes.length || bytes.readUInt32BE(offset + 8) !== 0) return false
+      size = bytes.readUInt32BE(offset + 12)
+    } else if (size === 0) size = bytes.length - offset
+    if (size < header || size > bytes.length - offset) return false
+    if (size > header && type === "moov") index = true
+    if (size > header && type === "mdat") media = true
+    if (index && media) return true
+    offset += size
+  }
+  return false
+}
+
 export async function editUploadedVideo({ spec, input }: Awaited<ReturnType<typeof readVideoEdit>>, signal: AbortSignal) {
   const runtime = await motionRuntime("motion")
   if (!runtime) throw new RequestSafetyError("Движок видеомонтажа временно недоступен.", 503, "VIDEO_EDIT_UNAVAILABLE")
@@ -63,8 +86,9 @@ export async function editUploadedVideo({ spec, input }: Awaited<ReturnType<type
     for (const [index, file] of input.entries()) {
       signal.throwIfAborted()
       const bytes = Buffer.from(await file.arrayBuffer())
-      const format = bytes.subarray(4, 8).toString("ascii") === "ftyp" ? "mov"
-        : bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) ? "matroska" : null
+      const format = bytes.toString("latin1", 4, 8) === "ftyp" ? "mov"
+        : bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3])) ? "matroska"
+        : isClassicQuickTime(bytes) ? "mov" : null
       if (!format) throw new RequestSafetyError("Используйте исходники MP4, MOV или WebM.", 415, "VIDEO_EDIT_FORMAT")
       const name = `source-${index}.bin`
       await writeFile(join(dir, name), bytes, { mode: 0o600 })

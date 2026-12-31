@@ -1,6 +1,6 @@
 import { blueprintById, GENERIC_BLUEPRINT, type ForgeLocale } from "./blueprints"
 import { readForgeSite } from "./index"
-import { fallbackPlan, mergePlan, type ForgePlan } from "./plan"
+import { fallbackPlan, mergePlan, savedUserWhatsapp, type ForgePlan } from "./plan"
 import { reviewSiteHtml } from "./quality"
 import { embedSitePassport, sitePassport } from "./passport"
 import { renderSite, type PhotoMap, type SitePhoto } from "./render"
@@ -59,7 +59,9 @@ export function preparePublishedSite(html: unknown): PreparedSite | PrepareError
     // «от 5000» survives the merge as a string, as the model writes it.
     const items = Array.isArray(raw.catalog?.items) ? raw.catalog.items.map((item) => ({ ...item, price: item?.from && typeof item.price === "number" ? `от ${item.price}` : item?.price })) : []
     const merged = mergePlan({ ...raw, catalog: { ...raw.catalog, items } }, base)
-    const plan: ForgePlan = { ...merged, samples: (Array.isArray(raw.samples) ? raw.samples : []).filter((field) => SAMPLE_FIELDS.has(field)) }
+    const providedWhatsapp = savedUserWhatsapp(raw)
+    const contacts = { ...merged.contacts, whatsapp: providedWhatsapp || merged.contacts.phone.replace(/\D/g, "") }
+    const plan: ForgePlan = { ...merged, contacts, providedWhatsapp, samples: (Array.isArray(raw.samples) ? raw.samples : []).filter((field) => SAMPLE_FIELDS.has(field)) }
     const rendered = renderSite(plan, cleanPhotos(site.photos))
     if (rendered.html.length > PUBLISH_LIMITS.pageBytes) return { ok: false, code: "SITE_TOO_LARGE" }
     const quality = reviewSiteHtml(rendered.html)

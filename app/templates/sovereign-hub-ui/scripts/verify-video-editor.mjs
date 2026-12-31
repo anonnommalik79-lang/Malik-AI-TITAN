@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { register } from "node:module"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -20,7 +20,8 @@ const spec = { clips: [{ start: 0.5, end: 1.5 }, { start: 0, end: 1 }], mute: fa
 function request(options, files, headers, mime = "video/mp4") {
   const body = new FormData()
   body.set("spec", JSON.stringify(options))
-  files.forEach((file, i) => body.append("clips", new Blob([file], { type: mime }), `clip-${i}.${mime === "video/webm" ? "webm" : "mp4"}`))
+  const extension = mime === "video/webm" ? "webm" : mime === "video/quicktime" ? "mov" : "mp4"
+  files.forEach((file, i) => body.append("clips", new Blob([file], { type: mime }), `clip-${i}.${extension}`))
   return new Request(target, { method: "POST", body, headers })
 }
 
@@ -53,7 +54,7 @@ try {
     const bytes = Buffer.from(await response.arrayBuffer())
     assert.ok(bytes.length <= 900000)
     const output = join(dir, "edited.mp4")
-    await (await import("node:fs/promises")).writeFile(output, bytes)
+    await writeFile(output, bytes)
     const metadata = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_streams", "-show_format", "-of", "json", output]))
     const video = metadata.streams.find(s => s.codec_type === "video")
     assert.equal(video.codec_name, "h264")
@@ -67,6 +68,25 @@ try {
     assert.ok(first[2] - first[0] > 100, "the first clip must actually be blue")
     assert.ok(second[0] - second[2] > 100, "the second clip must actually be red")
   }
+  // Classic QuickTime does not require the later ISO file-type atom.
+  // Change only its optional ftyp into equal-size padding, keeping all
+  // QuickTime media, indexing and chunk offsets exactly as muxed.
+  const mov = join(dir, "classic.mov")
+  ffmpeg("-i", red, "-c", "copy", "-f", "mov", mov)
+  const classic = await readFile(mov)
+  assert.equal(classic.toString("latin1", 4, 8), "ftyp")
+  classic.write("free", 4, 4, "latin1")
+  const legacyCut = await POST(request({ ...spec, clips: [{ start: 0, end: 0.5 }] }, [classic], undefined, "video/quicktime"))
+  if (!legacyCut.ok) assert.fail(`Classic MOV returned HTTP ${legacyCut.status}: ${await legacyCut.text()}`)
+  const legacyOutput = join(dir, "classic-cut.mp4")
+  await writeFile(legacyOutput, Buffer.from(await legacyCut.arrayBuffer()))
+  const legacyVideo = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-select_streams", "v:0",
+    "-show_entries", "stream=nb_frames,codec_name", "-of", "json", legacyOutput])).streams[0]
+  assert.equal(legacyVideo.codec_name, "h264")
+  assert.equal(Number(legacyVideo.nb_frames), 12)
+  // Padding by itself is not a movie, even if the filename or MIME suggests it.
+  const padding = classic.subarray(0, classic.readUInt32BE(0))
+  assert.equal((await POST(request({ ...spec, clips: [{ start: 0, end: 0.5 }] }, [padding], undefined, "video/quicktime"))).status, 415)
   // Browser recorders commonly finish a live WebM without a duration or seek index.
   // This is a complete two-second file, not a fixture with a faked header.
   const recording = ffmpeg("-f", "lavfi", "-i", "color=red:size=160x120:rate=24:duration=1",
@@ -75,7 +95,6 @@ try {
     "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v]", "-map", "[v]", "-map", "2:a", "-c:a", "libopus",
     "-threads", "1", "-c:v", "libvpx", "-live", "1", "-f", "webm", "pipe:1")
   const source = join(dir, "browser-recording.webm")
-  const { writeFile } = await import("node:fs/promises")
   await writeFile(source, recording)
   const probe = JSON.parse(execFileSync("ffprobe", ["-v", "error", "-show_format", "-of", "json", source]))
   assert.equal(probe.format.duration, undefined)
@@ -133,8 +152,49 @@ try {
   }
   const tooShort = await POST(request({ ...fractional, clips: [{ start: 0.07, end: 0.569 }] }, [files[0]]))
   assert.equal(tooShort.status, 400)
+  // A screen recording can hold one picture for a full second. A cut
+  // inside that interval starts with the picture already on screen, not
+  // the next frame. Audio changes pitch at the same edit boundary.
+  const slides = join(dir, "slides.mp4")
+  ffmpeg("-f", "lavfi", "-i", "color=red:s=160x120:r=1:d=1",
+    "-f", "lavfi", "-i", "color=blue:s=160x120:r=1:d=1",
+    "-f", "lavfi", "-i", "sine=frequency=440:sample_rate=48000:duration=1",
+    "-f", "lavfi", "-i", "sine=frequency=880:sample_rate=48000:duration=1",
+    "-filter_complex", "[0:v][1:v]concat=n=2:v=1:a=0[v];[2:a][3:a]concat=n=2:v=0:a=1[a]",
+    "-map", "[v]", "-map", "[a]", "-r", "1", "-c:v", "libx264", "-threads", "1", "-c:a", "aac", slides)
+  const slideBytes = await readFile(slides)
+  for (const [start, expectedRed, firstTone, lastTone, mute = false] of [
+    [0.25, 12, 0, 0, true],
+    [0.25, 12, 440, 440], [0.75, 6, 440, 880], [0.74, 7, 440, 880], [1.25, 0, 880, 880],
+  ]) {
+    const r = await POST(request({ layout: "landscape", mute, clips: [{ start, end: start + 0.5 }] }, [slideBytes]))
+    if (!r.ok) {
+      failures.push(`Hold-frame cut at ${start}s: HTTP ${r.status} ${await r.text()}`)
+      continue
+    }
+    const slideCut = join(dir, `slide-${start}.mp4`)
+    await writeFile(slideCut, Buffer.from(await r.arrayBuffer()))
+    const rgb = ffmpeg("-i", slideCut, "-vf", "crop=16:16,scale=1:1", "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
+    assert.equal(rgb.length, 36, "each half-second must contain exactly 12 output frames")
+    for (let frame = 0; frame < 12; frame++) {
+      const redMinusBlue = rgb[frame * 3] - rgb[frame * 3 + 2]
+      assert.ok(frame < expectedRed ? redMinusBlue > 100 : redMinusBlue < -100,
+        `Cut ${start}s, output frame ${frame} must match the source slide`)
+    }
+    if (mute) continue
+    const audio = ffmpeg("-i", slideCut, "-map", "0:a:0", "-ac", "1", "-ar", "8000", "-f", "s16le", "-")
+    // Count positive zero crossings in two interior 100ms windows.
+    for (const [offset, tone] of [[0.07, firstTone], [0.32, lastTone]]) {
+      let crossings = 0
+      const begin = Math.round(8000 * offset)
+      for (let i = begin; i < begin + 800; i++) {
+        if (audio.readInt16LE(2 * i) <= 0 && audio.readInt16LE(2 * (i + 1)) > 0) crossings++
+      }
+      assert.ok(Math.abs(crossings * 10 - tone) <= 20, `Cut ${start}s: wrong source audio at ${offset}s`)
+    }
+  }
   assert.deepEqual(failures, [])
-  console.log("PASS upload API, exact cut, order, portrait/landscape, silence and AAC, output budget, access controls, durationless WebM seek/audio/EOF guard, anamorphic picture geometry, exact 500ms cut and 499ms rejection (real FFmpeg)")
+  console.log("PASS upload API, exact cut, order, portrait/landscape, silence and AAC, output budget, access controls, durationless WebM seek/audio/EOF guard, anamorphic picture geometry, exact 500ms cut and 499ms rejection, sparse-frame picture and sound alignment, classic QuickTime export (real FFmpeg)")
 } finally {
   await rm(dir, { recursive: true, force: true })
 }

@@ -111,18 +111,27 @@ export function SovereignDesktopAuth() {
     return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", escape); };
   }, [langOpen]);
 
-  // Reduced motion: the still frame with the mark already risen, no playback.
+  // CSS hides the desktop screen on phones, but display:none does not stop
+  // a video from fetching or playing. Only the active screen may start it.
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const desktop = window.matchMedia("(min-width: 981px)");
     const apply = () => {
-      if (query.matches) video.pause();
+      if (query.matches || !desktop.matches) video.pause();
       else void video.play().catch(() => { /* autoplay refused: the poster stays */ });
     };
     apply();
     query.addEventListener("change", apply);
-    return () => query.removeEventListener("change", apply);
+    desktop.addEventListener("change", apply);
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) { setOpening(null); apply(); } };
+    window.addEventListener("pageshow", restore);
+    return () => {
+      query.removeEventListener("change", apply);
+      desktop.removeEventListener("change", apply);
+      window.removeEventListener("pageshow", restore);
+    };
   }, []);
 
   const pickLang = useCallback((next: Lang) => {
@@ -148,11 +157,10 @@ export function SovereignDesktopAuth() {
       <video
         ref={videoRef}
         className="mda-video"
-        autoPlay
         muted
         loop
         playsInline
-        preload="auto"
+        preload="none"
         poster="/images/malik-auth-water-poster.jpg"
         aria-hidden="true"
         tabIndex={-1}

@@ -24,12 +24,18 @@ export function dashboardEntry(value: unknown): {
   }
 }
 
+// Direct OAuth lanes the sign-in route actually implements. Local routing is
+// not proof that a connection is enabled in the WorkOS dashboard.
+export const directOAuthProviders = [
+  { id: "google", name: "Google", workos: "GoogleOAuth" },
+  { id: "apple", name: "Apple", workos: "AppleOAuth" },
+  { id: "microsoft", name: "Microsoft", workos: "MicrosoftOAuth" },
+] as const
+
 /** Select a social provider AFTER AuthKit has stored its sealed PKCE state.
  * Keep the callback, state and code challenge from the SDK unchanged. */
 export function selectSignInProvider(authorizationUrl: string, requested: unknown): string {
-  const provider = requested === "google" ? "GoogleOAuth"
-    : requested === "apple" ? "AppleOAuth"
-    : requested === "microsoft" ? "MicrosoftOAuth" : null
+  const provider = directOAuthProviders.find(({ id }) => id === requested)?.workos
   if (!provider) return authorizationUrl
   const url = new URL(authorizationUrl)
   url.searchParams.set("provider", provider)

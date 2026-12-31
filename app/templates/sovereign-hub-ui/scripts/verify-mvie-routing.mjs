@@ -52,7 +52,10 @@ for (const [description, directive, kind, unit] of dataVariants) for (const [a, 
   test(`${description}: exact data ${a} and ${b}`, () => {
     const doc = compileUserDataChart(input)
     assert.ok(doc)
-    assert.equal(doc.blocks[0].kind, kind)
+    // Category percentages that do not describe one whole must not be renormalized.
+    const rawPercentComparison = kind === "pie" && unit === "%" && x + y !== 100
+    assert.equal(doc.blocks[0].kind, rawPercentComparison ? "bar" : kind)
+    if (rawPercentComparison) assert.match(doc.blocks[0].note, /100%/u)
     assert.deepEqual(doc.blocks[0].labels, [a, b])
     assert.deepEqual(doc.blocks[0].series[0].values, [x, y])
     assert.equal(validateUi(doc, { userText: input }).doc.blocks[0].origin, "user")
@@ -127,6 +130,11 @@ test("actual Flash chat path streams and persists the same locally compiled comp
   const short = await runFlashChat({ question, body: {}, account: { authenticated: true, userId: "test-owner" }, maxOutputTokens: 6 })
   assert.equal(short.content, "Answer", "The optional composition cannot displace the main reply")
   assert.equal(saved.answer, short.content)
+  const partialShares = await runFlashChat({ question: "Построй круговую диаграмму\nA: 20%\nB: 30%", body: {}, account: { authenticated: true, userId: "test-owner" } })
+  assert.match(partialShares.content, /"kind":"bar"/u)
+  assert.match(partialShares.content, /"values":\[20,30\]/u)
+  assert.match(partialShares.content, /Сумма процентов не равна 100%/u)
+  assert.equal(saved.answer, partialShares.content, "the repaired comparison is persisted, not the misleading input")
   const plotQuestion = "Plot y=1/x on [-2, 2]"
   const plotted = await runFlashChat({ question: plotQuestion, body: {}, account: { authenticated: true, userId: "test-owner" } })
   assert.equal(workerQuestion, plotQuestion)
@@ -148,7 +156,7 @@ test("actual Flash chat path streams and persists the same locally compiled comp
   assert.equal(saved.answer, pendulum.content)
   const noOverride = await runFlashChat({ question: "Покажи симулятор простого маятника длиной два метра", body: {}, account: { authenticated: true, userId: "test-owner" } })
   assert.equal(noOverride.content, "Answer")
-  assert.equal(workerCalls, 7, "Each original Flash turn uses only its single provider response")
+  assert.equal(workerCalls, 8, "Each original Flash turn uses only its single provider response")
 })
 
 test("real native MAX router returns one computed plot after ordinary provider prose", async () => {

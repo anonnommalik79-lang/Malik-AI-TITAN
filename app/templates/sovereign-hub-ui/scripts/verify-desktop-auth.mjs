@@ -15,13 +15,16 @@ for (const asset of ["public/videos/malik-auth-water.webm", "public/videos/malik
   assert.ok(existsSync(new URL(`../${asset}`, import.meta.url)), asset)
   assert.ok(desktop.includes(asset.replace(/^public/u, "")), "the screen uses " + asset)
 }
-assert.match(desktop, /<video[\s\S]*?autoPlay[\s\S]*?muted[\s\S]*?loop[\s\S]*?playsInline/)
+assert.match(desktop, /<video[\s\S]*?muted[\s\S]*?loop[\s\S]*?playsInline/)
+assert.doesNotMatch(desktop, /\bautoPlay\b/, "The hidden desktop scene must not autoplay on phones")
+assert.match(desktop, /preload="none"/)
+assert.match(read("components/sovereign/SovereignMobileRegister.tsx"), /preload="none"/)
 // Every button opens the same AuthKit flow as the phone screen.
 assert.match(desktop, /go\("google", "\/sign-in\?provider=google"\)/)
 assert.match(desktop, /go\("apple", "\/sign-in\?provider=apple"\)/)
 assert.match(desktop, /go\("login", "\/sign-in"\)/)
 assert.match(desktop, /go\("guest", "\/guest"\)/)
-assert.match(read("lib/auth/entry-target.ts"), /requested === "apple" \? "AppleOAuth"/)
+
 assert.doesNotMatch(desktop, /href="\/(?:terms|privacy)"/, "no links to pages that do not exist")
 // The phone and desktop screens never show together.
 assert.match(desktop, /@media \(max-width: 980px\) \{\s*#malik-root \.mda-root, \.mda-root \{ display: none !important; \}/)
